@@ -68,7 +68,8 @@ function price(value, digits = 2, prefix = "") {
 
 async function yahooBatch(symbols) {
   const symbolList = symbols.map((symbol) => `'${symbol.replaceAll("'", "''")}'`).join(",");
-  const command = `$ProgressPreference='SilentlyContinue'; $symbols=@(${symbolList}); $out=@(); foreach($s in $symbols){ try { $u='https://query1.finance.yahoo.com/v8/finance/chart/'+[uri]::EscapeDataString($s)+'?range=10d&interval=1d'; $r=(Invoke-RestMethod -Uri $u -Headers @{'User-Agent'='Mozilla/5.0'} -TimeoutSec 12).chart.result[0]; $rows=@(); for($i=0;$i -lt $r.timestamp.Count;$i++){ $v=$r.indicators.quote[0].close[$i]; if($null -ne $v){ $rows += [pscustomobject]@{date=[DateTimeOffset]::FromUnixTimeSeconds([int64]$r.timestamp[$i]).UtcDateTime.ToString('yyyy-MM-dd');value=[double]$v} } }; if($rows.Count -gt 1){$previous=$rows[-2].value}else{$previous=$r.meta.chartPreviousClose}; $out += [pscustomobject]@{symbol=$s;value=[double]($rows[-1].value);previous=[double]$previous;date=$rows[-1].date;rows=$rows} } catch { $out += [pscustomobject]@{symbol=$s;error=$_.Exception.Message} } }; $out | ConvertTo-Json -Depth 6`;
+  // range=3mo keeps enough trading days for the 5-day and 20-day moves.
+  const command = `$ProgressPreference='SilentlyContinue'; $symbols=@(${symbolList}); $out=@(); foreach($s in $symbols){ try { $u='https://query1.finance.yahoo.com/v8/finance/chart/'+[uri]::EscapeDataString($s)+'?range=3mo&interval=1d'; $r=(Invoke-RestMethod -Uri $u -Headers @{'User-Agent'='Mozilla/5.0'} -TimeoutSec 20).chart.result[0]; $rows=@(); for($i=0;$i -lt $r.timestamp.Count;$i++){ $v=$r.indicators.quote[0].close[$i]; if($null -ne $v){ $rows += [pscustomobject]@{date=[DateTimeOffset]::FromUnixTimeSeconds([int64]$r.timestamp[$i]).UtcDateTime.ToString('yyyy-MM-dd');value=[double]$v} } }; if($rows.Count -gt 1){$previous=$rows[-2].value}else{$previous=$r.meta.chartPreviousClose}; $out += [pscustomobject]@{symbol=$s;value=[double]($rows[-1].value);previous=[double]$previous;date=$rows[-1].date;rows=$rows} } catch { $out += [pscustomobject]@{symbol=$s;error=$_.Exception.Message} } }; $out | ConvertTo-Json -Depth 6`;
   const { stdout } = await execFileAsync("powershell.exe", ["-NoProfile", "-Command", command], { maxBuffer: 2_000_000, timeout: 180_000 });
   const parsed = JSON.parse(stdout.replace(/^\uFEFF/, ""));
   return new Map((Array.isArray(parsed) ? parsed : [parsed]).map((item) => [item.symbol, item.error ? null : item]));
@@ -173,18 +174,72 @@ function oldInstrument(id) {
   return snapshot.marketGroups?.flatMap((group) => group.instruments).find((item) => item.id === id);
 }
 
+/**
+ * Percentage move over the last `offset` trading days, derived from the daily
+ * close series. Returns null when the series is too short, so the UI shows a
+ * missing value instead of a fabricated one.
+ */
+function moveOver(rows, offset, transform = (value) => value) {
+  if (!Array.isArray(rows) || rows.length <= offset) return null;
+  const latest = rows.at(-1)?.value;
+  const base = rows.at(-1 - offset)?.value;
+  if (!Number.isFinite(latest) || !Number.isFinite(base)) return null;
+  const value = transform(latest);
+  const previous = transform(base);
+  return previous !== 0 ? ((value - previous) / previous) * 100 : null;
+}
+
+/** Basis-point move over the last `offset` observations of a rate series. */
+function bpOver(rows, offset) {
+  if (!Array.isArray(rows) || rows.length <= offset) return null;
+  const latest = rows.at(-1)?.value;
+  const base = rows.at(-1 - offset)?.value;
+  if (!Number.isFinite(latest) || !Number.isFinite(base)) return null;
+  return (latest - base) * 100;
+}
+
+/** Weekly (5 trading days) and monthly (20 trading days) move pair. */
+function horizonMoves({ rows, offsetRows, unit }) {
+  if (unit === "bp") {
+    return {
+      pctChange5d: bpOver(offsetRows ?? rows, 5),
+      pctChange20d: bpOver(offsetRows ?? rows, 20),
+    };
+  }
+  return {
+    pctChange5d: moveOver(rows, 5),
+    pctChange20d: moveOver(rows, 20),
+  };
+}
+
+function moveLabels({ pctChange5d, pctChange20d, unit }) {
+  const digits = unit === "bp" ? 1 : 2;
+  const suffix = unit === "bp" ? "bp" : "%";
+  return {
+    change5d: signed(pctChange5d, digits, suffix),
+    change20d: signed(pctChange20d, digits, suffix),
+  };
+}
+
 function makeInstrument(config, data) {
   const [id, name, symbol, group, digits, interpretation] = config;
   if (!data) {
     const prior = oldInstrument(id);
-    return prior ? { ...prior, status:"stale" } : { id, name, symbol, value: null, displayValue: "未读取", previous: null, change: "—", pctChange: null, dataDate: "未读取", status: "missing", source: sources.yahoo(symbol), interpretation };
+    if (prior) return { ...prior, status:"stale" };
+    return { id, name, symbol, value: null, displayValue: "未读取", previous: null, change: "—", pctChange: null, change5d: "—", change20d: "—", pctChange5d: null, pctChange20d: null, dataDate: "未读取", status: "missing", source: sources.yahoo(symbol), interpretation };
   }
   const implied = id === "sofr3m";
   const value = implied ? 100 - data.value : data.value;
   const previous = implied && Number.isFinite(data.previous) ? 100 - data.previous : data.previous;
   const pctChange = Number.isFinite(previous) && previous !== 0 ? ((value - previous) / previous) * 100 : null;
   const unitPrefix = group === "commodities" || id === "lmeTin" ? "$" : "";
-  return { id, name, symbol, value, displayValue: implied ? `${value.toFixed(digits)}%` : price(value, digits, unitPrefix), previous, change: implied ? signed((value-previous)*100,1,"bp") : signed(pctChange), pctChange, dataDate: data.date, status: "fresh", source: data.source ?? sources.yahoo(symbol), interpretation };
+  // The SR3 future price moves inversely to the implied rate, so convert the
+  // series to implied rates first and express horizon moves in basis points.
+  const series = implied && Array.isArray(data.rows) ? data.rows.map((row) => ({ ...row, value: 100 - row.value })) : data.rows;
+  const unit = implied ? "bp" : "%";
+  const { pctChange5d, pctChange20d } = horizonMoves({ rows: series, unit });
+  const { change5d, change20d } = moveLabels({ pctChange5d, pctChange20d, unit });
+  return { id, name, symbol, value, displayValue: implied ? `${value.toFixed(digits)}%` : price(value, digits, unitPrefix), previous, change: implied ? signed((value-previous)*100,1,"bp") : signed(pctChange), pctChange, change5d, change20d, pctChange5d, pctChange20d, dataDate: data.date, status: "fresh", source: data.source ?? sources.yahoo(symbol), interpretation };
 }
 
 let yahooBySymbol;
@@ -193,6 +248,11 @@ try {
 } catch (error) {
   console.warn(`Yahoo batch retained prior values: ${error.message}`);
   yahooBySymbol = new Map([...yahooConfig.map((config) => config[2]), "^MOVE"].map((symbol) => [symbol, null]));
+}
+// Diagnose short histories: weekly (5 sessions) and monthly (20 sessions)
+// horizon moves stay null when the source returns fewer observations.
+for (const [symbol, item] of yahooBySymbol) {
+  if (item && Array.isArray(item.rows) && item.rows.length < 21) console.warn(`Yahoo ${symbol} returned ${item.rows.length} sessions; horizon moves unavailable`);
 }
 const yahooResults = new Map(yahooConfig.map((config) => [config[0], yahooBySymbol.get(config[2])]));
 yahooResults.set("move", yahooBySymbol.get("^MOVE"));
@@ -220,11 +280,14 @@ let tinData = null;
 try { tinData = await lmeTin(); } catch (error) { console.warn(error.message); }
 
 const instruments = yahooConfig.map((config) => makeInstrument(config, yahooResults.get(config[0])));
+// Westmetall only exposes the last two LME sessions, so weekly and monthly
+// moves stay null rather than being estimated from an unrelated series.
 const tin = tinData ? {
   id: "lmeTin", name: "伦敦锡 3M", symbol: "LME Tin 3M", value: tinData.value, displayValue: price(tinData.value, 0, "$"), previous: tinData.previous,
   change: signed(((tinData.value - tinData.previous) / tinData.previous) * 100), pctChange: ((tinData.value - tinData.previous) / tinData.previous) * 100,
+  change5d: "—", change20d: "—", pctChange5d: null, pctChange20d: null,
   dataDate: tinData.date, status: "fresh", source: { label: "Westmetall / LME delayed data", url: "https://www.westmetall.com/en/markdaten.php?action=table&field=LME_Sn_cash" },
-  interpretation: "锡价方向需与亚洲科技、库存和现货升贴水共同验证。",
+  interpretation: "锡价方向需与亚洲科技、库存和现货升贴水共同验证；该源只有最近两个交易日，不计算周与月变动。",
 } : oldInstrument("lmeTin") ? { ...oldInstrument("lmeTin"), status:"stale" } : null;
 
 const officialDgs2 = treasury?.ust2 ?? { ...fredResults.get("DGS2"), source:sources.fred("DGS2") };
@@ -236,7 +299,11 @@ const dgs10 = localMarketSnapshot?.rates?.ust10 ? { ...localMarketSnapshot.rates
 const rateItems = [
   { id:"ust2", name:"美国 2Y 国债利率", symbol:"US 2Y", data:dgs2, interpretation:dgs2.value > dgs2.previous ? "短端上升表示近端政策预期偏紧。" : "短端回落表示近端政策预期边际转松。" },
   { id:"ust10", name:"美国 10Y 国债利率", symbol:"US 10Y", data:dgs10, interpretation:dgs10.value > dgs10.previous ? "长端上升增加资产贴现压力，需区分增长、通胀与期限溢价驱动。" : "长端回落缓解贴现压力，但需观察是否来自增长担忧。" },
-].map(({ id, name, symbol, data, interpretation }) => ({ id, name, symbol, value:data.value, displayValue:price(data.value,3)+"%", previous:data.previous, change:signed((data.value-data.previous)*100,1,"bp"), pctChange:((data.value-data.previous)/data.previous)*100, dataDate:data.date, status:"fresh", source:data.source, interpretation }));
+].map(({ id, name, symbol, data, interpretation }) => {
+  const rateMoves = horizonMoves({ rows: data.rows, unit:"bp" });
+  const rateLabels = moveLabels({ ...rateMoves, unit:"bp" });
+  return { id, name, symbol, value:data.value, displayValue:price(data.value,3)+"%", previous:data.previous, change:signed((data.value-data.previous)*100,1,"bp"), pctChange:((data.value-data.previous)/data.previous)*100, ...rateLabels, ...rateMoves, dataDate:data.date, status:"fresh", source:data.source, interpretation };
+});
 
 for (const item of rateItems) {
   const index = instruments.findIndex((candidate) => candidate.id === "sofr3m");
@@ -276,14 +343,22 @@ const leader = groupMoves[0], laggard = groupMoves.at(-1);
 const asiaTechMove = average(["star50", "hstech", "kospi"]);
 if (byId.lmeTin) {
   const sameDirection = Math.sign(byId.lmeTin.pctChange ?? 0) === Math.sign(asiaTechMove);
-  byId.lmeTin.interpretation = sameDirection
-    ? "锡价与亚洲科技同向，电子需求信号有所共振；仍需库存和现货升贴水确认。"
-    : "锡价与亚洲科技背离，当前更偏供给或品种自身驱动；仍需库存和现货升贴水确认。";
+  byId.lmeTin.interpretation = `${sameDirection
+    ? "锡价与亚洲科技同向，电子需求信号有所共振"
+    : "锡价与亚洲科技背离，当前更偏供给或品种自身驱动"}；仍需库存和现货升贴水确认，该源只有最近两个交易日，不计算周与月变动。`;
 }
 const twoYearMove = dgs2.value - dgs2.previous;
 const tenYearMove = dgs10.value - dgs10.previous;
 const curveMoveBp = (tenYearMove - twoYearMove) * 100;
 const ratesState = twoYearMove > 0 && tenYearMove > 0 ? `2Y与10Y利率同步上行，曲线${curveMoveBp > 0 ? "趋陡" : "趋平"}` : twoYearMove < 0 && tenYearMove < 0 ? `2Y与10Y利率同步回落，曲线${curveMoveBp > 0 ? "趋陡" : "趋平"}` : `2Y与10Y利率分化，曲线${curveMoveBp > 0 ? "趋陡" : "趋平"}`;
+// Weekly/monthly view: only cite instruments whose source really provides
+// history; missing horizons are skipped, never estimated.
+const horizonDetail = () => {
+  const parts = ["ndx", "kospi", "gold", "silver", "brent", "dxy", "usdjpy", "ust2", "ust10"]
+    .filter((id) => byId[id]?.pctChange5d !== null && byId[id]?.pctChange5d !== undefined && byId[id]?.pctChange20d !== null && byId[id]?.pctChange20d !== undefined)
+    .map((id) => `${byId[id].name} 周${byId[id].change5d}、月${byId[id].change20d}`);
+  return `${parts.join("；")}。日变动更多是噪音，方向与持续性按周和月确认；科创50、恒生科技、USDCNH、3M SOFR 隐含利率与伦敦锡的源不提供可用历史，不做周月外推。`;
+};
 snapshot.mainConflict = `${leader.name}领涨、${laggard.name}${laggard.score < 0 ? "走弱" : "相对落后"}，但${ratesState}`;
 snapshot.summary = `纳指100 ${byId.ndx.change}、SOXX ${byId.soxx.change}；科创50 ${byId.star50.change}、恒生科技 ${byId.hstech.change}、KOSPI ${byId.kospi.change}。黄金 ${byId.gold.change}、白银 ${byId.silver.change}、Brent ${byId.brent.change}。美国 2Y ${rateItems[0].change} 至 ${rateItems[0].displayValue}，10Y ${rateItems[1].change} 至 ${rateItems[1].displayValue}，3M SOFR 隐含利率 ${byId.sofr3m.change}；DXY ${byId.dxy.change}。当前由${leader.name}领涨，${laggard.name}${laggard.score < 0 ? "走弱" : "相对落后"}，同时${ratesState}。`;
 snapshot.regime = `${leader.name}强 · ${laggard.name}${laggard.score < 0 ? "弱" : "落后"} · ${ratesState}`;
@@ -291,6 +366,7 @@ snapshot.keyChanges = [
   { title:`${leader.name}领涨，${laggard.name}落后`, detail:`美股科技均值 ${signed(average(["ndx", "soxx"]))}，亚洲科技均值 ${signed(average(["star50", "hstech", "kospi"]))}，贵金属均值 ${signed(average(["gold", "silver"]))}。`, tone:"loose" },
   { title:"商品方向分化，驱动需要拆分", detail:`黄金 ${byId.gold.change}、白银 ${byId.silver.change}、Brent ${byId.brent.change}、伦敦锡 ${byId.lmeTin.change}；贵金属、能源和工业金属不可归为同一需求信号。`, tone:"warning" },
   { title:ratesState, detail:`2Y ${rateItems[0].change} 至 ${rateItems[0].displayValue}，10Y ${rateItems[1].change} 至 ${rateItems[1].displayValue}，10Y TIPS 最新 ${officialTips10.value.toFixed(2)}%。`, tone:"tight" },
+  { title:"周度与月度视角：宏观变化看周期", detail:horizonDetail(), tone:"warning" },
 ];
 snapshot.crossAssetRelations = [
   { title:"金银 vs 美元/实际利率", evidence:`黄金 ${byId.gold.change}、白银 ${byId.silver.change}，DXY ${byId.dxy.change}；10Y TIPS ${signed((officialTips10.value-officialTips10.previous)*100,0,"bp")} 至 ${officialTips10.value.toFixed(2)}%。`, implication:average(["gold", "silver"]) > 0 && officialTips10.value > officialTips10.previous ? "金银在实际利率上行背景下仍走强，不能只用利率解释，需继续验证通胀、避险和持仓驱动。" : "金银方向与美元、实际利率是否一致，决定行情更偏宏观驱动还是品种自身驱动。" },

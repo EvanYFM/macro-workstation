@@ -91,11 +91,34 @@ function SectionTitle({ icon, title, note }: { icon: React.ReactNode; title: str
   return <div className="section-title"><span>{icon}{title}</span>{note && <small>{note}</small>}</div>;
 }
 
-function MoveMark({ item }: { item: MarketInstrument }) {
-  const positive = (item.pctChange ?? 0) > 0;
-  const negative = (item.pctChange ?? 0) < 0;
+function Delta({ value, text }: { value: number | null; text: string }) {
+  const positive = (value ?? 0) > 0;
+  const negative = (value ?? 0) < 0;
   const Icon = positive ? ArrowUpRight : negative ? ArrowDownRight : ChevronRight;
-  return <span className={`market-change ${positive ? "positive" : negative ? "negative" : "neutral"}`}><Icon size={14} />{item.change}</span>;
+  return <span className={`market-change ${positive ? "positive" : negative ? "negative" : "neutral"}`}><Icon size={14} />{text}</span>;
+}
+
+/**
+ * Daily move plus the weekly (5 sessions) and monthly (20 sessions) views.
+ * Macro moves are slow, so the horizon columns carry the actual signal; a
+ * missing horizon means the source publishes no usable history, not zero.
+ */
+function HorizonMoves({ item, compact = false }: { item: MarketInstrument; compact?: boolean }) {
+  const rows = [
+    { label: "日", value: item.pctChange, text: item.change },
+    { label: "周", value: item.pctChange5d, text: item.change5d },
+    { label: "月", value: item.pctChange20d, text: item.change20d },
+  ];
+  return (
+    <span className={`horizon-moves${compact ? " compact" : ""}`}>
+      {rows.map((row) => (
+        <span className="horizon-item" key={row.label}>
+          <i>{row.label}</i>
+          <Delta value={row.value} text={row.text ?? "—"} />
+        </span>
+      ))}
+    </span>
+  );
 }
 
 function IndicatorDrawer({ indicator, snapshot, onClose }: { indicator: IndicatorRecord; snapshot: DashboardSnapshot; onClose: () => void }) {
@@ -235,7 +258,7 @@ function OverviewView({ snapshot, definitions, openVariable }: { snapshot: Dashb
 
       <section className="market-board result-layer">
         <SectionTitle icon={<Activity size={17} />} title="市场结果层" note="利率和汇率已归入六变量页，此处只保留权益与商品结果" />
-        <div className="market-groups">{outputGroups.map((group) => <section className={`market-group market-${group.id}`} key={group.id}><h2>{group.name}</h2><div className="market-rows">{group.instruments.map((item) => <article className="market-row" key={item.id}><div className="market-identity"><strong>{item.name}</strong><small>{item.symbol} · {item.dataDate}</small></div><div className="market-quote"><strong>{item.displayValue}</strong><MoveMark item={item} /></div><p>{item.interpretation}</p>{item.opportunity && <div className="opportunity"><span>交易观察</span>{item.opportunity}</div>}</article>)}</div></section>)}</div>
+        <div className="market-groups">{outputGroups.map((group) => <section className={`market-group market-${group.id}`} key={group.id}><h2>{group.name}</h2><div className="market-rows">{group.instruments.map((item) => <article className="market-row" key={item.id}><div className="market-identity"><strong>{item.name}</strong><small>{item.symbol} · {item.dataDate}</small></div><div className="market-quote"><strong>{item.displayValue}</strong><HorizonMoves item={item} /></div><p>{item.interpretation}</p>{item.opportunity && <div className="opportunity"><span>交易观察</span>{item.opportunity}</div>}</article>)}</div></section>)}</div>
       </section>
 
       <section className="plain-band">
@@ -266,7 +289,7 @@ function VariableView({ definition, snapshot, openIndicator }: { definition: Var
         <div className="evidence-grid">{definition.evidence.map((item) => (
           <article className={item.indicator ? "clickable" : ""} key={item.id} onClick={() => item.indicator && openIndicator(item.indicator)}>
             <div className="evidence-head"><strong>{item.name}</strong><StatusPill status={item.status} /></div>
-            <div className="evidence-value"><b>{item.value}</b><span className={deltaClass(item.change)}>{item.change}</span></div>
+            <div className="evidence-value"><b>{item.value}</b>{item.instrument ? <HorizonMoves item={item.instrument} compact /> : <span className={deltaClass(item.change)}>{item.change}</span>}</div>
             <p>{item.interpretation}</p>
             <div className="evidence-meta"><time>{item.date}</time>{item.source && <a href={item.source.url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>{item.source.label}<ExternalLink size={12} /></a>}</div>
           </article>

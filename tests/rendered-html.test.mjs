@@ -65,6 +65,22 @@ test("publishes a complete latest snapshot and five historical snapshots", async
   if (Math.sign(instruments.lmeTin.pctChange) !== Math.sign(asiaTechAverage)) {
     assert.match(instruments.lmeTin.interpretation, /背离/);
   }
+  // Horizon moves: sign of the label must agree with the numeric value, and a
+  // missing horizon must be an explicit dash, never zero or a fabricated move.
+  for (const item of Object.values(instruments)) {
+    for (const [value, text] of [[item.pctChange5d, item.change5d], [item.pctChange20d, item.change20d]]) {
+      if (value === null || value === undefined) {
+        assert.equal(text, "—", `${item.id} horizon move must be an explicit dash when unavailable`);
+      } else {
+        assert.equal(text === "—", false, `${item.id} horizon text missing while value exists`);
+        assert.equal(Math.sign(value) > 0 ? text.startsWith("+") : Math.sign(value) < 0 ? !text.startsWith("+") && text !== "—" : true, true, `${item.id} horizon sign mismatch: ${text} vs ${value}`);
+      }
+    }
+  }
+  // Sources without history (SS/HK/FX futures on Yahoo) must explain why the
+  // horizon columns stay empty instead of silently showing zeros.
+  assert.match(instruments.lmeTin.interpretation, /周与月变动|不计算周/);
+  assert.match(latest.keyChanges.find((item) => item.title.includes("周度与月度视角")).detail, /不做周月外推/);
   assert.deepEqual(history.entries.map((entry) => entry.date), [
     "2026-07-02",
     "2026-07-06",

@@ -1,16 +1,16 @@
 {
   "version": 1,
-  "lastRunAt": "2026-09-09T07:45:22.044Z",
+  "lastRunAt": "2026-09-09T08:43:21.397Z",
   "lastCheckedAt": {
-    "market_daily": "2026-09-09T07:45:22.044Z",
-    "daily": "2026-09-09T07:45:22.044Z",
-    "weekly": "2026-09-09T07:45:22.044Z",
-    "monthly": "2026-09-09T07:45:22.044Z",
-    "quarterly": "2026-09-09T07:45:22.044Z",
-    "event": "2026-09-09T07:45:22.044Z"
+    "market_daily": "2026-09-09T08:43:21.397Z",
+    "daily": "2026-09-09T08:43:21.397Z",
+    "weekly": "2026-09-09T08:43:21.397Z",
+    "monthly": "2026-09-09T08:43:21.397Z",
+    "quarterly": "2026-09-09T08:43:21.397Z",
+    "event": "2026-09-09T08:43:21.397Z"
   },
   "lastSelection": {
-    "scope": "auto",
+    "scope": "all",
     "frequencies": [
       "market_daily",
       "daily",

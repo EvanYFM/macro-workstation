@@ -50,6 +50,12 @@ export interface MarketInstrument {
   previous: number | null;
   change: string;
   pctChange: number | null;
+  /** Move over the last 5 trading days (weekly view); null when the source exposes no history. */
+  change5d: string;
+  pctChange5d: number | null;
+  /** Move over the last 20 trading days (monthly view); null when the source exposes no history. */
+  change20d: string;
+  pctChange20d: number | null;
   dataDate: string;
   status: "fresh" | "stale" | "missing";
   source: { label: string; url: string };
