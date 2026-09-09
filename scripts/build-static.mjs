@@ -61,6 +61,9 @@ function rewriteAbsoluteUrls(html) {
     .replaceAll('\\"/assets/', '\\"assets/')
     .replaceAll('\\"/og.png', '\\"og.png')
     .replaceAll('\\"/favicon.svg', '\\"favicon.svg');
+  // vinext bootstrap script: import("/assets/entry.js") -> relative specifier.
+  // ESM dynamic import() requires an explicit "./" prefix for path specifiers.
+  out = out.replaceAll('import("/assets/', 'import("./assets/');
   // og:image should be an absolute URL for social scrapers when known.
   if (pagesUrl) {
     out = out.replace(/(content=")\/((?:assets|og\.png|favicon\.svg)[^"]*)"/g, `$1${pagesUrl}/$2"`);
@@ -72,6 +75,9 @@ function rewriteAbsoluteUrls(html) {
 function findAbsoluteRefs(html) {
   const refs = new Set();
   for (const match of html.matchAll(/(?:[\s"'])(?:src|href|data-rsc-css-href)="(\/[^"]*)"/g)) refs.add(match[1]);
+  for (const match of html.matchAll(/import\("((?:\.?\/)[^"]*)"/g)) {
+    if (!match[1].startsWith("./")) refs.add(match[1]);
+  }
   for (const match of html.matchAll(/\\\\"\/(assets|og\.png|favicon\.svg|data|reports)/g)) refs.add(match[0]);
   return [...refs];
 }
@@ -115,6 +121,27 @@ async function main() {
   await writeFile(path.join(pagesDir, "index.html"), rewritten, "utf8");
   await writeFile(path.join(pagesDir, "404.html"), rewritten, "utf8");
   await writeFile(path.join(pagesDir, ".nojekyll"), "", "utf8");
+  await writeFile(
+    path.join(pagesDir, "robots.txt"),
+    "User-agent: *\nAllow: /\n",
+    "utf8",
+  );
+  await writeFile(
+    path.join(pagesDir, "README.md"),
+    [
+      "# macro-workstation-site",
+      "",
+      "宏观交易工作台的 GitHub Pages 静态部署仓。**本仓库只包含构建产物**，",
+      "源码、数据更新脚本、测试和文档位于私有源码仓 `EvanYFM/macro-workstation`，",
+      "请勿直接修改本仓库（改动会在下次发布时被覆盖）。",
+      "",
+      "- 线上地址: https://evanyfm.github.io/macro-workstation-site/",
+      "- 发布方式: 在私有仓运行 `npm run build:pages && npm run publish`",
+      "- `run-manifest.json` 记录每次发布的构建时间与数据日期",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
 
   const { asOf, historyDates } = await readLatestSnapshotDate();
   const now = new Date();

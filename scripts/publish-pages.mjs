@@ -12,7 +12,7 @@
  *   --push           actually push (default: dry-run commit locally only... no,
  *                    default pushes; pass --no-push to stop before push)
  */
-import { cp, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,9 +54,18 @@ async function main() {
     throw new Error(`refusing to mirror: ${publicDir} points at ${remoteUrl}, expected ${publicRepo}`);
   }
 
-  // 1. Sync remote first (remote-first rule).
-  git(publicDir, "fetch", "origin", "main");
-  git(publicDir, "pull", "--rebase", "origin", "main");
+  // 1. Sync remote first (remote-first rule). An empty fresh repo has no
+  //    main ref yet — skip the pull in that case.
+  let hasRemoteMain = true;
+  try {
+    git(publicDir, "rev-parse", "--verify", "origin/main");
+  } catch {
+    hasRemoteMain = false;
+  }
+  if (hasRemoteMain) {
+    git(publicDir, "fetch", "origin", "main");
+    git(publicDir, "pull", "--rebase", "origin", "main");
+  }
 
   // 2. Mirror: remove everything except .git, then copy the fresh build.
   for (const entry of await readdir(publicDir)) {
