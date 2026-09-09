@@ -1,0 +1,99 @@
+/**
+ * Publish dist/pages/ to the public GitHub Pages repository.
+ *
+ * Mirrors the trading-system -> futures-workstation dual-repo flow: the public
+ * repo's main branch contains ONLY deployable static files; everything except
+ * .git is replaced by the fresh build, then committed and pushed.
+ *
+ * Usage: node scripts/publish-pages.mjs
+ * Env/args:
+ *   PUBLIC_REPO      GitHub repo (default EvanYFM/macro-workstation-site)
+ *   PUBLIC_REPO_DIR  local clone of the public repo (default ../macro-workstation-site)
+ *   --push           actually push (default: dry-run commit locally only... no,
+ *                    default pushes; pass --no-push to stop before push)
+ */
+import { cp, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const args = new Set(process.argv.slice(2));
+const publicRepo = process.env.PUBLIC_REPO ?? "EvanYFM/macro-workstation-site";
+const publicDir = path.resolve(
+  root,
+  process.env.PUBLIC_REPO_DIR ?? path.join("..", publicRepo.split("/").pop() ?? publicRepo),
+);
+const pagesDir = path.join(root, "dist", "pages");
+const shouldPush = !args.has("--no-push");
+
+function git(cwd, ...gitArgs) {
+  return execFileSync("git", gitArgs, { cwd, encoding: "utf8" }).trim();
+}
+
+async function exists(target) {
+  try {
+    await stat(target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function main() {
+  if (!(await exists(path.join(pagesDir, "index.html")))) {
+    throw new Error("dist/pages/index.html missing; run `npm run build:pages` first");
+  }
+  if (!(await exists(path.join(publicDir, ".git")))) {
+    throw new Error(
+      `${publicDir} is not a git clone. Run: git clone https://github.com/${publicRepo}.git "${publicDir}"`,
+    );
+  }
+  const remoteUrl = git(publicDir, "remote", "get-url", "origin");
+  if (!remoteUrl.includes(publicRepo.split("/").pop())) {
+    throw new Error(`refusing to mirror: ${publicDir} points at ${remoteUrl}, expected ${publicRepo}`);
+  }
+
+  // 1. Sync remote first (remote-first rule).
+  git(publicDir, "fetch", "origin", "main");
+  git(publicDir, "pull", "--rebase", "origin", "main");
+
+  // 2. Mirror: remove everything except .git, then copy the fresh build.
+  for (const entry of await readdir(publicDir)) {
+    if (entry === ".git") continue;
+    await rm(path.join(publicDir, entry), { recursive: true, force: true });
+  }
+  await cp(pagesDir, publicDir, { recursive: true, verbatimSymlinks: false });
+  await mkdir(publicDir, { recursive: true });
+  await writeFile(path.join(publicDir, ".nojekyll"), "", "utf8");
+
+  // 3. Guard: the public repo must not contain obvious secrets or source files.
+  const forbidden = ["node_modules", "scripts", "app", ".playwright-cli", ".env"];
+  const published = await readdir(publicDir);
+  const leaked = forbidden.filter((name) => published.includes(name));
+  if (leaked.length > 0) throw new Error(`forbidden entries found in public repo: ${leaked.join(", ")}`);
+
+  // 4. Commit (and push).
+  git(publicDir, "add", "-A");
+  const manifest = JSON.parse(await readFile(path.join(publicDir, "run-manifest.json"), "utf8"));
+  const status = git(publicDir, "status", "--short");
+  if (status) {
+    git(publicDir, "commit", "-m", `publish: data ${manifest.latestDate} (${manifest.runId})`);
+  } else {
+    console.log("[publish-pages] no changes to publish");
+    return;
+  }
+  let pushed = "not pushed (dry run)";
+  if (shouldPush) {
+    git(publicDir, "push", "origin", "main");
+    pushed = "pushed to origin/main";
+  }
+  const commit = git(publicDir, "rev-parse", "--short", "HEAD");
+  console.log(`[publish-pages] commit ${commit} ${pushed}`);
+  console.log(`[publish-pages] pages: https://${publicRepo.split("/")[0].toLowerCase()}.github.io/${publicRepo.split("/")[1]}/`);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

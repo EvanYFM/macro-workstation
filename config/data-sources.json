@@ -1,0 +1,416 @@
+{
+  "version": 1,
+  "timezone": "Asia/Shanghai",
+  "frequencies": {
+    "market_daily": {
+      "label": "交易日频",
+      "checkEveryHours": 16,
+      "freshnessDays": 4,
+      "rule": "交易日收盘后检查；周末和休市日保留最近收盘日"
+    },
+    "daily": {
+      "label": "日频",
+      "checkEveryHours": 16,
+      "freshnessDays": 4,
+      "rule": "每日检查源站；只在源站出现新观测时改写数据日"
+    },
+    "weekly": {
+      "label": "周频",
+      "checkEveryHours": 72,
+      "freshnessDays": 10,
+      "rule": "每周至少检查两次；发布日期晚于观测日时保留真实观测日"
+    },
+    "monthly": {
+      "label": "月频",
+      "checkEveryHours": 168,
+      "freshnessDays": 45,
+      "rule": "每周检查发布日历；仅在新月份数据正式发布后更新"
+    },
+    "quarterly": {
+      "label": "季频",
+      "checkEveryHours": 168,
+      "freshnessDays": 120,
+      "rule": "每周检查发布日历；仅在新季度数据正式发布后更新"
+    },
+    "event": {
+      "label": "事件驱动",
+      "checkEveryHours": 16,
+      "freshnessDays": 14,
+      "rule": "FOMC、GDPNow等按事件日检查；无新发布时保留原数据日"
+    }
+  },
+  "sources": [
+    {
+      "id": "market.ndx",
+      "target": "marketGroups.stocks.ndx",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance",
+      "series": "^NDX",
+      "url": "https://finance.yahoo.com/quote/%5ENDX/"
+    },
+    {
+      "id": "market.soxx",
+      "target": "marketGroups.stocks.soxx",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance",
+      "series": "SOXX",
+      "url": "https://finance.yahoo.com/quote/SOXX/"
+    },
+    {
+      "id": "market.star50",
+      "target": "marketGroups.stocks.star50",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance",
+      "series": "000688.SS",
+      "url": "https://finance.yahoo.com/quote/000688.SS/"
+    },
+    {
+      "id": "market.hstech",
+      "target": "marketGroups.stocks.hstech",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance",
+      "series": "HSTECH.HK",
+      "url": "https://finance.yahoo.com/quote/HSTECH.HK/"
+    },
+    {
+      "id": "market.kospi",
+      "target": "marketGroups.stocks.kospi",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance",
+      "series": "^KS11",
+      "url": "https://finance.yahoo.com/quote/%5EKS11/"
+    },
+    {
+      "id": "market.gold",
+      "target": "marketGroups.commodities.gold",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance",
+      "series": "GC=F",
+      "url": "https://finance.yahoo.com/quote/GC%3DF/"
+    },
+    {
+      "id": "market.silver",
+      "target": "marketGroups.commodities.silver",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance",
+      "series": "SI=F",
+      "url": "https://finance.yahoo.com/quote/SI%3DF/"
+    },
+    {
+      "id": "market.brent",
+      "target": "marketGroups.commodities.brent",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance",
+      "series": "BZ=F",
+      "url": "https://finance.yahoo.com/quote/BZ%3DF/"
+    },
+    {
+      "id": "market.lmeTin",
+      "target": "marketGroups.commodities.lmeTin",
+      "frequency": "market_daily",
+      "provider": "Westmetall",
+      "series": "LME_Sn_cash",
+      "url": "https://www.westmetall.com/en/markdaten.php?action=table&field=LME_Sn_cash"
+    },
+    {
+      "id": "market.ust2",
+      "target": "marketGroups.rates.ust2",
+      "frequency": "market_daily",
+      "provider": "Futu snapshot / U.S. Treasury fallback",
+      "series": "US 2Y live benchmark / 2Y CMT",
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve"
+    },
+    {
+      "id": "market.ust10",
+      "target": "marketGroups.rates.ust10",
+      "frequency": "market_daily",
+      "provider": "Futu snapshot / U.S. Treasury fallback",
+      "series": "US 10Y live benchmark / 10Y CMT",
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve"
+    },
+    {
+      "id": "market.sofr3m",
+      "target": "marketGroups.rates.sofr3m",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance",
+      "series": "SR3=F",
+      "url": "https://finance.yahoo.com/quote/SR3%3DF/"
+    },
+    {
+      "id": "market.dxy",
+      "target": "marketGroups.fx.dxy",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance",
+      "series": "DX-Y.NYB",
+      "url": "https://finance.yahoo.com/quote/DX-Y.NYB/"
+    },
+    {
+      "id": "market.usdjpy",
+      "target": "marketGroups.fx.usdjpy",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance",
+      "series": "JPY=X",
+      "url": "https://finance.yahoo.com/quote/JPY%3DX/"
+    },
+    {
+      "id": "market.usdcnh",
+      "target": "marketGroups.fx.usdcnh",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance",
+      "series": "CNH=X",
+      "url": "https://finance.yahoo.com/quote/CNH%3DX/"
+    },
+    {
+      "id": "indicator.tips10",
+      "target": "indicators.tips10",
+      "frequency": "daily",
+      "provider": "U.S. Treasury",
+      "series": "10Y Real CMT",
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_real_yield_curve"
+    },
+    {
+      "id": "indicator.ust30",
+      "target": "indicators.ust30",
+      "frequency": "daily",
+      "provider": "U.S. Treasury",
+      "series": "30Y CMT",
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve"
+    },
+    {
+      "id": "indicator.breakeven10",
+      "target": "indicators.breakeven10",
+      "frequency": "daily",
+      "provider": "FRED",
+      "series": "T10YIE",
+      "url": "https://fred.stlouisfed.org/series/T10YIE"
+    },
+    {
+      "id": "indicator.sofrIorb",
+      "target": "indicators.sofrIorb",
+      "frequency": "daily",
+      "provider": "FRED",
+      "series": "SOFR,IORB",
+      "url": "https://fred.stlouisfed.org/series/SOFR"
+    },
+    {
+      "id": "indicator.move",
+      "target": "indicators.move",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance / ICE BofA",
+      "series": "^MOVE",
+      "retrievalMode": "browser_fallback",
+      "fallbackRule": "Yahoo历史序列若倒退则保留现值，并通过ICE或Investing历史页核验",
+      "url": "https://finance.yahoo.com/quote/%5EMOVE/"
+    },
+    {
+      "id": "indicator.vix",
+      "target": "indicators.vix",
+      "frequency": "daily",
+      "provider": "Cboe",
+      "series": "VIX daily close",
+      "url": "https://www.cboe.com/tradable_products/vix/vix_historical_data/"
+    },
+    {
+      "id": "indicator.hy",
+      "target": "indicators.hy",
+      "frequency": "daily",
+      "provider": "FRED",
+      "series": "BAMLH0A0HYM2",
+      "url": "https://fred.stlouisfed.org/series/BAMLH0A0HYM2"
+    },
+    {
+      "id": "indicator.cccOas",
+      "target": "indicators.cccOas",
+      "frequency": "daily",
+      "provider": "FRED",
+      "series": "BAMLH0A3HYC",
+      "url": "https://fred.stlouisfed.org/series/BAMLH0A3HYC"
+    },
+    {
+      "id": "indicator.bbbOas",
+      "target": "indicators.bbbOas",
+      "frequency": "daily",
+      "provider": "FRED",
+      "series": "BAMLC0A4CBBB",
+      "url": "https://fred.stlouisfed.org/series/BAMLC0A4CBBB"
+    },
+    {
+      "id": "indicator.cccBbbOas",
+      "target": "indicators.cccBbbOas",
+      "frequency": "daily",
+      "provider": "Derived from FRED",
+      "series": "BAMLH0A3HYC-BAMLC0A4CBBB",
+      "url": "https://fred.stlouisfed.org/series/BAMLH0A3HYC"
+    },
+    {
+      "id": "indicator.wti",
+      "target": "indicators.wti",
+      "frequency": "daily",
+      "provider": "FRED",
+      "series": "DCOILWTICO",
+      "url": "https://fred.stlouisfed.org/series/DCOILWTICO"
+    },
+    {
+      "id": "indicator.rrp",
+      "target": "indicators.rrp",
+      "frequency": "daily",
+      "provider": "FRED",
+      "series": "RRPONTSYD",
+      "url": "https://fred.stlouisfed.org/series/RRPONTSYD"
+    },
+    {
+      "id": "indicator.proxy",
+      "target": "indicators.proxy",
+      "frequency": "weekly",
+      "provider": "Federal Reserve Bank of San Francisco",
+      "series": "Proxy funds rate minus EFFR",
+      "url": "https://www.frbsf.org/research-and-insights/data-and-indicators/proxy-funds-rate/"
+    },
+    {
+      "id": "indicator.walcl",
+      "target": "indicators.walcl",
+      "frequency": "weekly",
+      "provider": "FRED",
+      "series": "WALCL",
+      "url": "https://fred.stlouisfed.org/series/WALCL"
+    },
+    {
+      "id": "indicator.reserves",
+      "target": "indicators.reserves",
+      "frequency": "weekly",
+      "provider": "FRED",
+      "series": "WRESBAL",
+      "url": "https://fred.stlouisfed.org/series/WRESBAL"
+    },
+    {
+      "id": "indicator.tga",
+      "target": "indicators.tga",
+      "frequency": "weekly",
+      "provider": "FRED",
+      "series": "WTREGEN",
+      "url": "https://fred.stlouisfed.org/series/WTREGEN"
+    },
+    {
+      "id": "treasury.auctions",
+      "target": "treasuryObservations.auction-absorption",
+      "frequency": "event",
+      "provider": "U.S. Treasury Fiscal Data",
+      "series": "10Y and 30Y auction results",
+      "url": "https://fiscaldata.treasury.gov/datasets/treasury-securities-auctions-data/treasury-securities-auctions-data"
+    },
+    {
+      "id": "treasury.termPremium10",
+      "target": "treasuryObservations.term-premium",
+      "frequency": "daily",
+      "provider": "Federal Reserve Board / FRED",
+      "series": "THREEFYTP10",
+      "url": "https://fred.stlouisfed.org/series/THREEFYTP10"
+    },
+    {
+      "id": "treasury.repo",
+      "target": "treasuryObservations.repo-stress",
+      "frequency": "daily",
+      "provider": "Federal Reserve Bank of New York",
+      "series": "Repo operation results",
+      "url": "https://www.newyorkfed.org/markets/desk-operations/repo"
+    },
+    {
+      "id": "treasury.qra",
+      "target": "treasuryObservations.issuance-guidance",
+      "frequency": "quarterly",
+      "provider": "U.S. Treasury",
+      "series": "Quarterly Refunding and buyback guidance",
+      "url": "https://home.treasury.gov/news/press-releases/sb0590"
+    },
+    {
+      "id": "treasury.tic",
+      "target": "treasuryObservations.tic",
+      "frequency": "monthly",
+      "provider": "U.S. Treasury",
+      "series": "Treasury International Capital",
+      "url": "https://home.treasury.gov/news/press-releases/sb0606"
+    },
+    {
+      "id": "macro.gdpnow",
+      "target": "macroPulse.growth.gdpnow",
+      "frequency": "event",
+      "provider": "Federal Reserve Bank of Atlanta",
+      "series": "GDPNow",
+      "url": "https://www.atlantafed.org/research-and-data/data/gdpnow"
+    },
+    {
+      "id": "macro.ismMfg",
+      "target": "macroPulse.growth.ismMfg",
+      "frequency": "monthly",
+      "provider": "Institute for Supply Management",
+      "series": "Manufacturing PMI",
+      "url": "https://www.ismworld.org/supply-management-news-and-reports/reports/ism-pmi-reports/pmi/"
+    },
+    {
+      "id": "macro.globalMfgPmi",
+      "target": "macroPulse.growth.globalMfgPmi",
+      "frequency": "monthly",
+      "provider": "J.P. Morgan / S&P Global",
+      "series": "Global Manufacturing PMI",
+      "url": "https://www.spglobal.com/market-intelligence/en/news-insights/research/2026/07/global-pmi-shows-sustained-manufacturing-growth-surge-but-future-optimism-fades"
+    },
+    {
+      "id": "macro.nfp",
+      "target": "macroPulse.employment.nfp",
+      "frequency": "monthly",
+      "provider": "BLS",
+      "series": "PAYEMS",
+      "url": "https://www.bls.gov/news.release/empsit.htm"
+    },
+    {
+      "id": "macro.unemployment",
+      "target": "macroPulse.employment.unemployment",
+      "frequency": "monthly",
+      "provider": "BLS / FRED",
+      "series": "UNRATE,SAHMREALTIME",
+      "url": "https://fred.stlouisfed.org/series/SAHMREALTIME"
+    },
+    {
+      "id": "macro.jolts",
+      "target": "macroPulse.employment.jolts",
+      "frequency": "monthly",
+      "provider": "BLS",
+      "series": "JTSJOL",
+      "url": "https://www.bls.gov/news.release/jolts.htm"
+    },
+    {
+      "id": "macro.cpi",
+      "target": "macroPulse.inflation.cpi",
+      "frequency": "monthly",
+      "provider": "BLS",
+      "series": "CPIAUCSL,CPILFESL",
+      "url": "https://www.bls.gov/news.release/cpi.htm"
+    },
+    {
+      "id": "macro.dieselRetail",
+      "target": "macroPulse.inflation.dieselRetail",
+      "frequency": "weekly",
+      "provider": "U.S. Energy Information Administration",
+      "series": "EMD_EPD2D_PTE_NUS_DPG",
+      "url": "https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?f=W&n=PET&s=EMD_EPD2D_PTE_NUS_DPG"
+    },
+    {
+      "id": "macro.pce",
+      "target": "macroPulse.inflation.pce",
+      "frequency": "monthly",
+      "provider": "BEA",
+      "series": "PCEPI,PCEPILFE",
+      "url": "https://www.bea.gov/data/personal-consumption-expenditures-price-index"
+    },
+    {
+      "id": "policy.fedMeetings",
+      "target": "fedMeetings",
+      "frequency": "event",
+      "provider": "Polymarket",
+      "series": "FOMC single-meeting decision markets",
+      "retrievalMode": "gamma_api",
+      "fallbackRule": "Gamma API失败或各结果概率合计无法校验时保留旧值并标记，不允许猜测",
+      "url": "https://polymarket.com/event/fed-decision-in-september-762"
+    }
+  ]
+}

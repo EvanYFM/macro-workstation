@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "lastRunAt": "2026-09-02T03:54:13.923Z",
+  "lastCheckedAt": {
+    "market_daily": "2026-08-30T10:36:56.086Z",
+    "daily": "2026-08-30T10:36:56.086Z",
+    "weekly": "2026-09-02T03:54:13.923Z",
+    "monthly": "2026-08-30T10:36:56.086Z",
+    "quarterly": "2026-08-30T10:36:56.086Z",
+    "event": "2026-08-30T10:36:56.086Z"
+  },
+  "lastSelection": {
+    "scope": "weekly",
+    "frequencies": [
+      "weekly"
+    ],
+    "sourceIds": [
+      "indicator.proxy",
+      "indicator.walcl",
+      "indicator.reserves",
+      "indicator.tga",
+      "macro.dieselRetail"
+    ]
+  },
+  "lastResults": {
+    "weekly": "updated"
+  }
+}
