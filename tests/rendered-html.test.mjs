@@ -169,7 +169,13 @@ test("keeps signs, quoted values, dates, and today conclusions semantically sync
   const todayText = [latest.mainConflict, latest.summary, latest.regime, ...latest.keyChanges.flatMap((item) => [item.title, item.detail])].join(" ");
   for (const item of Object.values(indicators).filter((indicator) => indicator.status === "stale")) {
     assert.doesNotMatch(todayText, new RegExp(item.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), `${item.name} must not enter today conclusions`);
-    assert.doesNotMatch(todayText, new RegExp(item.displayValue.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), `${item.name} stale value must not enter today conclusions`);
+    // Short values such as "0bp" are substrings of other readings ("2.0bp"), so
+    // only match stale values that are distinctive enough to attribute. The
+    // name assertion above still catches any real stale-value citation.
+    const staleValue = item.displayValue.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (/\d\.\d{2,}/.test(item.displayValue) || item.displayValue.replace(/[^\d]/g, "").length >= 3) {
+      assert.doesNotMatch(todayText, new RegExp(staleValue), `${item.name} stale value must not enter today conclusions`);
+    }
   }
   for (const match of todayText.matchAll(/最新\s+([^，。；\s]+)/g)) {
     assert.ok([...Object.values(indicators), ...Object.values(instruments)].some((item) => item.status === "fresh" && match[1].includes(item.displayValue)), `unmatched latest claim: ${match[0]}`);

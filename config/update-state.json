@@ -1,28 +1,79 @@
 {
   "version": 1,
-  "lastRunAt": "2026-09-02T03:54:13.923Z",
+  "lastRunAt": "2026-09-09T07:45:22.044Z",
   "lastCheckedAt": {
-    "market_daily": "2026-08-30T10:36:56.086Z",
-    "daily": "2026-08-30T10:36:56.086Z",
-    "weekly": "2026-09-02T03:54:13.923Z",
-    "monthly": "2026-08-30T10:36:56.086Z",
-    "quarterly": "2026-08-30T10:36:56.086Z",
-    "event": "2026-08-30T10:36:56.086Z"
+    "market_daily": "2026-09-09T07:45:22.044Z",
+    "daily": "2026-09-09T07:45:22.044Z",
+    "weekly": "2026-09-09T07:45:22.044Z",
+    "monthly": "2026-09-09T07:45:22.044Z",
+    "quarterly": "2026-09-09T07:45:22.044Z",
+    "event": "2026-09-09T07:45:22.044Z"
   },
   "lastSelection": {
-    "scope": "weekly",
+    "scope": "auto",
     "frequencies": [
-      "weekly"
+      "market_daily",
+      "daily",
+      "weekly",
+      "monthly",
+      "quarterly",
+      "event"
     ],
     "sourceIds": [
+      "market.ndx",
+      "market.soxx",
+      "market.star50",
+      "market.hstech",
+      "market.kospi",
+      "market.gold",
+      "market.silver",
+      "market.brent",
+      "market.lmeTin",
+      "market.ust2",
+      "market.ust10",
+      "market.sofr3m",
+      "market.dxy",
+      "market.usdjpy",
+      "market.usdcnh",
+      "indicator.tips10",
+      "indicator.ust30",
+      "indicator.breakeven10",
+      "indicator.sofrIorb",
+      "indicator.move",
+      "indicator.vix",
+      "indicator.hy",
+      "indicator.cccOas",
+      "indicator.bbbOas",
+      "indicator.cccBbbOas",
+      "indicator.wti",
+      "indicator.rrp",
       "indicator.proxy",
       "indicator.walcl",
       "indicator.reserves",
       "indicator.tga",
-      "macro.dieselRetail"
+      "treasury.auctions",
+      "treasury.termPremium10",
+      "treasury.repo",
+      "treasury.qra",
+      "treasury.tic",
+      "macro.gdpnow",
+      "macro.ismMfg",
+      "macro.globalMfgPmi",
+      "macro.nfp",
+      "macro.unemployment",
+      "macro.jolts",
+      "macro.cpi",
+      "macro.dieselRetail",
+      "macro.pce",
+      "policy.fedMeetings"
     ]
   },
   "lastResults": {
-    "weekly": "updated"
+    "highFrequency": "updated",
+    "weekly": "updated",
+    "monthly": "checked_no_new_release",
+    "quarterly": "checked_no_new_release",
+    "macro.gdpnow": "updated_from_primary_source",
+    "policy.fedMeetings": "updated_from_polymarket_gamma_api"
   }
 }
