@@ -1,37 +1,43 @@
 /**
  * Static-site builder for GitHub Pages.
  *
- * Two UI tracks:
- *   - garden (default): reads garden/index.html, injects the fresh data
- *     snapshot (public/data/*.json) into the __SNAP__ placeholder, and
- *     assembles dist/pages. Requires no build dependencies at all —
- *     `node scripts/build-static.mjs` is enough.
- *   - react (UI=react): renders "/" through the built RSC worker, as
- *     before. Requires `npm run build` first (see build:pages:react).
+ * Two UI tracks share this builder:
+ *   - garden (default): garden/index.html template + live data snapshot
+ *     injection (__SNAP__ placeholder). No build dependencies required.
+ *   - react (UI=react): `vinext build` produces dist/client (static assets) +
+ *     dist/server (the RSC worker). Requires `npm run build` first.
  *
- * Both tracks end with the same assembly: dist/pages/ = index.html +
- * 404.html + .nojekyll + robots.txt + README.md + run-manifest.json +
- * data/reports/static assets, ready to mirror into the public repo.
+ * For the react track, GitHub Pages can only serve static files, so this script:
+ *   1. renders "/" through the built worker (same technique as the HTML test),
+ *   2. rewrites absolute "/" asset URLs to relative ones so the site works
+ *      under the GitHub Pages project subpath,
+ *   3. assembles dist/pages/ = dist/client + index.html + 404.html +
+ *      .nojekyll + run-manifest.json, ready to mirror into the public repo.
  *
  * Usage: node scripts/build-static.mjs
  * Optional env: PAGES_URL (absolute site URL used for og:image / canonical)
  *               UI=react (opt back into the React/RSC render path)
  */
-import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import assert from "node:assert/strict";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { deepStrictEqual } from "node:assert/strict";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const pagesUrl = process.env.PAGES_URL;
+const clientDir = path.join(root, "dist", "client");
+const serverEntry = path.join(root, "dist", "server", "index.js");
+const pagesDir = path.join(root, "dist", "pages");
 const uiMode = process.env.UI === "react" ? "react" : "garden";
 const gardenDir = path.join(root, "garden");
-const clientDir = path.join(root, "dist", "client");
 const dataDir = path.join(root, "public", "data");
-const pagesDir = path.join(root, "dist", "pages");
+const pagesUrl = (process.env.PAGES_URL ?? "").replace(/\/$/, "");
 
-/** Read the data snapshot in the exact shape page.tsx hands to Workbench. */
+function assert(condition, message) {
+  if (!condition) throw new Error(`build-static: ${message}`);
+}
+
+/** Read the data snapshot in the shape app/page.tsx hands to Workbench. */
 async function loadGardenData() {
   const latest = JSON.parse(await readFile(path.join(dataDir, "latest.json"), "utf8"));
   const index = JSON.parse(await readFile(path.join(dataDir, "history", "index.json"), "utf8"));
@@ -68,28 +74,41 @@ async function buildGardenIndex() {
   // Round-trip: the injected payload must parse back to exactly the source data.
   const match = html.match(/<script type="application\/json" id="snap">([\s\S]*?)<\/script>/);
   assert(match, "snap script tag not found in output");
-  assert.deepStrictEqual(JSON.parse(match[1]), data, "injected snapshot differs from source data");
+  deepStrictEqual(JSON.parse(match[1]), data);
 
   return html;
 }
 
-/** Render "/" through the built RSC worker (React track). */
 async function renderIndexHtml() {
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}`);
-  const { default: worker } = await import(workerUrl.href);
+  assert(existsSync(serverEntry), "dist/server/index.js is missing, run `npm run build` first");
+  const { default: worker } = await import(pathToFileURL(serverEntry).href);
   const response = await worker.fetch(
     new Request("http://localhost/", { headers: { accept: "text/html" } }),
-    { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } },
+    {
+      ASSETS: {
+        fetch: async () => new Response("Not found", { status: 404 }),
+      },
+    },
     { waitUntil() {}, passThroughOnException() {} },
   );
-  assert.equal(response.status, 200, `worker returned ${response.status}`);
-  const out = await response.text();
-  return out;
+  assert(response.status === 200, `worker fetch returned ${response.status}`);
+  const html = await response.text();
+  assert(html.includes("<!DOCTYPE html>") || html.includes("<!doctype html>"), "rendered HTML looks empty");
+  return html;
 }
 
+/**
+ * Rewrite root-absolute references to paths relative to the site root, so the
+ * page works both at "/" (local check) and at "/<repo>/" (GitHub Pages).
+ * Only touches attributes; data/RSC payload strings are validated afterwards.
+ */
 function rewriteAbsoluteUrls(html) {
-  let out = html;
+  let out = html.replace(
+    /((?:\s|")(?:src|href|poster|imagesrcset|data-rsc-css-href)=")\/([^/"])/g,
+    "$1$2",
+  );
+  // The RSC flight payload inside inline scripts carries escaped JSON strings
+  // with asset URLs (preload hints, css link props); rewrite those too.
   out = out
     .replaceAll('\\"/assets/', '\\"assets/')
     .replaceAll('\\"/og.png', '\\"og.png')
@@ -152,7 +171,6 @@ async function copyClientAssets() {
 async function main() {
   let indexHtml;
   let notFoundHtml;
-
   await rm(pagesDir, { recursive: true, force: true });
   await mkdir(pagesDir, { recursive: true });
 
@@ -201,8 +219,8 @@ async function main() {
   const manifest = {
     schemaVersion: 1,
     runId,
-    generatedAt: `${bj.toISOString().slice(0, 19)}+08:00`,
     ui: uiMode,
+    generatedAt: `${bj.toISOString().slice(0, 19)}+08:00`,
     latestDate: asOf.slice(0, 10),
     historyDates,
     sourceRepo: "EvanYFM/macro-workstation",
@@ -213,10 +231,11 @@ async function main() {
   const absoluteRefs = findAbsoluteRefs(indexHtml);
   assert(absoluteRefs.length === 0, `unresolved absolute refs remain: ${absoluteRefs.join(", ")}`);
 
-  void stat;
+  const outputStat = await stat(pagesDir);
   console.log(`[build-static] ui=${uiMode} index.html (${indexHtml.length} bytes)`);
   console.log(`[build-static] latest data date: ${manifest.latestDate}`);
   console.log(`[build-static] static site assembled at ${pagesDir}`);
+  void outputStat;
 }
 
 main().catch((error) => {
