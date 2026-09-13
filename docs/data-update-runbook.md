@@ -43,3 +43,8 @@ npm.cmd run update:monthly
 - Polymarket odds come from the Gamma API. The updater validates that increase, hold, and cut outcome prices reconcile within a narrow tolerance; small deviations from 100% can remain because the displayed contracts have bid-ask spreads. A failed request or failed reconciliation retains the prior timestamp and values.
 - When MOVE returns only one new row, merge it into the retained trend instead of replacing the history. Monthly releases require an official release or official-series check before their period and release date are advanced.
 - `config/market-snapshot.local.json` is an optional, expiring local screen snapshot. Expired records are ignored automatically; they are never rolled forward as current data.
+
+
+## Corrected execution semantics
+
+Unimplemented monthly/quarterly official checks use manual_verification_required. lastAttemptAt and lastSuccessAt are separate; failed/partial attempts retry after one hour, manual work after one day. Child scripts return structured UPDATE_RESULT status. archive-snapshot.mjs appends the current retained snapshot without overwriting historical dates. generatedAt, checkedAt and per-field dataDate are distinct. Tests: tests/data-integrity.test.mjs.

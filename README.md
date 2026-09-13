@@ -10,7 +10,11 @@
 - 公开部署仓：`EvanYFM/macro-workstation-site`（只含构建后的静态产物，GitHub Pages 托管）
 - 线上地址：https://evanyfm.github.io/macro-workstation-site/
 
-## 本地运行
+## 默认运行（Garden静态前端）
+
+默认生产前端是 `garden/index.html`，零依赖构建。运行 `node scripts/build-static.mjs`，验证运行 `npm test`。React/vinext仅在明确需要时使用，验证命令 `npm run test:react`。
+
+## React可选开发运行
 
 要求 Node.js ≥ 22.13。
 
@@ -24,7 +28,7 @@ npm run dev
 ## 验证
 
 ```powershell
-npm test        # 构建并运行渲染 HTML 语义同步测试
+npm test        # 数据/发布回归 + 默认Garden静态构建验证
 npm run lint
 ```
 
@@ -82,3 +86,12 @@ npm.cmd run publish       # 同步到 ../macro-workstation-site 并推送 main
 - 本仓库由原 `macro-economics-codex` 工作区的 `site/` 目录拆分而来；Codex Sites 托管配置（`.openai/`、`build/sites-vite-plugin.ts`）已移除，构建不再依赖 Codex 平台。
 - 已排除：临时截图、Playwright 运行文件、`config/market-snapshot.local.json` 本地快照、构建缓存（`dist/`、`.wrangler/`、`.vinext/`、`node_modules/`）、密钥与机器本地文件。
 - 原 Codex Sites 站点暂停使用但未删除；GitHub Pages 验证通过后再决定是否下线。
+
+
+## 审计修复后的约定
+
+月频/季频尚未实现的来源明确标记manual_verification_required。尝试和成功分别登记，失败/部分失败一小时后重试。GDPNow保留正负号和跨年日期；会议配置在config/fed-meetings.json，到期报错。
+
+更新后归档现有快照，既有历史不覆盖。本次仅补留存已存在的9月9日快照，没有补造中间缺失历史。manifest区分构建generatedAt、检查checkedAt和指标最新观察日期latestDate；latestDate不代表所有指标新鲜。
+
+发布先校验完整目标owner/repo、分支、未保存文件、公开产物白名单和历史保留，再镜像。默认npm run publish先执行测试和构建。

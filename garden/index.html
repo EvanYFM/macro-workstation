@@ -519,7 +519,7 @@ var VAR_DEFS = [
 /* ---------- 顶栏 ---------- */
 (function(){
   $('#headMeta').innerHTML =
-    '<span>\u5e02\u573a\u6570\u636e\u622a\u70b9 <b>' + esc(fmtAsOf(S.asOf)) + '</b></span>' +
+    '<span>最近更新检查 <b>' + esc(fmtAsOf(S.asOf)) + '</b></span>' + '<span>各指标以自身数据日期为准；距检查已 ' + Math.max(0,Math.floor((Date.now()-new Date(S.asOf).getTime())/86400000)) + ' 天</span>' +
     '<span class="warn hm-hide">\u6ede\u540e\u9879 <b>' + esc(S.staleCount) + '</b></span>' +
     '<span class="hm-hide">\u7f6e\u4fe1\u5ea6 <b>' + esc(S.confidence) + '</b></span>';
 })();
@@ -866,7 +866,7 @@ function creditChart(){
   $('#foot').innerHTML =
     '<p class="fb">\u7814\u7a76\u6846\u67b6\u7528\u4e8e\u89e3\u91ca\u4e0e\u9a8c\u8bc1\uff0c\u4e0d\u6784\u6210\u786e\u5b9a\u6027\u4e70\u5356\u5efa\u8bae\u3002</p>' +
     '<p>\u6570\u636e\uff1aFutu \u00b7 U.S. Treasury \u00b7 Cboe \u00b7 FRED \u00b7 Federal Reserve \u00b7 Polymarket \u00b7 ICE \u00b7 Yahoo Finance \u00b7 BLS \u00b7 EIA \u00b7 FRBSF</p>' +
-    '<p>\u5c0f\u9a6c\u7684\u6570\u5b57\u82b1\u56ed \u00b7 \u6570\u636e\u622a\u81f3 ' + esc(S.comparisonDate ? S.asOf.slice(0,10) : '') + ' \u00b7 \u5185\u5bb9\u4e0e\u6587\u6848\u53d6\u81ea\u539f\u7ad9\uff0c\u672a\u4fee\u6539</p>';
+    '<p>\u5c0f\u9a6c\u7684\u6570\u5b57\u82b1\u56ed \u00b7 检查日期 ' + esc(S.comparisonDate ? S.asOf.slice(0,10) : '') + ' \u00b7 \u5185\u5bb9\u4e0e\u6587\u6848\u53d6\u81ea\u539f\u7ad9\uff0c\u672a\u4fee\u6539</p>';
 })();
 
 /* ============ 组装 ============ */

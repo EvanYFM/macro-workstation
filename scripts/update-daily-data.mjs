@@ -4,6 +4,10 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
+const updateWarnings=[];
+const originalWarn=console.warn;
+console.warn=(...args)=>{updateWarnings.push(String(args[0]));originalWarn(...args);};
+
 const snapshotUrl = new URL("../public/data/latest.json", import.meta.url);
 const snapshot = JSON.parse(await readFile(snapshotUrl, "utf8"));
 const previousSnapshotDate = snapshot.asOf.slice(0, 10);
@@ -599,3 +603,6 @@ if (dieselData) {
 
 await writeFile(snapshotUrl, JSON.stringify(snapshot, null, 2) + "\n", "utf8");
 console.log(`Updated ${snapshot.marketGroups.flatMap((group) => group.instruments).length} daily market instruments at ${snapshot.asOf}`);
+
+
+console.log("UPDATE_RESULT="+JSON.stringify({status:updateWarnings.length?"partial":"updated",warningCount:updateWarnings.length}));

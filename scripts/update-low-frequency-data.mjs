@@ -1,3 +1,4 @@
+import { parseGdpNow } from "./data-integrity.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -38,19 +39,12 @@ function macroMetric(id) {
 }
 
 function updateGdpNow(html) {
-  const text = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/\s+/g, " ");
-  const valueMatch = text.match(/GDPNow model estimate[^.]{0,180}?real GDP growth[^.]{0,120}?([0-9]+(?:\.[0-9]+)?)\s*percent/i)
-    ?? text.match(/GDPNow[^%]{0,240}?([0-9]+(?:\.[0-9]+)?)\s*%/i);
-  const dateMatch = text.match(/(?:Last updated|Updated)\s*:?\s*([A-Z][a-z]+\s+\d{1,2},\s+2026)/i);
-  const periodMatch = text.match(/Latest GDPNow Estimate for\s+(20\d{2}):?Q([1-4])/i)
-    ?? text.match(/(20\d{2})\s*(?:[: -])?\s*Q([1-4])/i);
-  if (!valueMatch || !dateMatch) throw new Error("GDPNow page parse failed");
-  const metric = macroMetric("gdpnow");
-  const value = Number(valueMatch[1]);
-  const dataDate = new Date(`${dateMatch[1]} 12:00:00 UTC`).toISOString().slice(0, 10);
-  metric.displayValue = `${value.toFixed(1)}%`;
-  metric.dataDate = dataDate;
-  if (periodMatch) metric.period = `${periodMatch[1]}Q${periodMatch[2]}`;
+  const {value,dataDate,period}=parseGdpNow(html);
+  const metric=macroMetric("gdpnow");
+  if(metric.dataDate && dataDate < String(metric.dataDate).slice(0,10))throw new Error("GDPNow older observation retained");
+  metric.displayValue=`${value.toFixed(1)}%`;
+  metric.dataDate=dataDate;
+  if(period)metric.period=period;
   metric.change = "年化预测";
   metric.signal = value < 0 ? "收缩风险" : value < 2 ? "温和增长" : "增长偏强";
   metric.interpretation = value < 0
@@ -60,23 +54,9 @@ function updateGdpNow(html) {
       : "短期增长保持韧性，提高利率在高位停留或进一步收紧的门槛。";
 }
 
-const polymarketMeetings = [
-  {
-    decisionDate: "2026-09-16",
-    slug: "fed-decision-in-september-762",
-    url: "https://polymarket.com/event/fed-decision-in-september-762",
-  },
-  {
-    decisionDate: "2026-10-28",
-    slug: "fed-decision-in-october-20260617190323537",
-    url: "https://polymarket.com/event/fed-decision-in-october-20260617190323537",
-  },
-  {
-    decisionDate: "2026-12-09",
-    slug: "fed-decision-in-december-20260729232808632",
-    url: "https://polymarket.com/event/fed-decision-in-december-20260729232808632",
-  },
-];
+const meetingConfig=JSON.parse(await readFile(new URL("../config/fed-meetings.json",import.meta.url),"utf8"));
+const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai"}).format(new Date());
+const polymarketMeetings=meetingConfig.filter(x=>x.decisionDate>=today);
 
 function yesProbability(market) {
   const outcomes = JSON.parse(market.outcomes);
@@ -105,6 +85,7 @@ function formatShanghaiTime(value) {
 }
 
 async function updatePolymarketMeetings() {
+  if(!polymarketMeetings.length)throw new Error("会议配置已过期：更新 config/fed-meetings.json");
   const updates = await Promise.all(polymarketMeetings.map(async (config) => {
     const events = await fetchJsonWithSystemFallback(`https://gamma-api.polymarket.com/events?slug=${config.slug}`);
     const event = events[0];
@@ -155,26 +136,29 @@ async function updatePolymarketMeetings() {
 }
 
 const checks = [];
+const auditResults={};
 if (frequencies.has("event")) {
   checks.push(
     fetchText("https://www.atlantafed.org/research-and-data/data/gdpnow")
       .then(updateGdpNow)
-      .then(() => "GDPNow updated")
-      .catch((error) => `GDPNow retained: ${error.message}`),
+      .then(() => {auditResults.gdpnow="updated";return "GDPNow updated";})
+      .catch((error) => {auditResults.gdpnow="failed";return `GDPNow retained: ${error.message}`;}),
     updatePolymarketMeetings()
-      .then(() => "Fed probabilities updated from Polymarket")
-      .catch((error) => `Fed probabilities retained: ${error.message}`),
+      .then(() => {auditResults.fedMeetings="updated";return "Fed probabilities updated from Polymarket";})
+      .catch((error) => {auditResults.fedMeetings="failed";return `Fed probabilities retained: ${error.message}`;}),
   );
 }
 
 if (frequencies.has("monthly")) {
-  checks.push(Promise.resolve("Monthly releases retained unless the official release is independently verified"));
+  auditResults.monthly="manual_verification_required";
 }
 if (frequencies.has("quarterly")) {
-  checks.push(Promise.resolve("Quarterly releases checked by calendar; GDPNow remains event-driven"));
+  auditResults.quarterly="manual_verification_required";
 }
 
 const results = await Promise.all(checks);
 snapshot.asOf = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" }).replace(" ", "T") + "+08:00";
 await writeFile(snapshotUrl, JSON.stringify(snapshot, null, 2) + "\n", "utf8");
 for (const result of results) console.log(result);
+if(frequencies.has("event"))auditResults.event=Object.values(auditResults).includes("failed")?"failed":"updated";
+console.log("UPDATE_RESULT="+JSON.stringify(auditResults));

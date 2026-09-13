@@ -1,3 +1,4 @@
+import {assertTarget,assertClean,validatePublicTree,assertHistory} from "./publish-guards.mjs";
 /**
  * Publish dist/pages/ to the public GitHub Pages repository.
  *
@@ -9,8 +10,7 @@
  * Env/args:
  *   PUBLIC_REPO      GitHub repo (default EvanYFM/macro-workstation-site)
  *   PUBLIC_REPO_DIR  local clone of the public repo (default ../macro-workstation-site)
- *   --push           actually push (default: dry-run commit locally only... no,
- *                    default pushes; pass --no-push to stop before push)
+ *   --no-push        validate and commit locally without pushing
  */
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
@@ -50,9 +50,13 @@ async function main() {
     );
   }
   const remoteUrl = git(publicDir, "remote", "get-url", "origin");
-  if (!remoteUrl.includes(publicRepo.split("/").pop())) {
-    throw new Error(`refusing to mirror: ${publicDir} points at ${remoteUrl}, expected ${publicRepo}`);
-  }
+  assertTarget(remoteUrl,publicRepo);
+  if(publicDir===root||root.startsWith(publicDir+path.sep)||publicDir.startsWith(root+path.sep))throw new Error("Deployment directory must be separate from source");
+  if(git(publicDir,"branch","--show-current")!=="main")throw new Error("Deployment checkout must be on main");
+  assertClean(git(publicDir,"status","--porcelain","--untracked-files=all","--ignored"));
+  await validatePublicTree(pagesDir);
+  execFileSync(process.execPath,[path.join(root,"scripts","ci-check-pages.mjs")],{cwd:root,stdio:"inherit"});
+
 
   // 1. Sync remote first (remote-first rule). An empty fresh repo has no
   //    main ref yet — skip the pull in that case.
@@ -67,6 +71,11 @@ async function main() {
     git(publicDir, "pull", "--rebase", "origin", "main");
   }
 
+  assertClean(git(publicDir,"status","--porcelain","--untracked-files=all","--ignored"));
+  await validatePublicTree(publicDir);
+  if(await exists(path.join(publicDir,"run-manifest.json"))){
+    assertHistory(JSON.parse(await readFile(path.join(publicDir,"run-manifest.json"),"utf8")),JSON.parse(await readFile(path.join(pagesDir,"run-manifest.json"),"utf8")));
+  }
   // 2. Mirror: remove everything except .git, then copy the fresh build.
   for (const entry of await readdir(publicDir)) {
     if (entry === ".git") continue;

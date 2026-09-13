@@ -14,13 +14,14 @@
     "update:daily": "node scripts/update-data.mjs --scope=market_daily,daily",
     "update:weekly": "node scripts/update-data.mjs --scope=weekly",
     "update:monthly": "node scripts/update-data.mjs --scope=monthly,event",
-    "test": "npm run build && node --test tests/rendered-html.test.mjs",
+    "test": "node --test tests/data-integrity.test.mjs && npm run check:pages",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "build:pages": "node scripts/build-static.mjs",
-    "publish": "node scripts/build-static.mjs && node scripts/publish-pages.mjs",
+    "publish": "npm test && node scripts/publish-pages.mjs",
     "build:pages:react": "npm run build && cross-env UI=react node scripts/build-static.mjs",
     "publish:react": "npm run build:pages:react && node scripts/publish-pages.mjs",
-    "check:pages": "node scripts/build-static.mjs && node scripts/ci-check-pages.mjs"
+    "check:pages": "node scripts/build-static.mjs && node scripts/ci-check-pages.mjs",
+    "test:react": "npm run build && node --test tests/rendered-html.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.25.0",

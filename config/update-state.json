@@ -5,8 +5,6 @@
     "market_daily": "2026-09-09T08:43:21.397Z",
     "daily": "2026-09-09T08:43:21.397Z",
     "weekly": "2026-09-09T08:43:21.397Z",
-    "monthly": "2026-09-09T08:43:21.397Z",
-    "quarterly": "2026-09-09T08:43:21.397Z",
     "event": "2026-09-09T08:43:21.397Z"
   },
   "lastSelection": {
@@ -71,8 +69,8 @@
   "lastResults": {
     "highFrequency": "updated",
     "weekly": "updated",
-    "monthly": "checked_no_new_release",
-    "quarterly": "checked_no_new_release",
+    "monthly": "manual_verification_required",
+    "quarterly": "manual_verification_required",
     "macro.gdpnow": "updated_from_primary_source",
     "policy.fedMeetings": "updated_from_polymarket_gamma_api"
   }

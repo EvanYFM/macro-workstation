@@ -1,0 +1,22 @@
+export function parseGdpNow(html) {
+  const text=html.replace(/<[^>]+>/g," ").replace(/&nbsp;|&#160;/g," ").replace(/\s+/g," ");
+  const valueMatch=text.match(/GDPNow model estimate[\s\S]{0,180}?real GDP growth[\s\S]{0,120}?([+−-]?\d+(?:\.\d+)?)\s*percent/i)
+    ?? text.match(/GDPNow[\s\S]{0,240}?([+−-]?\d+(?:\.\d+)?)\s*%/i);
+  const dateMatch=text.match(/(?:Last updated|Updated)\s*:?\s*([A-Z][a-z]+\s+\d{1,2},\s+20\d{2})/i);
+  const period=text.match(/Latest GDPNow Estimate for\s+(20\d{2}):?Q([1-4])/i) ?? text.match(/(20\d{2})\s*(?:[: -])?\s*Q([1-4])/i);
+  if(!valueMatch||!dateMatch)throw new Error("GDPNow page parse failed");
+  const value=Number(valueMatch[1].replace("−","-")), date=new Date(dateMatch[1]+" 12:00:00 UTC");
+  if(!Number.isFinite(value)||Math.abs(value)>100||!Number.isFinite(date.getTime()))throw new Error("GDPNow invalid observation");
+  return {value,dataDate:date.toISOString().slice(0,10),period:period?`${period[1]}Q${period[2]}`:null};
+}
+export function observationDates(snapshot){
+  const rows=[...(snapshot.indicators||[]),...(snapshot.marketGroups||[]).flatMap(x=>x.instruments||[]),...(snapshot.macroPulse||[]).flatMap(x=>x.metrics||[])];
+  return rows.map(x=>String(x.dataDate||"").match(/^\d{4}-\d{2}-\d{2}/)?.[0]).filter(Boolean).sort();
+}
+export function recordAttempt(state,frequency,status,now){
+  state.lastAttemptAt??={};state.lastSuccessAt??={};state.retryAfter??={};state.lastCheckedAt??={};
+  state.lastAttemptAt[frequency]=now;
+  const success=["updated","checked_success","no_new_observation"].includes(status);
+  if(success){state.lastSuccessAt[frequency]=now;state.lastCheckedAt[frequency]=now;delete state.retryAfter[frequency];}
+  else state.retryAfter[frequency]=new Date(new Date(now).getTime()+(status==="manual_verification_required"?24:1)*3600000).toISOString();
+}

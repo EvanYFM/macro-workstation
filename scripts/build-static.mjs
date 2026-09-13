@@ -1,3 +1,4 @@
+import { observationDates } from "./data-integrity.mjs";
 /**
  * Static-site builder for GitHub Pages.
  *
@@ -212,6 +213,7 @@ async function main() {
   );
 
   const { asOf, historyDates } = await readLatestSnapshotDate();
+  const observed=observationDates(JSON.parse(await readFile(path.join(dataDir,"latest.json"),"utf8")));
   const now = new Date();
   const pad = (value) => String(value).padStart(2, "0");
   const bj = new Date(now.getTime() + 8 * 3600 * 1000);
@@ -221,7 +223,9 @@ async function main() {
     runId,
     ui: uiMode,
     generatedAt: `${bj.toISOString().slice(0, 19)}+08:00`,
-    latestDate: asOf.slice(0, 10),
+    checkedAt: asOf,
+    latestDate: observed.at(-1) ?? null,
+    oldestObservationDate: observed[0] ?? null,
     historyDates,
     sourceRepo: "EvanYFM/macro-workstation",
   };

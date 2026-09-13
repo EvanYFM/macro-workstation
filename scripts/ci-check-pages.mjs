@@ -1,3 +1,4 @@
+import { observationDates } from "./data-integrity.mjs";
 /**
  * Zero-dependency verification for the built static site (dist/pages) and the
  * garden template it comes from. Mirrors the deploy repo's site-check.yml so
@@ -40,7 +41,7 @@ assert(js, "inline app script missing in output");
 new Function(js[1]); // throws on syntax errors
 
 const latest = JSON.parse(readFileSync(path.join(pagesDir, "data", "latest.json"), "utf8"));
-assert(manifest.latestDate === latest.asOf.slice(0, 10), "manifest.latestDate does not match data/latest.json");
+assert(manifest.latestDate === (observationDates(latest).at(-1) ?? null), "manifest.latestDate does not match data/latest.json");
 const hist = readdirSync(path.join(pagesDir, "data", "history"))
   .filter((f) => f.endsWith(".json") && f !== "index.json")
   .sort();

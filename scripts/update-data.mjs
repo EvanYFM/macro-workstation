@@ -1,3 +1,4 @@
+import { recordAttempt } from "./data-integrity.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -17,7 +18,8 @@ const requested = scopeArg === "all"
 
 function isDue(frequency) {
   if (requested) return requested.includes(frequency);
-  const lastChecked = state.lastCheckedAt?.[frequency];
+  if(state.retryAfter?.[frequency])return now>=new Date(state.retryAfter[frequency]);
+  const lastChecked = state.lastSuccessAt?.[frequency] ?? state.lastCheckedAt?.[frequency];
   if (!lastChecked) return true;
   const elapsedHours = (now - new Date(lastChecked)) / 3_600_000;
   return elapsedHours >= registry.frequencies[frequency].checkEveryHours;
@@ -48,8 +50,11 @@ if (highFrequency) {
     });
     if (result.stdout.trim()) console.log(result.stdout.trim());
     if (result.stderr.trim()) console.error(result.stderr.trim());
-    if (frequencies.some((frequency) => ["market_daily", "daily"].includes(frequency))) lastResults.highFrequency = "updated";
-    if (frequencies.includes("weekly")) lastResults.weekly = "updated";
+    const marker=result.stdout.split("\n").find(line=>line.startsWith("UPDATE_RESULT="));
+    if(!marker)throw new Error("High-frequency updater did not return structured results");
+    const highStatus=JSON.parse(marker.slice("UPDATE_RESULT=".length)).status;
+    if(frequencies.some(f=>["market_daily","daily"].includes(f)))lastResults.highFrequency=highStatus;
+    if(frequencies.includes("weekly"))lastResults.weekly=highStatus;
   } catch (error) {
     console.error(`High-frequency update retained prior values: ${error.message}`);
     lastResults.highFrequency = "retained_update_failed";
@@ -67,11 +72,10 @@ if (lowFrequency) {
     });
     if (result.stdout.trim()) console.log(result.stdout.trim());
     if (result.stderr.trim()) console.error(result.stderr.trim());
-    if (frequencies.includes("monthly")) lastResults.monthly = "checked_no_new_release";
-    if (frequencies.includes("quarterly")) lastResults.quarterly = "checked_no_new_release";
-    if (result.stdout.includes("GDPNow updated")) lastResults["macro.gdpnow"] = "updated_from_primary_source";
-    if (result.stdout.includes("Fed probabilities updated")) lastResults["policy.fedMeetings"] = "updated_from_polymarket_gamma_api";
-    if (result.stdout.includes("Fed probabilities retained")) lastResults["policy.fedMeetings"] = "retained_polymarket_update_failed";
+    const marker=result.stdout.split("\n").find(line=>line.startsWith("UPDATE_RESULT="));
+    if(!marker)throw new Error("Low-frequency updater did not return structured results");
+    Object.assign(lastResults,JSON.parse(marker.slice("UPDATE_RESULT=".length)));
+
   } catch (error) {
     console.error(`Low-frequency update retained prior values: ${error.message}`);
     lastResults.lowFrequency = "retained_update_failed";
@@ -79,9 +83,19 @@ if (lowFrequency) {
 }
 
 const finishedAt = new Date().toISOString();
-for (const frequency of frequencies) state.lastCheckedAt[frequency] = finishedAt;
+for (const frequency of frequencies) {
+  const result=lastResults[frequency] ?? (["market_daily","daily"].includes(frequency)?lastResults.highFrequency:null) ?? "failed";
+  recordAttempt(state,frequency,result,finishedAt);
+}
 state.lastRunAt = finishedAt;
 state.lastSelection = { scope: scopeArg, frequencies, sourceIds };
 state.lastResults = lastResults;
 await writeFile(stateUrl, JSON.stringify(state, null, 2) + "\n", "utf8");
-console.log(`Checked ${sourceIds.length} sources across: ${frequencies.join(", ")}`);
+console.log(`Attempted ${sourceIds.length} sources across: ${frequencies.join(", ")}`);
+if(Object.values(lastResults).some(x=>x.includes("failed")))process.exitCode=1;
+
+
+if(Object.values(lastResults).some(x=>["updated","partial"].includes(x))){
+  const archived=await execFileAsync(process.execPath,["scripts/archive-snapshot.mjs"],{cwd:new URL("../",import.meta.url)});
+  console.log(archived.stdout.trim());
+}
