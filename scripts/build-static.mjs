@@ -31,7 +31,7 @@ const pagesDir = path.join(root, "dist", "pages");
 const uiMode = process.env.UI === "react" ? "react" : "garden";
 const gardenDir = path.join(root, "garden");
 const dataDir = path.join(root, "public", "data");
-const pagesUrl = (process.env.PAGES_URL ?? "").replace(/\/$/, "");
+const pagesUrl = (process.env.PAGES_URL ?? "https://evanyfm.github.io/macro-workstation-site").replace(/\/$/, "");
 
 function assert(condition, message) {
   if (!condition) throw new Error(`build-static: ${message}`);
@@ -226,6 +226,15 @@ async function main() {
     sourceRepo: "EvanYFM/macro-workstation",
   };
   await writeFile(path.join(pagesDir, "run-manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+
+  // Deploy-repo guard: emit a zero-dep site-check workflow with every publish
+  // so the public repo verifies itself after each landing (both UI tracks).
+  await mkdir(path.join(pagesDir, ".github", "workflows"), { recursive: true });
+  await writeFile(
+    path.join(pagesDir, ".github", "workflows", "site-check.yml"),
+    await readFile(path.join(gardenDir, "site-check.yml"), "utf8"),
+    "utf8",
+  );
 
   await assertAssetsExist(indexHtml, pagesDir);
   const absoluteRefs = findAbsoluteRefs(indexHtml);

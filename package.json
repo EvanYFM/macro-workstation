@@ -19,7 +19,8 @@
     "build:pages": "node scripts/build-static.mjs",
     "publish": "node scripts/build-static.mjs && node scripts/publish-pages.mjs",
     "build:pages:react": "npm run build && cross-env UI=react node scripts/build-static.mjs",
-    "publish:react": "npm run build:pages:react && node scripts/publish-pages.mjs"
+    "publish:react": "npm run build:pages:react && node scripts/publish-pages.mjs",
+    "check:pages": "node scripts/build-static.mjs && node scripts/ci-check-pages.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.25.0",

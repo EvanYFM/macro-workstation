@@ -1,0 +1,64 @@
+/**
+ * Zero-dependency verification for the built static site (dist/pages) and the
+ * garden template it comes from. Mirrors the deploy repo's site-check.yml so
+ * the same gates run locally (pre-publish) and in CI (source repo) before a
+ * publish ever leaves the machine.
+ *
+ * Usage: node scripts/build-static.mjs && node scripts/ci-check-pages.mjs
+ */
+import { readFileSync, existsSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const pagesDir = path.join(root, "dist", "pages");
+const gardenTemplate = readFileSync(path.join(root, "garden", "index.html"), "utf8");
+
+function assert(condition, message) {
+  if (!condition) throw new Error(`ci-check-pages: ${message}`);
+}
+
+/* ---------- template guards (regression fences for past audit fixes) ---------- */
+assert(!gardenTemplate.includes("fonts.googleapis"), "garden template re-introduced Google Fonts (audit S1)");
+assert(!gardenTemplate.includes("fonts.gstatic"), "garden template re-introduced fonts.gstatic (audit S1)");
+assert(gardenTemplate.includes("hashchange"), "garden template lost the hashchange listener (audit S3)");
+
+/* ---------- built output ---------- */
+assert(existsSync(path.join(pagesDir, "index.html")), "dist/pages/index.html missing; run build-static first");
+const html = readFileSync(path.join(pagesDir, "index.html"), "utf8");
+const manifest = JSON.parse(readFileSync(path.join(pagesDir, "run-manifest.json"), "utf8"));
+
+assert(!html.includes("fonts.googleapis") && !html.includes("fonts.gstatic"), "render-blocking Google Fonts found in output (audit S1)");
+assert(!html.includes("__SNAP__"), "unreplaced __SNAP__ placeholder in output");
+assert(/property="og:image" content="https:\/\//.test(html), "og:image is not an absolute URL (audit S4)");
+
+const snap = html.match(/<script type="application\/json" id="snap">([\s\S]*?)<\/script>/);
+assert(snap, "snap data script missing in output");
+JSON.parse(snap[1].replaceAll("<\\/", "</"));
+const js = html.match(/<script>([\s\S]*?)<\/script>\s*<\/body>/);
+assert(js, "inline app script missing in output");
+new Function(js[1]); // throws on syntax errors
+
+const latest = JSON.parse(readFileSync(path.join(pagesDir, "data", "latest.json"), "utf8"));
+assert(manifest.latestDate === latest.asOf.slice(0, 10), "manifest.latestDate does not match data/latest.json");
+const hist = readdirSync(path.join(pagesDir, "data", "history"))
+  .filter((f) => f.endsWith(".json") && f !== "index.json")
+  .sort();
+assert(
+  JSON.stringify(manifest.historyDates) === JSON.stringify(hist.map((f) => f.replace(/\.json$/, ""))),
+  "history files out of sync with manifest",
+);
+for (const date of manifest.historyDates) {
+  assert(existsSync(path.join(pagesDir, "reports", `${date}.md`)), `missing report for ${date}`);
+}
+
+/* ---------- pages plumbing + emitted deploy guard ---------- */
+for (const f of [".nojekyll", "404.html", "robots.txt", "favicon.svg", "og.png"]) {
+  assert(existsSync(path.join(pagesDir, f)), `missing ${f}`);
+}
+const siteCheck = path.join(pagesDir, ".github", "workflows", "site-check.yml");
+assert(existsSync(siteCheck), "deploy-repo site-check.yml not emitted");
+const yml = readFileSync(siteCheck, "utf8");
+assert(yml.includes("name: site-check") && yml.includes("Verify published site"), "site-check.yml looks wrong");
+
+console.log(`[ci-check-pages] OK · data ${manifest.latestDate} · ui=${manifest.ui} · history ${hist.length} 份`);
