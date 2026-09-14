@@ -12,7 +12,7 @@ const frequencies = new Set((process.env.UPDATE_FREQUENCIES ?? "monthly,quarterl
 
 async function fetchText(url) {
   const response = await fetch(url, {
-    headers: { "user-agent": "Mozilla/5.0 (compatible; MacroMarketWorkbench/1.0)" },
+    headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36", "accept": "text/html,application/json;q=0.9,*/*;q=0.8", "accept-language": "en-US,en;q=0.9" },
     signal: AbortSignal.timeout(25_000),
   });
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);

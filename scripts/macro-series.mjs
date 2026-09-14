@@ -8,6 +8,8 @@ export const MACRO_SERIES = [
   {id:'initialClaims4w',group:'employment',name:'初请失业金4周均值',ids:['IC4WSA'],mode:'claims',frequency:'weekly',provider:'U.S. DOL via FRED',lag:7},
 ];
 
+import { fetchFredRows, loadFredKey } from "./fred-api.mjs";
+
 export function parseSeriesCsv(text,id) {
   const lines=text.trim().split(/\r?\n/); const header=lines.shift()?.split(',');
   if(!['observation_date','DATE'].includes(header?.[0]) || header?.[1]!==id)throw new Error('Unexpected FRED CSV header: '+id);
@@ -47,7 +49,9 @@ export function computeMacro(spec,series) {
 
 export async function updateMacroSeries(snapshot,frequencies,fetchText,now=new Date()) {
   const selected=MACRO_SERIES.filter(s=>frequencies.has(s.frequency)); const cache=new Map();
-  const load=id=>{if(!cache.has(id))cache.set(id,fetchText('https://fred.stlouisfed.org/graph/fredgraph.csv?id='+id+'&cosd='+(now.getUTCFullYear()-2)+'-01-01').then(t=>parseSeriesCsv(t,id)));return cache.get(id);};
+  const fredKey=await loadFredKey();
+  const cosd=(now.getUTCFullYear()-2)+'-01-01';
+  const load=id=>{if(!cache.has(id))cache.set(id,fetchFredRows(fetchText,id,{key:fredKey,cosd}).catch(e=>{cache.delete(id);throw e;}));return cache.get(id);};
   const results={};
   await Promise.all(selected.map(async spec=>{
     const group=snapshot.macroPulse.find(g=>g.id===spec.group);

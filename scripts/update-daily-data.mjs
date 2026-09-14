@@ -1,4 +1,5 @@
 import { parseSeriesCsv } from "./macro-series.mjs";
+import { loadFredKey, fetchFredRows, fetchNyFedRefRate } from "./fred-api.mjs";
 import { alignedDifference, curveDescription, assessSnapshot } from "./snapshot-health.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
@@ -77,7 +78,7 @@ function price(value, digits = 2, prefix = "") {
 async function yahooBatch(symbols) {
   return new Map(await Promise.all(symbols.map(async symbol=>{
     try {
-      const response=await fetchWithRetry('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?range=3mo&interval=1d',{},1);
+      const response=await fetchWithRetry('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?range=3mo&interval=1d',{ headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36", "accept": "application/json" } },3);
       const data=(await response.json()).chart.result?.[0];
       if(!data?.timestamp?.length)throw new Error('No quote rows');
       const rows=data.timestamp.map((t,i)=>({date:new Date(t*1000).toISOString().slice(0,10),value:data.indicators.quote[0].close[i]})).filter(r=>Number.isFinite(r.value));
@@ -87,10 +88,21 @@ async function yahooBatch(symbols) {
   })));
 }
 
+const fredKey = await loadFredKey();
+
 async function fred(id) {
-  const response = await fetchWithRetry(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`);
-  const rows = parseSeriesCsv(await response.text(), id);
-  return { ...rows.at(-1), previous: rows.at(-2)?.value ?? null, rows };
+  try {
+    const rows = await fetchFredRows(async (url) => await (await fetchWithRetry(url)).text(), id, { key: fredKey });
+    return { ...rows.at(-1), previous: rows.at(-2)?.value ?? null, rows };
+  } catch (error) {
+    // SOFR/EFFR have an official primary source at the NY Fed; other series fail hard.
+    if (id === "SOFR" || id === "EFFR") {
+      const rows = await fetchNyFedRefRate(async (url) => await (await fetchWithRetry(url)).text(), id);
+      console.warn(`FRED ${id} unavailable; using NY Fed reference rates (${rows.at(-1).date})`);
+      return { ...rows.at(-1), previous: rows.at(-2)?.value ?? null, rows, source: { label: `Federal Reserve Bank of New York ${id}`, url: "https://www.newyorkfed.org/markets/reference-rates" } };
+    }
+    throw error;
+  }
 }
 
 async function treasuryCurves() {
@@ -263,6 +275,36 @@ try {
   console.warn(`Yahoo batch retained prior values: ${error.message}`);
   yahooBySymbol = new Map([...yahooConfig.map((config) => config[2]), "^MOVE"].map((symbol) => [symbol, null]));
 }
+
+/**
+ * Domestic-source fallback for the Yahoo symbols that keep failing from
+ * CN networks. Eastmoney push2 for A-share index / FX / WTI, Tencent gtimg for
+ * the Hang Seng Tech index. Real-time fields only (latest + prior close), so
+ * rows stay empty and horizon moves stay null by design — never estimated.
+ */
+async function cnQuote(code, { market = "sina", scale = 1 } = {}) {
+  const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+  const date = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" }).slice(0, 10);
+  if (market === "sina") {
+    // Sina realtime: GBK body. Overseas futures (hf_*): field 0=latest,
+    // 7=prior settle. FX/global indices (fx_s*, DINIW): field 1=latest, 5=prior close.
+    const url = `https://hq.sinajs.cn/list=${encodeURIComponent(code)}`;
+    const buffer = await (await fetchWithRetry(url, { headers: { "user-agent": UA, "referer": "https://finance.sina.com.cn/" } }, 2)).arrayBuffer();
+    const fields = new TextDecoder("gbk").decode(buffer).match(/="([^"]*)"/)?.[1]?.split(",") ?? [];
+    const isFx = code.startsWith("fx_") || code.startsWith("DINI");
+    // fx_s*/DINI*: 0=time, 1=latest, 5=prior close. hf_*: 0=latest, 7=prior settle.
+    const latest = Number(fields[isFx ? 1 : 0]), prior = Number(fields[isFx ? 5 : 7]);
+    if (!Number.isFinite(latest) || !Number.isFinite(prior)) throw new Error(`Sina ${code} quote incomplete`);
+    return { date, value: latest / scale, previous: prior / scale, rows: [] };
+  }
+  // Tencent: GBK body, "~"-separated fields: 3=latest, 4=prior close.
+  const url = `https://qt.gtimg.cn/q=${encodeURIComponent(code)}`;
+  const buffer = await (await fetchWithRetry(url, { headers: { "user-agent": UA, "referer": "https://gu.qq.com/" } }, 2)).arrayBuffer();
+  const fields = new TextDecoder("gbk").decode(buffer).match(/="([^"]*)"/)?.[1]?.split("~") ?? [];
+  if (!Number.isFinite(Number(fields[3])) || !Number.isFinite(Number(fields[4]))) throw new Error(`Tencent ${code} quote incomplete`);
+  return { date, value: Number(fields[3]) / scale, previous: Number(fields[4]) / scale, rows: [] };
+}
+
 // Diagnose short histories: weekly (5 sessions) and monthly (20 sessions)
 // horizon moves stay null when the source returns fewer observations.
 for (const [symbol, item] of yahooBySymbol) {
@@ -271,12 +313,57 @@ for (const [symbol, item] of yahooBySymbol) {
 const yahooResults = new Map(yahooConfig.map((config) => [config[0], yahooBySymbol.get(config[2])]));
 yahooResults.set("move", yahooBySymbol.get("^MOVE"));
 for (const [id, data] of Object.entries(localMarketSnapshot?.instruments ?? {})) yahooResults.set(id, { ...data, source:localMarketSnapshot.source });
+// Domestic-source fallback for Yahoo symbols that keep failing from CN
+// networks. Yahoo now rejects scripted clients outright (403), so these are
+// primary during such outages. Realtime fields only (latest + prior
+// close/settle); rows stay empty so horizon moves stay null by design.
+// NOTE: COMEX copper is quoted in cents/lb by Sina (hf_HG), scaled by 100.
+const CN_FALLBACKS = [
+  ["sp500", async () => await cnQuote("usINX", { market: "tencent" }), "tencent 标普500"],
+  ["ndx", async () => await cnQuote("usIXIC", { market: "tencent" }), "tencent 纳指100"],
+  ["soxx", async () => await cnQuote("usSOXX", { market: "tencent" }), "tencent SOXX"],
+  ["star50", async () => await cnQuote("sh000688", { market: "tencent" }), "tencent 科创50"],
+  ["hstech", async () => await cnQuote("hkHSTECH", { market: "tencent" }), "tencent 恒生科技"],
+  ["gold", async () => await cnQuote("hf_GC"), "sina COMEX黄金"],
+  ["silver", async () => await cnQuote("hf_SI"), "sina COMEX白银"],
+  ["copper", async () => await cnQuote("hf_HG", { scale: 100 }), "sina COMEX铜"],
+  ["brent", async () => await cnQuote("hf_OIL"), "sina 布伦特原油"],
+  ["dxy", async () => await cnQuote("DINIW"), "sina 美元指数"],
+  ["usdjpy", async () => await cnQuote("fx_susdjpy"), "sina USDJPY"],
+  ["usdcnh", async () => await cnQuote("fx_susdcnh"), "sina USDCNH"],
+];
+for (const [id, loader, label] of CN_FALLBACKS) {
+  if (yahooResults.get(id)) continue;
+  try {
+    const data = await loader();
+    yahooResults.set(id, { ...data, source: { label: `国内实时行情（${label}）`, url: "https://finance.sina.com.cn/futuremarket/" } });
+    console.warn(`Yahoo ${id} failed; used ${label} realtime fallback for ${data.date}`);
+  } catch (error) {
+    console.warn(`${label} fallback failed: ${error.message}`);
+  }
+}
 const fredIds = [
   "DGS2", "DGS10", "DGS30", "DFII10", "T10YIE", "SOFR", "IORB", "EFFR",
   "RRPONTSYD", "VIXCLS", "BAMLH0A0HYM2", "BAMLH0A3HYC", "BAMLC0A4CBBB", "DCOILWTICO",
   "WALCL", "WRESBAL", "WTREGEN", "THREEFYTP10",
 ];
-const fredResults = new Map(await Promise.all(fredIds.map(async (id) => [id, await fred(id)])));
+// Per-series tolerance: one unreachable series must not wipe out the whole
+// FRED batch (the old all-or-nothing Promise.all turned a single timeout into
+// 6+ stale indicators at once). Failed entries are stored as null and every
+// consumer guards with fget()/null checks.
+const fredResults = new Map(await Promise.all(fredIds.map(async (id) => {
+  try {
+    return [id, await fred(id)];
+  } catch (error) {
+    console.warn(`FRED ${id} unavailable after retries: ${error.message}`);
+    return [id, null];
+  }
+})));
+function fget(id) {
+  const value = fredResults.get(id);
+  if (!value) throw new Error(`FRED ${id} unavailable`);
+  return value;
+}
 let treasury = null;
 try { treasury = await treasuryCurves(); } catch (error) { console.warn(`Treasury curves fell back to FRED: ${error.message}`); }
 let vixData = null;
@@ -304,10 +391,11 @@ const tin = tinData ? {
   interpretation: "锡价方向需与亚洲科技、库存和现货升贴水共同验证；该源只有最近两个交易日，不计算周与月变动。",
 } : oldInstrument("lmeTin") ? { ...oldInstrument("lmeTin"), status:"stale" } : null;
 
-const officialDgs2 = treasury?.ust2 ?? { ...fredResults.get("DGS2"), source:sources.fred("DGS2") };
-const officialDgs10 = treasury?.ust10 ?? { ...fredResults.get("DGS10"), source:sources.fred("DGS10") };
-const officialDgs30 = treasury?.ust30 ?? { ...fredResults.get("DGS30"), source:sources.fred("DGS30") };
-const officialTips10 = treasury?.tips10 ?? { ...fredResults.get("DFII10"), source:sources.fred("DFII10") };
+const fredFallback = (id) => { try { return { ...fget(id), source: sources.fred(id) }; } catch (error) { console.warn(error.message); return null; } };
+const officialDgs2 = treasury?.ust2 ?? fredFallback("DGS2");
+const officialDgs10 = treasury?.ust10 ?? fredFallback("DGS10");
+const officialDgs30 = treasury?.ust30 ?? fredFallback("DGS30");
+const officialTips10 = treasury?.tips10 ?? fredFallback("DFII10");
 const dgs2 = localMarketSnapshot?.rates?.ust2 ? { ...localMarketSnapshot.rates.ust2, source:localMarketSnapshot.source } : officialDgs2;
 const dgs10 = localMarketSnapshot?.rates?.ust10 ? { ...localMarketSnapshot.rates.ust10, source:localMarketSnapshot.source } : officialDgs10;
 const rateItems = [
@@ -401,33 +489,62 @@ updateIndicator("ust10", officialDgs10, `${officialDgs10.value.toFixed(2)}%`, si
 indicatorMap.get("ust10").source = officialDgs10.source;
 updateIndicator("ust30", officialDgs30, `${officialDgs30.value.toFixed(2)}%`, signed((officialDgs30.value-officialDgs30.previous)*100,0,"bp"));
 indicatorMap.get("ust30").source = officialDgs30.source;
-updateIndicator("breakeven10", fredResults.get("T10YIE"), `${fredResults.get("T10YIE").value.toFixed(2)}%`, signed((fredResults.get("T10YIE").value-fredResults.get("T10YIE").previous)*100,0,"bp"));
+try {
+  const t10yie = fget("T10YIE");
+  updateIndicator("breakeven10", t10yie, `${t10yie.value.toFixed(2)}%`, signed((t10yie.value-t10yie.previous)*100,0,"bp"));
+} catch (error) { indicatorMap.get("breakeven10").lastAttemptStatus="failed"; console.warn(error.message); }
 const sofr = fredResults.get("SOFR"), iorb = fredResults.get("IORB");
 try {
   const spread=alignedDifference(sofr.rows,iorb.rows);
   updateIndicator("sofrIorb",spread,signed(spread.value*100,0,"bp"),signed((spread.value-spread.previous)*100,0,"bp"));
 } catch(error) { indicatorMap.get("sofrIorb").lastAttemptStatus="failed"; console.warn(error.message); }
-const resolvedVix = vixData ?? { ...fredResults.get("VIXCLS"), source:sources.fred("VIXCLS") };
-updateIndicator("vix", resolvedVix, resolvedVix.value.toFixed(2), signed(resolvedVix.value-resolvedVix.previous,2,""));
-indicatorMap.get("vix").source = resolvedVix.source;
-updateIndicator("hy", fredResults.get("BAMLH0A0HYM2"), `${fredResults.get("BAMLH0A0HYM2").value.toFixed(2)}%`, signed((fredResults.get("BAMLH0A0HYM2").value-fredResults.get("BAMLH0A0HYM2").previous)*100,0,"bp"));
-const cccOas = fredResults.get("BAMLH0A3HYC"), bbbOas = fredResults.get("BAMLC0A4CBBB");
-updateIndicator("cccOas", cccOas, `${cccOas.value.toFixed(2)}%`, signed((cccOas.value-cccOas.previous)*100,0,"bp"));
-updateIndicator("bbbOas", bbbOas, `${bbbOas.value.toFixed(2)}%`, signed((bbbOas.value-bbbOas.previous)*100,0,"bp"));
-const alignedCredit = cccOas.rows.filter((row) => bbbOas.rows.some((item) => item.date === row.date)).map((row) => ({ date:row.date, value:row.value-bbbOas.rows.find((item) => item.date === row.date).value }));
-const cccBbbOas = { ...alignedCredit.at(-1), previous:alignedCredit.at(-2).value };
-updateIndicator("cccBbbOas", cccBbbOas, `${cccBbbOas.value.toFixed(2)}%`, signed((cccBbbOas.value-cccBbbOas.previous)*100,0,"bp"));
-const wtiData = localMarketSnapshot?.indicators?.wti ? { ...localMarketSnapshot.indicators.wti, source:localMarketSnapshot.source } : fredResults.get("DCOILWTICO");
-updateIndicator("wti", wtiData, price(wtiData.value, 2, "$"), `${wtiData.value >= wtiData.previous ? "+" : "-"}$${Math.abs(wtiData.value-wtiData.previous).toFixed(2)}`);
-if (wtiData.source) indicatorMap.get("wti").source = wtiData.source;
-updateIndicator("rrp", fredResults.get("RRPONTSYD"), `$${fredResults.get("RRPONTSYD").value.toFixed(2)}bn`, signed(fredResults.get("RRPONTSYD").value-fredResults.get("RRPONTSYD").previous,2,"bn"));
+const resolvedVix = vixData ?? fredFallback("VIXCLS");
+if (resolvedVix) {
+  updateIndicator("vix", resolvedVix, resolvedVix.value.toFixed(2), signed(resolvedVix.value-resolvedVix.previous,2,""));
+  indicatorMap.get("vix").source = resolvedVix.source;
+} else { indicatorMap.get("vix").lastAttemptStatus="failed"; }
+try {
+  const hy = fget("BAMLH0A0HYM2");
+  updateIndicator("hy", hy, `${hy.value.toFixed(2)}%`, signed((hy.value-hy.previous)*100,0,"bp"));
+} catch (error) { indicatorMap.get("hy").lastAttemptStatus="failed"; console.warn(error.message); }
+let cccOas = null, bbbOas = null;
+try {
+  cccOas = fget("BAMLH0A3HYC"); bbbOas = fget("BAMLC0A4CBBB");
+  updateIndicator("cccOas", cccOas, `${cccOas.value.toFixed(2)}%`, signed((cccOas.value-cccOas.previous)*100,0,"bp"));
+  updateIndicator("bbbOas", bbbOas, `${bbbOas.value.toFixed(2)}%`, signed((bbbOas.value-bbbOas.previous)*100,0,"bp"));
+  const alignedCredit = cccOas.rows.filter((row) => bbbOas.rows.some((item) => item.date === row.date)).map((row) => ({ date:row.date, value:row.value-bbbOas.rows.find((item) => item.date === row.date).value }));
+  const cccBbbOas = { ...alignedCredit.at(-1), previous:alignedCredit.at(-2).value };
+  updateIndicator("cccBbbOas", cccBbbOas, `${cccBbbOas.value.toFixed(2)}%`, signed((cccBbbOas.value-cccBbbOas.previous)*100,0,"bp"));
+} catch (error) { ["cccOas","bbbOas","cccBbbOas"].forEach((id)=>indicatorMap.get(id).lastAttemptStatus="failed"); console.warn(error.message); }
+let wtiData = localMarketSnapshot?.indicators?.wti ? { ...localMarketSnapshot.indicators.wti, source:localMarketSnapshot.source } : null;
+if (!wtiData) {
+  try { wtiData = fget("DCOILWTICO"); }
+  catch (error) {
+    console.warn(`FRED WTI unavailable: ${error.message}; trying Eastmoney CL00Y fallback`);
+    try {
+      const cl = await cnQuote("hf_CL");
+      wtiData = { date: cl.date, value: cl.value, previous: cl.previous, rows: [], source: { label: "Sina NYMEX 原油连续 (hf_CL)", url: "https://finance.sina.com.cn/futuremarket/" } };
+    } catch (fallbackError) { console.warn(`Sina WTI fallback failed: ${fallbackError.message}`); }
+  }
+}
+if (wtiData) {
+  updateIndicator("wti", wtiData, price(wtiData.value, 2, "$"), `${wtiData.value >= wtiData.previous ? "+" : "-"}$${Math.abs(wtiData.value-wtiData.previous).toFixed(2)}`);
+  if (wtiData.source) indicatorMap.get("wti").source = wtiData.source;
+} else { indicatorMap.get("wti").lastAttemptStatus="failed"; }
+try {
+  const rrp = fget("RRPONTSYD");
+  updateIndicator("rrp", rrp, `$${rrp.value.toFixed(2)}bn`, signed(rrp.value-rrp.previous,2,"bn"));
+} catch (error) { indicatorMap.get("rrp").lastAttemptStatus="failed"; console.warn(error.message); }
 
-const walcl = fredResults.get("WALCL");
-const reserves = fredResults.get("WRESBAL");
-const tga = fredResults.get("WTREGEN");
-updateIndicator("walcl", { value:walcl.value/1_000_000, previous:walcl.previous/1_000_000, date:walcl.date }, `$${(walcl.value/1_000_000).toFixed(3)}tn`, signed((walcl.value-walcl.previous)/1_000,0,"bn"));
-updateIndicator("reserves", { value:reserves.value/1_000_000, previous:reserves.previous/1_000_000, date:reserves.date }, `$${(reserves.value/1_000_000).toFixed(3)}tn`, signed((reserves.value-reserves.previous)/1_000,0,"bn"));
-updateIndicator("tga", { value:tga.value/1_000_000, previous:tga.previous/1_000_000, date:tga.date }, `$${(tga.value/1_000).toFixed(0)}bn`, signed((tga.value-tga.previous)/1_000,0,"bn"));
+let walclRow = null, reservesRow = null, tgaRow = null;
+try {
+  walclRow = fget("WALCL");
+  reservesRow = fget("WRESBAL");
+  tgaRow = fget("WTREGEN");
+  updateIndicator("walcl", { value:walclRow.value/1_000_000, previous:walclRow.previous/1_000_000, date:walclRow.date }, `$${(walclRow.value/1_000_000).toFixed(3)}tn`, signed((walclRow.value-walclRow.previous)/1_000,0,"bn"));
+  updateIndicator("reserves", { value:reservesRow.value/1_000_000, previous:reservesRow.previous/1_000_000, date:reservesRow.date }, `$${(reservesRow.value/1_000_000).toFixed(3)}tn`, signed((reservesRow.value-reservesRow.previous)/1_000,0,"bn"));
+  updateIndicator("tga", { value:tgaRow.value/1_000_000, previous:tgaRow.previous/1_000_000, date:tgaRow.date }, `$${(tgaRow.value/1_000).toFixed(0)}bn`, signed((tgaRow.value-tgaRow.previous)/1_000,0,"bn"));
+} catch (error) { ["walcl","reserves","tga"].forEach((id)=>indicatorMap.get(id).lastAttemptStatus="failed"); console.warn(error.message); }
 
 if (proxyData) {
   const effr = fredResults.get("EFFR");
@@ -475,7 +592,7 @@ const liquidityByName = new Map(snapshot.liquidity.map((item) => [item.dimension
 liquidityByName.get("负债端净流动性").evidence = `准备金 ${indicatorMap.get("reserves").displayValue}，TGA ${indicatorMap.get("tga").displayValue}，ON RRP ${indicatorMap.get("rrp").displayValue}`;
 liquidityByName.get("货币市场/回购").evidence = `SOFR-IORB ${indicatorMap.get("sofrIorb").displayValue}，需结合准备金与回购使用量验证融资压力`;
 const hyData = fredResults.get("BAMLH0A0HYM2");
-const creditState = hyData.value > hyData.previous ? "走弱" : hyData.value < hyData.previous ? "改善" : "持稳";
+const creditState = !hyData ? "待核验" : hyData.value > hyData.previous ? "走弱" : hyData.value < hyData.previous ? "改善" : "持稳";
 const moveState = !move ? "未更新" : move.value > move.previous ? "升温" : move.value < move.previous ? "回落" : "持平";
 const ratesConstraint = twoYearMove > 0 && tenYearMove > 0 ? "上升" : twoYearMove < 0 && tenYearMove < 0 ? "缓和" : "分化";
 snapshot.liquiditySummary.state = `资金价格顺畅，信用${creditState}，MOVE ${moveState}，利率约束${ratesConstraint}`;
@@ -534,17 +651,19 @@ if (moveRows.length) {
   }
   snapshot.moveTrend = [...mergedMoveTrend.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-6);
 }
-const weeklyDates = [...new Set([...reserves.rows.slice(-6).map((row) => row.date), ...tga.rows.slice(-6).map((row) => row.date)])].sort().slice(-6);
-snapshot.liquidityTrend = weeklyDates.map((date) => ({
-  date: date.slice(5),
-  reserves: valueAt(reserves, date) === null ? null : valueAt(reserves, date) / 1_000_000,
-  tga: valueAt(tga, date) === null ? null : valueAt(tga, date) / 1_000_000,
-}));
-const creditDates = cccOas.rows.map((row) => row.date).filter((date) => bbbOas.rows.some((row) => row.date === date)).slice(-8);
-snapshot.creditSpreadTrend = creditDates.map((date) => {
+if (reservesRow && tgaRow) {
+  const weeklyDates = [...new Set([...reservesRow.rows.slice(-6).map((row) => row.date), ...tgaRow.rows.slice(-6).map((row) => row.date)])].sort().slice(-6);
+  snapshot.liquidityTrend = weeklyDates.map((date) => ({
+    date: date.slice(5),
+    reserves: valueAt(reservesRow, date) === null ? null : valueAt(reservesRow, date) / 1_000_000,
+    tga: valueAt(tgaRow, date) === null ? null : valueAt(tgaRow, date) / 1_000_000,
+  }));
+}
+const creditDates = (cccOas && bbbOas) ? cccOas.rows.map((row) => row.date).filter((date) => bbbOas.rows.some((row) => row.date === date)).slice(-8) : [];
+snapshot.creditSpreadTrend = creditDates.length ? creditDates.map((date) => {
   const ccc = valueAt(cccOas, date), bbb = valueAt(bbbOas, date);
   return { date:date.slice(5), cccOas:ccc, bbbOas:bbb, cccBbbOas:Number((ccc-bbb).toFixed(2)) };
-});
+}) : snapshot.creditSpreadTrend;
 
 const snapshotDate = new Date(`${snapshot.asOf.slice(0,10)}T00:00:00Z`);
 const freshnessDays = { "日频":4, "周频":10, "月频":45, "季频":120 };

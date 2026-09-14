@@ -10,6 +10,10 @@
 - 公开部署仓：`EvanYFM/macro-workstation-site`（只含构建后的静态产物，GitHub Pages 托管）
 - 线上地址：https://evanyfm.github.io/macro-workstation-site/
 
+## 数据更新（agent 必读）
+
+任何执行数据更新的 agent，动手前必须先读 [`docs/data-update-guide.md`](docs/data-update-guide.md)：环境前置、数据源总表（主源/回退）、异常判读与发布核验都在那里。
+
 ## 默认运行（Garden静态前端）
 
 默认生产前端是 `garden/index.html`，零依赖构建。运行 `node scripts/build-static.mjs`，验证运行 `npm test`。React/vinext仅在明确需要时使用，验证命令 `npm run test:react`。

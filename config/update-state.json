@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "lastRunAt": "2026-09-09T08:43:21.397Z",
+  "lastRunAt": "2026-09-14T08:18:02.724Z",
   "lastCheckedAt": {
     "market_daily": "2026-09-09T08:43:21.397Z",
     "daily": "2026-09-09T08:43:21.397Z",
@@ -63,15 +63,47 @@
       "macro.cpi",
       "macro.dieselRetail",
       "macro.pce",
-      "policy.fedMeetings"
+      "policy.fedMeetings",
+      "macro.realConsumption",
+      "macro.initialClaims4w",
+      "macro.ismServices",
+      "market.sp500",
+      "market.copper"
     ]
   },
   "lastResults": {
-    "highFrequency": "updated",
-    "weekly": "updated",
-    "monthly": "manual_verification_required",
+    "highFrequency": "partial",
+    "weekly": "partial",
+    "monthly": "partial",
     "quarterly": "manual_verification_required",
-    "macro.gdpnow": "updated_from_primary_source",
-    "policy.fedMeetings": "updated_from_polymarket_gamma_api"
+    "fedMeetings": "failed",
+    "gdpnow": "updated",
+    "macro.nfp": "updated",
+    "macro.cpi": "updated",
+    "macro.jolts": "updated",
+    "macro.unemployment": "updated",
+    "macro.initialClaims4w": "updated",
+    "macro.pce": "updated",
+    "macro.realConsumption": "updated",
+    "macro.ismMfg": "manual",
+    "macro.ismServices": "manual",
+    "event": "failed"
+  },
+  "lastAttemptAt": {
+    "market_daily": "2026-09-14T08:18:02.724Z",
+    "daily": "2026-09-14T08:18:02.724Z",
+    "weekly": "2026-09-14T08:18:02.724Z",
+    "monthly": "2026-09-14T08:18:02.724Z",
+    "quarterly": "2026-09-14T08:18:02.724Z",
+    "event": "2026-09-14T08:18:02.724Z"
+  },
+  "lastSuccessAt": {},
+  "retryAfter": {
+    "market_daily": "2026-09-14T09:18:02.724Z",
+    "daily": "2026-09-14T09:18:02.724Z",
+    "weekly": "2026-09-14T09:18:02.724Z",
+    "monthly": "2026-09-14T09:18:02.724Z",
+    "quarterly": "2026-09-15T08:18:02.724Z",
+    "event": "2026-09-14T09:18:02.724Z"
   }
 }

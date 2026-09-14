@@ -60,7 +60,7 @@
       "id": "market.star50",
       "target": "marketGroups.stocks.star50",
       "frequency": "market_daily",
-      "provider": "Yahoo Finance",
+      "provider": "Yahoo Finance + Eastmoney fallback",
       "series": "000688.SS",
       "url": "https://finance.yahoo.com/quote/000688.SS/"
     },
@@ -68,7 +68,7 @@
       "id": "market.hstech",
       "target": "marketGroups.stocks.hstech",
       "frequency": "market_daily",
-      "provider": "Yahoo Finance",
+      "provider": "Yahoo Finance + Tencent fallback",
       "series": "HSTECH.HK",
       "url": "https://finance.yahoo.com/quote/HSTECH.HK/"
     },
@@ -156,7 +156,7 @@
       "id": "market.usdcnh",
       "target": "marketGroups.fx.usdcnh",
       "frequency": "market_daily",
-      "provider": "Yahoo Finance",
+      "provider": "Yahoo Finance + Eastmoney fallback",
       "series": "CNH=X",
       "url": "https://finance.yahoo.com/quote/CNH%3DX/"
     },
@@ -188,7 +188,7 @@
       "id": "indicator.sofrIorb",
       "target": "indicators.sofrIorb",
       "frequency": "daily",
-      "provider": "FRED",
+      "provider": "FRED / NY Fed reference rates",
       "series": "SOFR,IORB",
       "url": "https://fred.stlouisfed.org/series/SOFR"
     },
@@ -246,7 +246,7 @@
       "id": "indicator.wti",
       "target": "indicators.wti",
       "frequency": "daily",
-      "provider": "FRED",
+      "provider": "FRED / Eastmoney CL00Y fallback",
       "series": "DCOILWTICO",
       "url": "https://fred.stlouisfed.org/series/DCOILWTICO"
     },
@@ -342,9 +342,9 @@
       "id": "macro.ismMfg",
       "target": "macroPulse.growth.ismMfg",
       "frequency": "monthly",
-      "provider": "Institute for Supply Management",
+      "provider": "ISM via FRED NAPM, ismworld fallback",
       "series": "Manufacturing PMI",
-      "url": "https://www.ismworld.org/supply-management-news-and-reports/reports/ism-pmi-reports/pmi/",
+      "url": "https://fred.stlouisfed.org/series/NAPM",
       "publicationLagDays": 10
     },
     {
@@ -444,9 +444,9 @@
       "target": "macroPulse.growth.ismServices",
       "frequency": "monthly",
       "publicationLagDays": 10,
-      "provider": "ISM",
+      "provider": "ISM via FRED NAPMSDI, ismworld fallback",
       "series": "Services PMI",
-      "url": "https://www.ismworld.org/supply-management-news-and-reports/reports/ism-pmi-reports/",
+      "url": "https://fred.stlouisfed.org/series/NAPMSDI",
       "retrievalMode": "manual_verification_required"
     },
     {

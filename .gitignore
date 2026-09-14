@@ -47,3 +47,6 @@ next-env.d.ts
 # playwright / tooling run files
 /.playwright-cli/
 .playwright-cli/
+
+# secrets
+/config/fred_api_key.txt
