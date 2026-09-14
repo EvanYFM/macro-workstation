@@ -36,7 +36,7 @@ if (!frequencies.length) {
 }
 
 const highFrequency = frequencies.some((frequency) => ["market_daily", "daily", "weekly"].includes(frequency));
-const lowFrequency = frequencies.some((frequency) => ["monthly", "quarterly", "event"].includes(frequency));
+const lowFrequency = frequencies.some((frequency) => ["weekly", "monthly", "quarterly", "event"].includes(frequency));
 const env = { ...process.env, UPDATE_FREQUENCIES: frequencies.join(",") };
 const lastResults = {};
 
@@ -74,7 +74,9 @@ if (lowFrequency) {
     if (result.stderr.trim()) console.error(result.stderr.trim());
     const marker=result.stdout.split("\n").find(line=>line.startsWith("UPDATE_RESULT="));
     if(!marker)throw new Error("Low-frequency updater did not return structured results");
-    Object.assign(lastResults,JSON.parse(marker.slice("UPDATE_RESULT=".length)));
+    const lowResults=JSON.parse(marker.slice("UPDATE_RESULT=".length));
+    if(lastResults.weekly && lowResults.weekly && lastResults.weekly!=='updated')lowResults.weekly='partial';
+    Object.assign(lastResults,lowResults);
 
   } catch (error) {
     console.error(`Low-frequency update retained prior values: ${error.message}`);
@@ -99,3 +101,4 @@ if(Object.values(lastResults).some(x=>["updated","partial"].includes(x))){
   const archived=await execFileAsync(process.execPath,["scripts/archive-snapshot.mjs"],{cwd:new URL("../",import.meta.url)});
   console.log(archived.stdout.trim());
 }
+

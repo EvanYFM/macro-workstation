@@ -320,7 +320,7 @@
       "frequency": "quarterly",
       "provider": "U.S. Treasury",
       "series": "Quarterly Refunding and buyback guidance",
-      "url": "https://home.treasury.gov/news/press-releases/sb0590"
+      "url": "https://home.treasury.gov/policy-issues/financing-the-government/quarterly-refunding"
     },
     {
       "id": "treasury.tic",
@@ -328,7 +328,7 @@
       "frequency": "monthly",
       "provider": "U.S. Treasury",
       "series": "Treasury International Capital",
-      "url": "https://home.treasury.gov/news/press-releases/sb0606"
+      "url": "https://home.treasury.gov/data/treasury-international-capital-tic-system"
     },
     {
       "id": "macro.gdpnow",
@@ -344,7 +344,8 @@
       "frequency": "monthly",
       "provider": "Institute for Supply Management",
       "series": "Manufacturing PMI",
-      "url": "https://www.ismworld.org/supply-management-news-and-reports/reports/ism-pmi-reports/pmi/"
+      "url": "https://www.ismworld.org/supply-management-news-and-reports/reports/ism-pmi-reports/pmi/",
+      "publicationLagDays": 10
     },
     {
       "id": "macro.globalMfgPmi",
@@ -352,7 +353,7 @@
       "frequency": "monthly",
       "provider": "J.P. Morgan / S&P Global",
       "series": "Global Manufacturing PMI",
-      "url": "https://www.spglobal.com/market-intelligence/en/news-insights/research/2026/07/global-pmi-shows-sustained-manufacturing-growth-surge-but-future-optimism-fades"
+      "url": "https://www.pmi.spglobal.com/Public/Release/PressReleases"
     },
     {
       "id": "macro.nfp",
@@ -360,7 +361,8 @@
       "frequency": "monthly",
       "provider": "BLS",
       "series": "PAYEMS",
-      "url": "https://www.bls.gov/news.release/empsit.htm"
+      "url": "https://www.bls.gov/news.release/empsit.htm",
+      "publicationLagDays": 10
     },
     {
       "id": "macro.unemployment",
@@ -368,7 +370,8 @@
       "frequency": "monthly",
       "provider": "BLS / FRED",
       "series": "UNRATE,SAHMREALTIME",
-      "url": "https://fred.stlouisfed.org/series/SAHMREALTIME"
+      "url": "https://fred.stlouisfed.org/series/SAHMREALTIME",
+      "publicationLagDays": 10
     },
     {
       "id": "macro.jolts",
@@ -376,15 +379,17 @@
       "frequency": "monthly",
       "provider": "BLS",
       "series": "JTSJOL",
-      "url": "https://www.bls.gov/news.release/jolts.htm"
+      "url": "https://www.bls.gov/news.release/jolts.htm",
+      "publicationLagDays": 40
     },
     {
       "id": "macro.cpi",
       "target": "macroPulse.inflation.cpi",
       "frequency": "monthly",
       "provider": "BLS",
-      "series": "CPIAUCSL,CPILFESL",
-      "url": "https://www.bls.gov/news.release/cpi.htm"
+      "series": "CPIAUCNS, CPILFENS (YoY); CPIAUCSL, CPILFESL (SA MoM/3M annualized)",
+      "url": "https://www.bls.gov/news.release/cpi.htm",
+      "publicationLagDays": 20
     },
     {
       "id": "macro.dieselRetail",
@@ -400,7 +405,8 @@
       "frequency": "monthly",
       "provider": "BEA",
       "series": "PCEPI,PCEPILFE",
-      "url": "https://www.bea.gov/data/personal-consumption-expenditures-price-index"
+      "url": "https://www.bea.gov/data/personal-consumption-expenditures-price-index",
+      "publicationLagDays": 35
     },
     {
       "id": "policy.fedMeetings",
@@ -410,7 +416,54 @@
       "series": "CME 30-Day Fed Fund futures implied target-rate distribution",
       "retrievalMode": "public_page_or_verified_text_import",
       "fallbackRule": "HTTP失败、表结构变化、时间或概率校验失败均保留原来源与原时间，并明确显示失败；不得把Polymarket改名为Investing。",
-      "url": "https://www.investing.com/central-banks/fed-rate-monitor"
+      "url": "https://www.investing.com/central-banks/fed-rate-monitor",
+      "freshnessDays": 1.5
+    },
+    {
+      "id": "macro.realConsumption",
+      "target": "macroPulse.growth.realConsumption",
+      "frequency": "monthly",
+      "publicationLagDays": 35,
+      "provider": "BEA via FRED",
+      "series": "PCEC96",
+      "url": "https://fred.stlouisfed.org/series/PCEC96",
+      "retrievalMode": "official_series"
+    },
+    {
+      "id": "macro.initialClaims4w",
+      "target": "macroPulse.employment.initialClaims4w",
+      "frequency": "weekly",
+      "publicationLagDays": 7,
+      "provider": "U.S. DOL via FRED",
+      "series": "IC4WSA",
+      "url": "https://fred.stlouisfed.org/series/IC4WSA",
+      "retrievalMode": "official_series"
+    },
+    {
+      "id": "macro.ismServices",
+      "target": "macroPulse.growth.ismServices",
+      "frequency": "monthly",
+      "publicationLagDays": 10,
+      "provider": "ISM",
+      "series": "Services PMI",
+      "url": "https://www.ismworld.org/supply-management-news-and-reports/reports/ism-pmi-reports/",
+      "retrievalMode": "manual_verification_required"
+    },
+    {
+      "id": "market.sp500",
+      "target": "marketGroups.stocks.sp500",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance",
+      "series": "^GSPC",
+      "url": "https://finance.yahoo.com/quote/^GSPC/"
+    },
+    {
+      "id": "market.copper",
+      "target": "marketGroups.commodities.copper",
+      "frequency": "market_daily",
+      "provider": "Yahoo Finance",
+      "series": "HG=F",
+      "url": "https://finance.yahoo.com/quote/HG=F/"
     }
   ]
 }

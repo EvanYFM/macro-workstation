@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -28,6 +28,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { assessSnapshot, evaluateRules } from "../scripts/snapshot-health.mjs";
+import registry from "../config/data-sources.json";
 import type {
   DashboardSnapshot,
   HistoryEntry,
@@ -160,7 +162,7 @@ function makeDefinitions(snapshot: DashboardSnapshot): VariableDefinition[] {
     const item = instrument(id);
     return item ? { id: item.id, name: item.name, value: item.displayValue, change: item.change, date: item.dataDate, interpretation: item.interpretation, status: item.status, source: item.source } : null;
   };
-  const fromMacro = (item: MacroPulseMetric): Evidence => ({ id: item.id, name: item.name, value: item.displayValue, change: item.change, date: item.dataDate, interpretation: item.interpretation, source: item.source });
+  const fromMacro = (item: MacroPulseMetric): Evidence => ({ id: item.id, name: item.name, value: item.displayValue, change: item.change, date: item.dataDate, interpretation: item.interpretation, status:item.status, source: item.source });
   const compact = (items: Array<Evidence | null>) => items.filter(Boolean) as Evidence[];
   const growth = pulse("growth");
   const employment = pulse("employment");
@@ -361,10 +363,16 @@ function ReviewView({ entries, history }: { entries: HistoryEntry[]; history: Re
   );
 }
 
-export default function Workbench({ snapshot, historyIndex, history }: { snapshot: DashboardSnapshot; historyIndex: { entries: HistoryEntry[] }; history: Record<string, HistoricalSnapshot> }) {
+export default function Workbench({ snapshot: rawSnapshot, historyIndex, history }: { snapshot: DashboardSnapshot; historyIndex: { entries: HistoryEntry[] }; history: Record<string, HistoricalSnapshot> }) {
+  const [clock,setClock]=useState(()=>Date.parse(rawSnapshot.asOf));
+  useEffect(()=>{setClock(Date.now());const timer=setInterval(()=>setClock(Date.now()),60000);return ()=>clearInterval(timer);},[]);
+  const snapshot=structuredClone(rawSnapshot);
+  const health=assessSnapshot(snapshot,registry,clock);
+  const ruleChecks=evaluateRules(snapshot,clock);
   const [tab, setTab] = useState<Tab>("overview");
   const [selectedIndicator, setSelectedIndicator] = useState<IndicatorRecord | null>(null);
   const definitions = makeDefinitions(snapshot);
+  definitions.forEach(v=>{if(v.evidence.some(e=>e.status && e.status!=='fresh')){v.state='证据不足，当前判断待确认';}});
   const selectedVariable = definitions.find((item) => item.id === tab);
   const tabs: Array<{ id: Tab; label: string; icon: React.ReactNode }> = [
     { id: "overview", label: "六变量总览", icon: <Gauge size={16} /> },
@@ -374,9 +382,11 @@ export default function Workbench({ snapshot, historyIndex, history }: { snapsho
   return (
     <main>
       <a className="skip-link" href="#main-content">跳到主要内容</a>
-      <header className="site-header"><div className="brand"><span className="brand-mark"><Activity size={18} /></span><div><strong>宏观交易工作台</strong><small>SIX-VARIABLE MACRO WORKBENCH</small></div></div><div className="status-meta"><span><Clock3 size={14} />市场数据截点 {snapshot.asOf.slice(0, 16).replace("T", " ")}</span><span className="warning"><AlertTriangle size={14} />滞后项 {snapshot.staleCount}</span><span>置信度 {snapshot.confidence}</span></div></header>
+      <header className="site-header"><div className="brand"><span className="brand-mark"><Activity size={18} /></span><div><strong>宏观交易工作台</strong><small>SIX-VARIABLE MACRO WORKBENCH</small></div></div><div className="status-meta"><span><Clock3 size={14} />最近检查 {snapshot.asOf.slice(0, 16).replace("T", " ")}</span><span className="warning"><AlertTriangle size={14} />滞后项 {snapshot.staleCount}</span><span>置信度 {snapshot.confidence}</span></div></header>
       <nav className="tabs six-tabs" role="tablist" aria-label="宏观六变量视图">{tabs.map((item) => <button key={item.id} role="tab" aria-selected={tab === item.id} onClick={() => setTab(item.id)}>{item.icon}{item.label}</button>)}</nav>
       <div className="content-shell" id="main-content">
+        <details><summary>数据健康：可用 {health.counts.fresh} · 过期 {health.counts.stale} · 失败 {health.counts.failed} · 缺失 {health.counts.missing} · 待核验 {health.counts.manual}</summary>{health.records.filter(r=>r.health!=='fresh').map(r=><p key={r.key+r.id}>{r.name} · {r.date || '无观察日期'} · {r.reason}</p>)}</details>
+        {ruleChecks.map(r=><p key={r.id}>{r.triggered?'反证已触发（留存观察）':'反证待审定'}：{r.name} · {r.currentValue} · 阈值有效期与证据时效需复核</p>)}
         {tab === "overview" && <OverviewView snapshot={snapshot} definitions={definitions} openVariable={setTab} />}
         {selectedVariable && <VariableView definition={selectedVariable} snapshot={snapshot} openIndicator={setSelectedIndicator} />}
         {tab === "review" && <ReviewView entries={historyIndex.entries} history={history} />}

@@ -1,3 +1,6 @@
+import { updateIsm } from "./ism-pmi.mjs";
+import { updateMacroSeries } from "./macro-series.mjs";
+import { assessSnapshot } from "./snapshot-health.mjs";
 import { FED_SOURCE, parseInvestingFed, applyInvestingFed } from "./investing-fed.mjs";
 import { parseGdpNow } from "./data-integrity.mjs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -58,13 +61,21 @@ if (frequencies.has("event")) {
 }
 
 if (frequencies.has("monthly")) {
-  auditResults.monthly="manual_verification_required";
+  for(const group of snapshot.macroPulse) for(const metric of group.metrics) if(['ismMfg','globalMfgPmi','ismServices'].includes(metric.id)) metric.lastAttemptStatus='manual_verification_required';
+  auditResults.monthly="partial";
 }
 if (frequencies.has("quarterly")) {
   auditResults.quarterly="manual_verification_required";
 }
 
 const results = await Promise.all(checks);
+Object.assign(auditResults, await updateMacroSeries(snapshot,frequencies,fetchText));
+if(frequencies.has('monthly')) {
+  try {Object.assign(auditResults,await updateIsm(snapshot,fetchText));}catch(error){for(const metric of snapshot.macroPulse.flatMap(g=>g.metrics).filter(m=>['ismMfg','ismServices'].includes(m.id))){metric.lastAttemptStatus='failed';metric.lastError=error.message;}auditResults.ism='failed';}
+}
+if(frequencies.has('weekly')) auditResults.weekly=Object.entries(auditResults).some(([k,v])=>k==='macro.initialClaims4w' && v==='failed')?'failed':'updated';
+const registry=JSON.parse(await readFile(new URL('../config/data-sources.json',import.meta.url),'utf8'));
+snapshot.dataHealth=assessSnapshot(snapshot,registry);
 snapshot.asOf = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" }).replace(" ", "T") + "+08:00";
 await writeFile(snapshotUrl, JSON.stringify(snapshot, null, 2) + "\n", "utf8");
 for (const result of results) console.log(result);

@@ -89,6 +89,7 @@ export interface FedMeetingExpectation {
 }
 
 export interface MacroPulseMetric {
+  status?: "fresh" | "stale" | "missing";
   id: string;
   name: string;
   displayValue: string;

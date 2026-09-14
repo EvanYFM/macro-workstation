@@ -21,5 +21,5 @@ jobs:
 
 
       - name: 数据与发布安全回归
-        run: node --test tests/data-integrity.test.mjs tests/investing-fed.test.mjs
+        run: node --test tests/data-integrity.test.mjs tests/investing-fed.test.mjs tests/macro-health.test.mjs
 

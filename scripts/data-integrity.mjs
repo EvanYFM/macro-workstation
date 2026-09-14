@@ -10,7 +10,7 @@ export function parseGdpNow(html) {
   return {value,dataDate:date.toISOString().slice(0,10),period:period?`${period[1]}Q${period[2]}`:null};
 }
 export function observationDates(snapshot){
-  const rows=[...(snapshot.indicators||[]),...(snapshot.marketGroups||[]).flatMap(x=>x.instruments||[]),...(snapshot.macroPulse||[]).flatMap(x=>x.metrics||[])];
+  const rows=[...(snapshot.fedMeetings||[]),...(snapshot.treasuryObservations||[]),...(snapshot.indicators||[]),...(snapshot.marketGroups||[]).flatMap(x=>x.instruments||[]),...(snapshot.macroPulse||[]).flatMap(x=>x.metrics||[])];
   return rows.map(x=>String(x.dataDate||"").match(/^\d{4}-\d{2}-\d{2}/)?.[0]).filter(Boolean).sort();
 }
 export function recordAttempt(state,frequency,status,now){
@@ -20,3 +20,4 @@ export function recordAttempt(state,frequency,status,now){
   if(success){state.lastSuccessAt[frequency]=now;state.lastCheckedAt[frequency]=now;delete state.retryAfter[frequency];}
   else state.retryAfter[frequency]=new Date(new Date(now).getTime()+(status==="manual_verification_required"?24:1)*3600000).toISOString();
 }
+
