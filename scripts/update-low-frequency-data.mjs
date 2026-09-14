@@ -1,9 +1,10 @@
+import { updateIsm } from "./ism-pmi.mjs";
+import { updateMacroSeries } from "./macro-series.mjs";
+import { assessSnapshot } from "./snapshot-health.mjs";
+import { FED_SOURCE, parseInvestingFed, applyInvestingFed } from "./investing-fed.mjs";
 import { parseGdpNow } from "./data-integrity.mjs";
 import { readFile, writeFile } from "node:fs/promises";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 
-const execFileAsync = promisify(execFile);
 
 const snapshotUrl = new URL("../public/data/latest.json", import.meta.url);
 const snapshot = JSON.parse(await readFile(snapshotUrl, "utf8"));
@@ -16,22 +17,6 @@ async function fetchText(url) {
   });
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
   return response.text();
-}
-
-async function fetchJsonWithSystemFallback(url) {
-  try {
-    return JSON.parse(await fetchText(url));
-  } catch (fetchError) {
-    if (process.platform !== "win32") throw fetchError;
-    const command = "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; (Invoke-WebRequest -UseBasicParsing -Uri $env:POLYMARKET_URL -TimeoutSec 25).Content";
-    const { stdout } = await execFileAsync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
-      env: { ...process.env, POLYMARKET_URL: url },
-      maxBuffer: 4_000_000,
-      timeout: 45_000,
-      windowsHide: true,
-    });
-    return JSON.parse(stdout);
-  }
 }
 
 function macroMetric(id) {
@@ -54,85 +39,11 @@ function updateGdpNow(html) {
       : "短期增长保持韧性，提高利率在高位停留或进一步收紧的门槛。";
 }
 
-const meetingConfig=JSON.parse(await readFile(new URL("../config/fed-meetings.json",import.meta.url),"utf8"));
-const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai"}).format(new Date());
-const polymarketMeetings=meetingConfig.filter(x=>x.decisionDate>=today);
-
-function yesProbability(market) {
-  const outcomes = JSON.parse(market.outcomes);
-  const prices = JSON.parse(market.outcomePrices).map(Number);
-  const yesIndex = outcomes.findIndex((outcome) => outcome.toLowerCase() === "yes");
-  if (yesIndex < 0 || !Number.isFinite(prices[yesIndex])) throw new Error(`Missing Yes price for ${market.groupItemTitle}`);
-  return prices[yesIndex] * 100;
-}
-
-function roundProbability(value) {
-  return Math.round(value * 10) / 10;
-}
-
-function formatShanghaiTime(value) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(value));
-  const part = (type) => parts.find((item) => item.type === type)?.value;
-  return `${part("year")}-${part("month")}-${part("day")} ${part("hour")}:${part("minute")} CST`;
-}
-
-async function updatePolymarketMeetings() {
-  if(!polymarketMeetings.length)throw new Error("会议配置已过期：更新 config/fed-meetings.json");
-  const updates = await Promise.all(polymarketMeetings.map(async (config) => {
-    const events = await fetchJsonWithSystemFallback(`https://gamma-api.polymarket.com/events?slug=${config.slug}`);
-    const event = events[0];
-    if (!event?.markets?.length) throw new Error(`No active event returned for ${config.slug}`);
-
-    const prices = Object.fromEntries(event.markets.map((market) => [market.groupItemTitle, yesProbability(market)]));
-    const hike25Probability = roundProbability(prices["25 bps increase"] ?? 0);
-    const hike50PlusProbability = roundProbability(prices["50+ bps increase"] ?? 0);
-    const holdProbability = roundProbability(prices["No change"] ?? 0);
-    const cutProbability = roundProbability((prices["25 bps decrease"] ?? 0) + (prices["50+ bps decrease"] ?? 0));
-    const hikeProbability = roundProbability(hike25Probability + hike50PlusProbability);
-    const probabilityTotal = hikeProbability + holdProbability + cutProbability;
-    if (probabilityTotal < 97 || probabilityTotal > 103) throw new Error(`Outcome prices do not reconcile for ${config.slug}`);
-
-    const updatedAt = event.markets
-      .map((market) => market.updatedAt)
-      .filter(Boolean)
-      .sort()
-      .at(-1) ?? event.updatedAt;
-    return {
-      config,
-      hikeProbability,
-      holdProbability,
-      cutProbability,
-      hike25Probability,
-      hike50PlusProbability,
-      dataDate: formatShanghaiTime(updatedAt),
-    };
-  }));
-
-  for (const update of updates) {
-    const meeting = snapshot.fedMeetings.find((item) => item.decisionDate === update.config.decisionDate);
-    if (!meeting) throw new Error(`Missing dashboard meeting ${update.config.decisionDate}`);
-    Object.assign(meeting, {
-      probabilityBasis: "single_meeting_change",
-      hikeProbability: update.hikeProbability,
-      holdProbability: update.holdProbability,
-      cutProbability: update.cutProbability,
-      hike25Probability: update.hike25Probability,
-      hike50PlusProbability: update.hike50PlusProbability,
-      displayProbability: `${update.hikeProbability.toFixed(1)}%`,
-      dataDate: update.dataDate,
-      source: { label: "Polymarket", url: update.config.url },
-      confidence: "高",
-      interpretation: `本次会议加息概率${update.hikeProbability.toFixed(1)}%（25bp ${update.hike25Probability.toFixed(1)}%，50bp以上 ${update.hike50PlusProbability.toFixed(1)}%）；按兵不动${update.holdProbability.toFixed(1)}%，降息${update.cutProbability.toFixed(1)}%。`,
-    });
-  }
+async function updateInvestingMeetings() {
+  const input = process.env.INVESTING_FED_FILE
+    ? await readFile(process.env.INVESTING_FED_FILE, "utf8")
+    : await fetchText(FED_SOURCE.url);
+  applyInvestingFed(snapshot, parseInvestingFed(input));
 }
 
 const checks = [];
@@ -143,22 +54,31 @@ if (frequencies.has("event")) {
       .then(updateGdpNow)
       .then(() => {auditResults.gdpnow="updated";return "GDPNow updated";})
       .catch((error) => {auditResults.gdpnow="failed";return `GDPNow retained: ${error.message}`;}),
-    updatePolymarketMeetings()
-      .then(() => {auditResults.fedMeetings="updated";return "Fed probabilities updated from Polymarket";})
-      .catch((error) => {auditResults.fedMeetings="failed";return `Fed probabilities retained: ${error.message}`;}),
+    updateInvestingMeetings()
+      .then(() => {auditResults.fedMeetings="updated";return "Fed probabilities updated from Investing.com";})
+      .catch((error) => {auditResults.fedMeetings="failed";snapshot.fedPricingStatus={provider:FED_SOURCE.label,status:"failed",checkedAt:new Date().toISOString(),message:"Investing 数据未更新；保留原来源和时间，请打开源站核验。"};return `Fed probabilities retained: ${error.message}`;}),
   );
 }
 
 if (frequencies.has("monthly")) {
-  auditResults.monthly="manual_verification_required";
+  for(const group of snapshot.macroPulse) for(const metric of group.metrics) if(['ismMfg','globalMfgPmi','ismServices'].includes(metric.id)) metric.lastAttemptStatus='manual_verification_required';
+  auditResults.monthly="partial";
 }
 if (frequencies.has("quarterly")) {
   auditResults.quarterly="manual_verification_required";
 }
 
 const results = await Promise.all(checks);
+Object.assign(auditResults, await updateMacroSeries(snapshot,frequencies,fetchText));
+if(frequencies.has('monthly')) {
+  try {Object.assign(auditResults,await updateIsm(snapshot,fetchText));}catch(error){for(const metric of snapshot.macroPulse.flatMap(g=>g.metrics).filter(m=>['ismMfg','ismServices'].includes(m.id))){metric.lastAttemptStatus='failed';metric.lastError=error.message;}auditResults.ism='failed';}
+}
+if(frequencies.has('weekly')) auditResults.weekly=Object.entries(auditResults).some(([k,v])=>k==='macro.initialClaims4w' && v==='failed')?'failed':'updated';
+const registry=JSON.parse(await readFile(new URL('../config/data-sources.json',import.meta.url),'utf8'));
+snapshot.dataHealth=assessSnapshot(snapshot,registry);
 snapshot.asOf = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" }).replace(" ", "T") + "+08:00";
 await writeFile(snapshotUrl, JSON.stringify(snapshot, null, 2) + "\n", "utf8");
 for (const result of results) console.log(result);
 if(frequencies.has("event"))auditResults.event=Object.values(auditResults).includes("failed")?"failed":"updated";
 console.log("UPDATE_RESULT="+JSON.stringify(auditResults));
+

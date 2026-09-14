@@ -1,3 +1,4 @@
+import vm from "node:vm";
 import { observationDates } from "./data-integrity.mjs";
 /**
  * Zero-dependency verification for the built static site (dist/pages) and the
@@ -39,6 +40,15 @@ JSON.parse(snap[1].replaceAll("<\\/", "</"));
 const js = html.match(/<script>([\s\S]*?)<\/script>\s*<\/body>/);
 assert(js, "inline app script missing in output");
 new Function(js[1]); // throws on syntax errors
+// Execute the actual inline renderer with a minimal DOM, catching runtime errors.
+const nodes=new Map();
+function node(key){if(!nodes.has(key))nodes.set(key,{innerHTML:"",textContent:"",dataset:{},style:{},classList:{add(){},remove(){},toggle(){}},appendChild(){},addEventListener(){},querySelectorAll(){return [];},setAttribute(){}});return nodes.get(key);}
+node("snap").textContent=snap[1];
+vm.runInNewContext(js[1],{document:{getElementById:node,querySelector:node,querySelectorAll:()=>[],createElement:node,addEventListener(){},documentElement:node("root")},window:{addEventListener(){},scrollTo(){}},location:{hash:""},history:{replaceState(){}},localStorage:{getItem(){return null;}},requestAnimationFrame:fn=>fn(),setTimeout:fn=>fn(),console,Date,Intl},{timeout:5000});
+const rendered=[...nodes.values()].map(n=>n.innerHTML).join("\n");
+assert(rendered.includes("数据健康"),"data health panel did not render");
+assert(!rendered.includes("NaN"),"renderer emitted NaN");
+
 
 const latest = JSON.parse(readFileSync(path.join(pagesDir, "data", "latest.json"), "utf8"));
 assert(manifest.latestDate === (observationDates(latest).at(-1) ?? null), "manifest.latestDate does not match data/latest.json");
@@ -63,3 +73,4 @@ const yml = readFileSync(siteCheck, "utf8");
 assert(yml.includes("name: site-check") && yml.includes("Verify published site"), "site-check.yml looks wrong");
 
 console.log(`[ci-check-pages] OK · data ${manifest.latestDate} · ui=${manifest.ui} · history ${hist.length} 份`);
+

@@ -1,3 +1,5 @@
+import { parseSeriesCsv } from "./macro-series.mjs";
+import { alignedDifference, curveDescription, assessSnapshot } from "./snapshot-health.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -23,6 +25,8 @@ try {
 }
 
 const yahooConfig = [
+  ["sp500", "标普500", "^GSPC", "stocks", 2, "美国宽基参照，避免将科技表现等同整个市场。"],
+  ["copper", "COMEX 铜", "HG=F", "commodities", 4, "连续期货；换月会影响比较，需结合库存与中国需求。"],
   ["ndx", "纳斯达克100", "^NDX", "stocks", 2, "美股长久期成长基准；需与 SOXX 和利率共同确认。"],
   ["soxx", "SOXX", "SOXX", "stocks", 2, "半导体风险偏好的高贝塔确认项。"],
   ["star50", "科创50", "000688.SS", "stocks", 2, "中国科技风险偏好，需结合人民币与国内流动性判断。"],
@@ -34,7 +38,7 @@ const yahooConfig = [
   ["dxy", "DXY", "DX-Y.NYB", "fx", 3, "美元方向影响全球金融条件与美元计价商品。"],
   ["usdjpy", "USDJPY", "JPY=X", "fx", 3, "观察美日利差与套息交易是否收缩。"],
   ["usdcnh", "USDCNH", "CNH=X", "fx", 4, "观察离岸人民币压力及其对中国资产的约束。"],
-  ["sofr3m", "三个月 SOFR 隐含利率", "SR3=F", "rates", 3, "按 100 减期货价格计算；当前使用最近活跃 SR3 合约。"],
+  ["sofr3m", "三个月 SOFR 隐含利率", "SR3=F", "rates", 3, "按 100 减期货价格计算；该报价为连续期货序列，换月可能影响比较。"],
 ];
 
 const sources = {
@@ -71,17 +75,21 @@ function price(value, digits = 2, prefix = "") {
 }
 
 async function yahooBatch(symbols) {
-  const symbolList = symbols.map((symbol) => `'${symbol.replaceAll("'", "''")}'`).join(",");
-  // range=3mo keeps enough trading days for the 5-day and 20-day moves.
-  const command = `$ProgressPreference='SilentlyContinue'; $symbols=@(${symbolList}); $out=@(); foreach($s in $symbols){ try { $u='https://query1.finance.yahoo.com/v8/finance/chart/'+[uri]::EscapeDataString($s)+'?range=3mo&interval=1d'; $r=(Invoke-RestMethod -Uri $u -Headers @{'User-Agent'='Mozilla/5.0'} -TimeoutSec 20).chart.result[0]; $rows=@(); for($i=0;$i -lt $r.timestamp.Count;$i++){ $v=$r.indicators.quote[0].close[$i]; if($null -ne $v){ $rows += [pscustomobject]@{date=[DateTimeOffset]::FromUnixTimeSeconds([int64]$r.timestamp[$i]).UtcDateTime.ToString('yyyy-MM-dd');value=[double]$v} } }; if($rows.Count -gt 1){$previous=$rows[-2].value}else{$previous=$r.meta.chartPreviousClose}; $out += [pscustomobject]@{symbol=$s;value=[double]($rows[-1].value);previous=[double]$previous;date=$rows[-1].date;rows=$rows} } catch { $out += [pscustomobject]@{symbol=$s;error=$_.Exception.Message} } }; $out | ConvertTo-Json -Depth 6`;
-  const { stdout } = await execFileAsync("powershell.exe", ["-NoProfile", "-Command", command], { maxBuffer: 2_000_000, timeout: 180_000 });
-  const parsed = JSON.parse(stdout.replace(/^\uFEFF/, ""));
-  return new Map((Array.isArray(parsed) ? parsed : [parsed]).map((item) => [item.symbol, item.error ? null : item]));
+  return new Map(await Promise.all(symbols.map(async symbol=>{
+    try {
+      const response=await fetchWithRetry('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?range=3mo&interval=1d',{},1);
+      const data=(await response.json()).chart.result?.[0];
+      if(!data?.timestamp?.length)throw new Error('No quote rows');
+      const rows=data.timestamp.map((t,i)=>({date:new Date(t*1000).toISOString().slice(0,10),value:data.indicators.quote[0].close[i]})).filter(r=>Number.isFinite(r.value));
+      if(rows.length<2)throw new Error('Insufficient quote history');
+      return [symbol,{...rows.at(-1),previous:rows.at(-2).value,rows,contractSymbol:data.meta.symbol}];
+    }catch(error){console.warn(symbol+': '+error.message);return [symbol,null];}
+  })));
 }
 
 async function fred(id) {
   const response = await fetchWithRetry(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`);
-  const rows = (await response.text()).trim().split(/\r?\n/).slice(1).map((line) => line.split(",")).filter(([, value]) => Number.isFinite(Number(value))).map(([date, value]) => ({ date, value: Number(value) }));
+  const rows = parseSeriesCsv(await response.text(), id);
   return { ...rows.at(-1), previous: rows.at(-2)?.value ?? null, rows };
 }
 
@@ -229,9 +237,11 @@ function makeInstrument(config, data) {
   const [id, name, symbol, group, digits, interpretation] = config;
   if (!data) {
     const prior = oldInstrument(id);
-    if (prior) return { ...prior, status:"stale" };
+    if (prior) return { ...prior, status:"stale",lastAttemptAt:new Date().toISOString(),lastAttemptStatus:"failed" };
     return { id, name, symbol, value: null, displayValue: "未读取", previous: null, change: "—", pctChange: null, change5d: "—", change20d: "—", pctChange5d: null, pctChange20d: null, dataDate: "未读取", status: "missing", source: sources.yahoo(symbol), interpretation };
   }
+  const prior=oldInstrument(id);
+  if(prior?.dataDate && data.date < prior.dataDate.slice(0,10))return {...prior,lastAttemptAt:new Date().toISOString(),lastAttemptStatus:'failed',lastError:'Source observation older than retained value'};
   const implied = id === "sofr3m";
   const value = implied ? 100 - data.value : data.value;
   const previous = implied && Number.isFinite(data.previous) ? 100 - data.previous : data.previous;
@@ -243,7 +253,7 @@ function makeInstrument(config, data) {
   const unit = implied ? "bp" : "%";
   const { pctChange5d, pctChange20d } = horizonMoves({ rows: series, unit });
   const { change5d, change20d } = moveLabels({ pctChange5d, pctChange20d, unit });
-  return { id, name, symbol, value, displayValue: implied ? `${value.toFixed(digits)}%` : price(value, digits, unitPrefix), previous, change: implied ? signed((value-previous)*100,1,"bp") : signed(pctChange), pctChange, change5d, change20d, pctChange5d, pctChange20d, dataDate: data.date, status: "fresh", source: data.source ?? sources.yahoo(symbol), interpretation };
+  return { id, name, symbol, quoteBasis:symbol.endsWith("=F")?"连续期货；合约月份未核验，换月可能影响比较":undefined,lastAttemptAt:new Date().toISOString(),lastSuccessAt:new Date().toISOString(),lastAttemptStatus:"updated",value, displayValue: implied ? `${value.toFixed(digits)}%` : price(value, digits, unitPrefix), previous, change: implied ? signed((value-previous)*100,1,"bp") : signed(pctChange), pctChange, change5d, change20d, pctChange5d, pctChange20d, dataDate: data.date, status: "fresh", source: data.source ?? sources.yahoo(symbol), interpretation };
 }
 
 let yahooBySymbol;
@@ -320,7 +330,7 @@ const brentHold = Math.floor(byId.brent.value / 5) * 5;
 const brentFailure = byId.brent.previous.toFixed(0);
 const tinHold = Math.floor(byId.lmeTin.value / 1_000) * 1_000;
 const commodityOpportunity = {
-  gold: `机会：金价${byId.gold.pctChange > 0 ? "走强" : "回落"}，若实际利率下行且 DXY 不走强，趋势质量才会提升。反证：TIPS 升破 2.40% 或 DXY 转强。`,
+  gold: `机会：金价${byId.gold.pctChange > 0 ? "走强" : "回落"}，若实际利率下行且 DXY 不走强，趋势质量才会提升。反证：参照结构化反证检查；旧2.40%阈值需审定有效期。`,
   silver: `机会：白银${byId.silver.pctChange > 0 ? "走强" : "回落"}，仍需黄金、工业金属和风险偏好共同确认。反证：金银背离，或科技与工业金属转跌。`,
   brent: `机会：守住 ${brentHold} 美元且库存下降或近月升水扩大。反证：跌回 ${brentFailure} 美元下方并伴随库存累积。`,
   lmeTin: `机会：守住 ${tinHold.toLocaleString("en-US")} 美元并与库存下降共振。反证：库存回升且亚洲科技转弱。`,
@@ -328,8 +338,8 @@ const commodityOpportunity = {
 for (const item of instruments) if (commodityOpportunity[item.id]) item.opportunity = commodityOpportunity[item.id];
 
 snapshot.marketGroups = [
-  { id:"stocks", name:"股票市场", instruments:instruments.filter((item) => ["ndx","soxx","star50","hstech","kospi"].includes(item.id)) },
-  { id:"commodities", name:"商品市场", instruments:instruments.filter((item) => ["gold","silver","brent","lmeTin"].includes(item.id)) },
+  { id:"stocks", name:"股票市场", instruments:instruments.filter((item) => ["ndx","soxx","star50","hstech","kospi","sp500"].includes(item.id)) },
+  { id:"commodities", name:"商品市场", instruments:instruments.filter((item) => ["gold","silver","brent","lmeTin","copper"].includes(item.id)) },
   { id:"rates", name:"债券与利率", instruments:instruments.filter((item) => ["ust2","ust10","sofr3m"].includes(item.id)) },
   { id:"fx", name:"汇率", instruments:instruments.filter((item) => ["dxy","usdjpy","usdcnh"].includes(item.id)) },
 ];
@@ -354,7 +364,7 @@ if (byId.lmeTin) {
 const twoYearMove = dgs2.value - dgs2.previous;
 const tenYearMove = dgs10.value - dgs10.previous;
 const curveMoveBp = (tenYearMove - twoYearMove) * 100;
-const ratesState = twoYearMove > 0 && tenYearMove > 0 ? `2Y与10Y利率同步上行，曲线${curveMoveBp > 0 ? "趋陡" : "趋平"}` : twoYearMove < 0 && tenYearMove < 0 ? `2Y与10Y利率同步回落，曲线${curveMoveBp > 0 ? "趋陡" : "趋平"}` : `2Y与10Y利率分化，曲线${curveMoveBp > 0 ? "趋陡" : "趋平"}`;
+const ratesState = dgs2.date!==dgs10.date ? "利率日期不一致，曲线变化待核验" : `2Y ${signed(twoYearMove*100,1,"bp")}、10Y ${signed(tenYearMove*100,1,"bp")}，${curveDescription(twoYearMove,tenYearMove)}`;
 // Weekly/monthly view: only cite instruments whose source really provides
 // history; missing horizons are skipped, never estimated.
 const horizonDetail = () => {
@@ -383,7 +393,7 @@ function updateIndicator(id, data, displayValue, change) {
   const item = indicatorMap.get(id);
   if (!item) return;
   if (item.dataDate && data.date && item.dataDate.slice(0, 10) > data.date.slice(0, 10)) return;
-  item.previous = data.previous; item.value = data.value; item.displayValue = displayValue; item.change = change; item.dataDate = data.date; item.status = "fresh"; item.lag = "最新可得";
+  item.lastAttemptAt=new Date().toISOString();item.lastSuccessAt=item.lastAttemptAt;item.lastAttemptStatus="updated";item.previous = data.previous; item.value = data.value; item.displayValue = displayValue; item.change = change; item.dataDate = data.date; item.status = "fresh"; item.lag = "最新可得";
 }
 updateIndicator("tips10", officialTips10, `${officialTips10.value.toFixed(2)}%`, signed((officialTips10.value-officialTips10.previous)*100,0,"bp"));
 indicatorMap.get("tips10").source = officialTips10.source;
@@ -393,7 +403,10 @@ updateIndicator("ust30", officialDgs30, `${officialDgs30.value.toFixed(2)}%`, si
 indicatorMap.get("ust30").source = officialDgs30.source;
 updateIndicator("breakeven10", fredResults.get("T10YIE"), `${fredResults.get("T10YIE").value.toFixed(2)}%`, signed((fredResults.get("T10YIE").value-fredResults.get("T10YIE").previous)*100,0,"bp"));
 const sofr = fredResults.get("SOFR"), iorb = fredResults.get("IORB");
-updateIndicator("sofrIorb", { value:sofr.value-iorb.value, previous:sofr.previous-iorb.previous, date:sofr.date }, signed((sofr.value-iorb.value)*100,0,"bp"), signed(((sofr.value-iorb.value)-(sofr.previous-iorb.previous))*100,0,"bp"));
+try {
+  const spread=alignedDifference(sofr.rows,iorb.rows);
+  updateIndicator("sofrIorb",spread,signed(spread.value*100,0,"bp"),signed((spread.value-spread.previous)*100,0,"bp"));
+} catch(error) { indicatorMap.get("sofrIorb").lastAttemptStatus="failed"; console.warn(error.message); }
 const resolvedVix = vixData ?? { ...fredResults.get("VIXCLS"), source:sources.fred("VIXCLS") };
 updateIndicator("vix", resolvedVix, resolvedVix.value.toFixed(2), signed(resolvedVix.value-resolvedVix.previous,2,""));
 indicatorMap.get("vix").source = resolvedVix.source;
@@ -460,7 +473,7 @@ Object.assign(snapshot.assetDirections.usd, {
 });
 const liquidityByName = new Map(snapshot.liquidity.map((item) => [item.dimension, item]));
 liquidityByName.get("负债端净流动性").evidence = `准备金 ${indicatorMap.get("reserves").displayValue}，TGA ${indicatorMap.get("tga").displayValue}，ON RRP ${indicatorMap.get("rrp").displayValue}`;
-liquidityByName.get("货币市场/回购").evidence = `SOFR-IORB ${indicatorMap.get("sofrIorb").displayValue}，融资价格未显示稀缺`;
+liquidityByName.get("货币市场/回购").evidence = `SOFR-IORB ${indicatorMap.get("sofrIorb").displayValue}，需结合准备金与回购使用量验证融资压力`;
 const hyData = fredResults.get("BAMLH0A0HYM2");
 const creditState = hyData.value > hyData.previous ? "走弱" : hyData.value < hyData.previous ? "改善" : "持稳";
 const moveState = !move ? "未更新" : move.value > move.previous ? "升温" : move.value < move.previous ? "回落" : "持平";
@@ -472,8 +485,8 @@ const transmissionByMarket = new Map(snapshot.liquidityTransmission.map((item) =
 const usTechState = Math.sign(byId.ndx.pctChange ?? 0) === Math.sign(byId.soxx.pctChange ?? 0) ? average(["ndx", "soxx"]) > 0 ? "偏强" : "偏弱" : "分化";
 const asiaSigns = ["star50", "hstech", "kospi"].map((id) => Math.sign(byId[id].pctChange ?? 0));
 const asiaState = asiaSigns.every((sign) => sign > 0) ? "偏强" : asiaSigns.every((sign) => sign < 0) ? "偏弱" : "分化";
-Object.assign(transmissionByMarket.get("美元利率"), { direction:ratesState, rationale:`2Y ${rateItems[0].change}、10Y ${rateItems[1].change}、3M SOFR 隐含利率 ${byId.sofr3m.change}；融资价格顺畅，但利率约束增强。` });
-Object.assign(transmissionByMarket.get("美元"), { direction:"高位震荡", rationale:`DXY ${byId.dxy.change}，USDJPY ${byId.usdjpy.change}，USDCNH ${byId.usdcnh.change}；美元指数回落但对日元和人民币仍偏强。` });
+Object.assign(transmissionByMarket.get("美元利率"), { direction:ratesState, rationale:`2Y ${rateItems[0].change}、10Y ${rateItems[1].change}、3M SOFR 隐含利率 ${byId.sofr3m.change}；需同时验证融资利差与各期限利率方向。` });
+Object.assign(transmissionByMarket.get("美元"), { direction:"高位震荡", rationale:`DXY ${byId.dxy.change}，USDJPY ${byId.usdjpy.change}，USDCNH ${byId.usdcnh.change}；各汇率方向应分别核对，不直接推断美元融资松紧。` });
 const commodityState = [byId.gold, byId.silver, byId.brent].every((item) => item.pctChange > 0) ? "贵金属与能源共同走强" : [byId.gold, byId.silver, byId.brent].every((item) => item.pctChange < 0) ? "贵金属与能源共同走弱" : "贵金属与能源分化";
 Object.assign(transmissionByMarket.get("商品"), { direction:commodityState, rationale:`黄金 ${byId.gold.change}、白银 ${byId.silver.change}、Brent ${byId.brent.change}；需分别核对美元、实际利率、供给和工业需求。` });
 Object.assign(transmissionByMarket.get("股票与信用"), { direction:`美股${usTechState}、亚洲${asiaState}、信用${creditState}`, rationale:`SOXX ${byId.soxx.change}、纳指100 ${byId.ndx.change}；CCC-BBB OAS ${indicatorMap.get("cccBbbOas").change}，需结合BBB OAS判断压力是否广泛化。` });
@@ -489,7 +502,7 @@ for (const trigger of snapshot.triggers) if (triggerCurrent[trigger.indicator]) 
 const insightById = new Map(snapshot.insights.map((item) => [item.indicatorId, item]));
 const realYieldDirection = officialTips10.value > officialTips10.previous ? "上升" : officialTips10.value < officialTips10.previous ? "回落" : "持平";
 Object.assign(insightById.get("tips10"), { fact:`10Y TIPS ${indicatorMap.get("tips10").change} 至 ${indicatorMap.get("tips10").displayValue}。`, support:`10Y Treasury 同期 ${indicatorMap.get("ust10").change} 至 ${indicatorMap.get("ust10").displayValue}。`, counterEvidence:`黄金 ${byId.gold.change}、白银 ${byId.silver.change}，贵金属内部出现${Math.sign(byId.gold.pctChange) === Math.sign(byId.silver.pctChange) ? "同向" : "背离"}。`, conclusion:`实际贴现压力${realYieldDirection === "上升" ? "增强" : realYieldDirection === "回落" ? "缓和" : "未变"}，但贵金属仍需美元、通胀和持仓共同确认。` });
-Object.assign(insightById.get("sofrIorb"), { fact:`SOFR-IORB 为 ${indicatorMap.get("sofrIorb").displayValue}，较前值 ${indicatorMap.get("sofrIorb").change}。`, support:`ON RRP ${indicatorMap.get("rrp").change} 至 ${indicatorMap.get("rrp").displayValue}。`, conclusion:"融资价格仍顺畅，但边际上不比前值更宽松；周频资金数量尚未更新。" });
+Object.assign(insightById.get("sofrIorb"), { fact:`SOFR-IORB 为 ${indicatorMap.get("sofrIorb").displayValue}，较前值 ${indicatorMap.get("sofrIorb").change}。`, support:`ON RRP ${indicatorMap.get("rrp").change} 至 ${indicatorMap.get("rrp").displayValue}。`, conclusion:"融资价格判断需结合最新同日利差、准备金与回购数据；不由单个旧值推断宽松。" });
 Object.assign(insightById.get("move"), { fact:`MOVE ${indicatorMap.get("move").change} 至 ${indicatorMap.get("move").displayValue}，数据日 ${indicatorMap.get("move").dataDate}。`, support:`MOVE ${moveState}，2Y、10Y 与 10Y TIPS 的方向需共同验证利率冲击。`, counterEvidence:`VIX ${indicatorMap.get("vix").change}、HY OAS ${indicatorMap.get("hy").change}，权益波动与信用尚未确认压力外溢。`, conclusion:`债券波动${moveState}，但需连续突破 80 并伴随融资或信用压力，才升级为系统性信号。` });
 Object.assign(insightById.get("reserves"), { fact:`银行准备金 ${indicatorMap.get("reserves").change} 至 ${indicatorMap.get("reserves").displayValue}，数据日 ${indicatorMap.get("reserves").dataDate}。` });
 Object.assign(insightById.get("brent"), { fact:`Brent ${byId.brent.change} 至 ${byId.brent.displayValue}，数据日 ${byId.brent.dataDate}。`, support:`黄金 ${byId.gold.change}、白银 ${byId.silver.change}、实际利率${realYieldDirection}，商品内部并非一致的宽松交易。`, validation:`Brent 守住 ${brentHold} 美元且 EIA 去库或近月升水扩大。`, invalidation:`Brent 跌回 ${brentFailure} 美元下方并伴随库存累积。` });
@@ -577,16 +590,7 @@ snapshot.treasuryObservations = [
     interpretation:`最新Fed回购操作合计接纳${repoData.acceptedBn.toFixed(3)}十亿美元，使用量很低；仍需与SOFR-IORB持续偏高或SRF使用放大共同确认融资紧张。`,
     source:{ label:"New York Fed Repo Operations", url:"https://www.newyorkfed.org/markets/desk-operations/repo" },
   } : priorTreasury["repo-stress"],
-  {
-    id:"issuance-guidance", name:"中长债发行指引", displayValue:"名义附息债规模维持", change:"长端回购上限至少翻倍", dataDate:"2026-08-19", frequency:"季频 / 事件", status:"fresh",
-    interpretation:"8月QRA预计未来数季维持名义附息债与FRN拍卖规模；自9月9日起，10–20Y和20–30Y流动性支持回购每次上限由20亿美元提高到至少40亿美元。",
-    source:{ label:"U.S. Treasury long-end buybacks", url:"https://home.treasury.gov/news/press-releases/sb0607" },
-  },
-  {
-    id:"tic", name:"TIC跨境资金线索", displayValue:"+$133.5bn", change:"6月净流入", dataDate:"2026-06", frequency:"月频", status:"fresh",
-    interpretation:"6月长期美国证券净买入2071亿美元、短票持仓减少290亿美元；TIC按托管地统计，不能单独还原中日等最终投资者。",
-    source:{ label:"U.S. Treasury June 2026 TIC", url:"https://home.treasury.gov/news/press-releases/sb0606" },
-  },
+  ...["issuance-guidance", "tic"].map(id => priorTreasury[id] ? {...priorTreasury[id], lastAttemptStatus:"manual"} : null),
 ].filter(Boolean);
 
 if (dieselData) {
@@ -601,8 +605,10 @@ if (dieselData) {
   if (index >= 0) inflation.metrics[index] = metric; else inflation.metrics.push(metric);
 }
 
+snapshot.dataHealth=assessSnapshot(snapshot,JSON.parse(await readFile(new URL("../config/data-sources.json",import.meta.url),"utf8")));
 await writeFile(snapshotUrl, JSON.stringify(snapshot, null, 2) + "\n", "utf8");
 console.log(`Updated ${snapshot.marketGroups.flatMap((group) => group.instruments).length} daily market instruments at ${snapshot.asOf}`);
 
 
 console.log("UPDATE_RESULT="+JSON.stringify({status:updateWarnings.length?"partial":"updated",warningCount:updateWarnings.length}));
+

@@ -40,7 +40,7 @@ npm.cmd run update:data
 
 `update:data` 会依据 `config/data-sources.json` 和 `config/update-state.json` 自动选择到期的日频、周频、月频、季频或事件驱动数据。使用 `npm.cmd run update:all` 强制检查全部来源；也可用 `update:daily`、`update:weekly` 和 `update:monthly` 指定范围。
 
-数据位于 `public/data/`。更新脚本优先使用 U.S. Treasury XML 获取美债名义/实际日终曲线、Cboe 获取 VIX 日终值，并抓取 FRED、Yahoo Finance、FRBSF、Atlanta Fed、Polymarket Gamma API 和 LME 延迟数据；浏览器不直接访问外部数据源。每个字段保留真实数据日期，缺失值不补零，旧观测不能覆盖新观测。完整规则见 `docs/data-update-runbook.md`。
+数据位于 `public/data/`。更新脚本优先使用 U.S. Treasury XML 获取美债名义/实际日终曲线、Cboe 获取 VIX 日终值，并抓取 FRED、Yahoo Finance、FRBSF、Atlanta Fed、Investing.com Fed Rate Monitor 和 LME 延迟数据；浏览器不直接访问外部数据源。每个字段保留真实数据日期，缺失值不补零，旧观测不能覆盖新观测。完整规则见 `docs/data-update-runbook.md`。
 
 `config/market-snapshot.local.json` 可保存带时间戳和到期时间的盘中快照，属机器本地文件，已被 .gitignore 排除，不进入任何仓库。
 
@@ -95,3 +95,6 @@ npm.cmd run publish       # 同步到 ../macro-workstation-site 并推送 main
 更新后归档现有快照，既有历史不覆盖。本次仅补留存已存在的9月9日快照，没有补造中间缺失历史。manifest区分构建generatedAt、检查checkedAt和指标最新观察日期latestDate；latestDate不代表所有指标新鲜。
 
 发布先校验完整目标owner/repo、分支、未保存文件、公开产物白名单和历史保留，再镜像。默认npm run publish先执行测试和构建。
+
+
+FOMC改为会议目标利率区间分布。HTTP抓取可能403；可用 INVESTING_FED_FILE 指定已核验页面文本导入。失败保留原数据与原来源并显示失败。不是实时行情承诺。详见 docs/data-update-runbook.md。

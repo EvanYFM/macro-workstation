@@ -228,7 +228,7 @@ main{max-width:1120px;margin:0 auto;padding:138px 48px 0}
 .fedrow .fm{font-family:var(--serif);font-size:16.0px;font-weight:600;letter-spacing:.05em}
 .fedrow .fd{font-size:12.5px;color:var(--gray)}
 .pbar{display:flex;align-items:center;gap:12px;margin-top:11px}
-.pbar .pl{font-size:13.0px;color:var(--gray);width:36px;letter-spacing:.06em}
+.pbar .pl{font-size:14px;color:var(--gray);flex:0 0 105px;white-space:nowrap;letter-spacing:0}
 .pbar .track{flex:1;height:2px;background:var(--line);position:relative}
 .pbar .fill{position:absolute;left:0;top:0;height:2px}
 .pbar .fill.f-up{background:var(--up)}
@@ -352,6 +352,12 @@ footer .fb{color:var(--charcoal)}
   .kgrid .krow:nth-child(odd){border-right:none;padding-right:0}
   .kgrid .krow:nth-child(even){padding-left:0}
 }
+
+.thesis{padding-top:24px;padding-bottom:12px}.thesis h1{font-size:26px}.blk{margin-top:28px}
+.health-panel{padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}.health-panel summary{cursor:pointer}.health-panel p{margin:8px 0}
+.next-event{padding:12px 0;font-size:14px}.rule-alert{padding:12px;border-left:3px solid var(--up);font-size:14px}.fed-comparison,.quote-basis{font-size:14px;color:var(--gray)}
+.vrow{padding-top:14px;padding-bottom:14px}.vst small{font-size:14px}.evrow{font-size:14px}.kgrid article{padding:10px 0}
+@media(max-width:640px){.thesis h1{font-size:23px}.kgrid{display:block}.health-panel{overflow-wrap:anywhere}.next-event{line-height:1.8}}
 </style>
 </head>
 <body>
@@ -392,6 +398,10 @@ footer .fb{color:var(--charcoal)}
 /* ============ 花园版渲染（数据原文不动，仅换容器） ============ */
 var DATA = JSON.parse(document.getElementById('snap').textContent);
 var S = DATA.snapshot;
+__HEALTH__
+var HEALTH = assessSnapshot(S, DATA.registry);
+var RULES = evaluateRules(S);
+
 var $ = function(sel){ return document.querySelector(sel); };
 
 function esc(s){
@@ -426,13 +436,13 @@ function ev(id, note){
   var it = insById(id);
   if (!it) return null;
   return { id: id, name: it.name, value: it.displayValue || it.value, change: it.change,
-    date: it.dataDate, status: it.status || 'fresh', source: it.source,
+    date: it.dataDate, status: it.status || 'missing', health:it.healthStatus, source: it.source,
     interpretation: note || it.interpretation || '', signal: it.signal };
 }
 function mEv(m){
   return { id: m.id, name: m.name, value: m.displayValue, change: m.change,
-    date: m.dataDate, status: m.status || 'fresh', source: m.source,
-    interpretation: m.interpretation, signal: m.signal };
+    period:m.period, details:m.details, date: m.dataDate, status: m.status || 'missing', health:m.healthStatus, source: m.source,
+    interpretation: (m.period?'观察期 '+m.period+'；':'') + (m.interpretation||''), signal: m.signal };
 }
 function pulse(id){ for (var i=0;i<S.macroPulse.length;i++){ if (S.macroPulse[i].id===id) return S.macroPulse[i]; } return null; }
 
@@ -464,10 +474,10 @@ var VAR_DEFS = [
       (ust2 && (ust2.pctChange||0) > 0 ? '\u8fb9\u9645\u6536\u7d27' : '\u8fb9\u9645\u7f13\u548c'),
     summary: '2Y ' + (ust2 && ust2.change ? ust2.change : '\u672a\u8bfb\u53d6') + '\u81f3' +
       (ust2 && ust2.displayValue ? ust2.displayValue : '\u672a\u8bfb\u53d6') +
-      '\uff1b\u4ee52Y\u30013M SOFR\u4e0e\u9884\u6d4b\u5e02\u573a\u5171\u540c\u5224\u65ad\u653f\u7b56\u8def\u5f84\uff0c\u4e0d\u518d\u53e6\u8bbeFOMC\u5206\u6790\u5165\u53e3\u3002',
+      '\uff1b\u4ee52Y\u30013M SOFR\u4e0e联邦基金期货定价\u5171\u540c\u5224\u65ad\u653f\u7b56\u8def\u5f84\uff0c\u4e0d\u518d\u53e6\u8bbeFOMC\u5206\u6790\u5165\u53e3\u3002',
     assets:'2Y\u56fd\u503a\u3001\u7f8e\u5143',
     transmission:'\u653f\u7b56\u9884\u671f\u5148\u5f71\u54cd\u77ed\u7aef\u548c\u7f8e\u5143\uff0c\u518d\u901a\u8fc7\u5b9e\u9645\u5229\u7387\u3001\u4fe1\u7528\u4e0e\u4f30\u503c\u4f20\u5bfc\u5230\u9ec4\u91d1\u548c\u6743\u76ca\u3002',
-    watch:'\u89c2\u5bdf2Y\u30013M SOFR\u9690\u542b\u5229\u7387\u4e0ePolymarket\u662f\u5426\u540c\u5411\uff0c\u5206\u6b67\u672c\u8eab\u5c31\u662f\u653f\u7b56\u4e0d\u786e\u5b9a\u6027\u3002',
+    watch:'\u89c2\u5bdf2Y\u30013M SOFR\u9690\u542b\u5229\u7387\u4e0eInvesting.com\u662f\u5426\u540c\u5411\uff0c\u5206\u6b67\u672c\u8eab\u5c31\u662f\u653f\u7b56\u4e0d\u786e\u5b9a\u6027\u3002',
     evidence: sarr([ev('ust2'), ev('sofr3m'), ev('tips10','\u5b9e\u9645\u5229\u7387\u8861\u91cf\u653f\u7b56\u4e0e\u589e\u957f\u5171\u540c\u5f62\u6210\u7684\u771f\u5b9e\u8d34\u73b0\u7ea6\u675f\u3002')]) },
   { id:'fiscal', no:'04', name:'\u8d22\u653f / \u4f9b\u7ed9', en:'FISCAL / SUPPLY',
     question:'\u8d22\u653f\u8d64\u5b57\u4e0e\u56fd\u503a\u4f9b\u7ed9\u662f\u5426\u62ac\u9ad8\u671f\u9650\u6ea2\u4ef7\uff1f',
@@ -524,6 +534,11 @@ var VAR_DEFS = [
     '<span class="hm-hide">\u7f6e\u4fe1\u5ea6 <b>' + esc(S.confidence) + '</b></span>';
 })();
 
+VAR_DEFS.forEach(function(v){
+  var bad=v.evidence.filter(function(e){return e.status!=='fresh'||e.health==='failed'||e.health==='manual';});
+  if (bad.length){v.state='证据不足：'+bad.length+'项过期或缺失';v.summary='保留原观察供参考，等待新数据确认当前状态。';}
+  if(v.id==='monetary' && !bad.length)v.state='短端利率变化需与会议定价共同验证';
+});
 /* ---------- 标签页 ---------- */
 var TABS = [{id:'overview', label:'\u516d\u53d8\u91cf\u603b\u89c8'}]
   .concat(VAR_DEFS.map(function(v){ return {id:v.id, label:v.name.replace(' / ','/').replace(' /','/')}; }))
@@ -562,23 +577,24 @@ function lineHead(title, en, note){
 /* ============ 总览 ============ */
 function renderOverview(){
   var h = '<div class="view on" id="view-overview">';
-  h += '<section class="thesis rv">';
-  h += '<div class="eyebrow"><span class="no">\u96f6</span><span class="en">Six-Variable Regime \u00b7 \u5f53\u524d\u4e3b\u8981\u77db\u76fe</span></div>';
-  h += '<h1>' + esc(S.mainConflict) + '</h1>';
-  h += '<p class="sum">' + esc(S.summary) + '</p>';
-  var tags = String(S.regime || '').split('\u00b7').map(function(s){return s.trim();}).filter(Boolean);
-  h += '<div class="regime">' + tags.map(function(t){ return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div>';
-  h += '<div class="meta"><span>\u76f8\u5bf9 <b>' + esc(S.comparisonDate) + '</b> \u5feb\u7167</span>' +
-    '<span>\u7f6e\u4fe1\u5ea6 <b>' + esc(S.confidence) + '</b></span>' +
-    '<span class="warn">\u6ede\u540e\u9879 <b>' + esc(S.staleCount) + '</b></span></div>';
+  h += '<section class="thesis rv"><h1>宏观观察与下一验证</h1>';
+  h += '<details class="health-panel"><summary>数据健康：可用 '+HEALTH.counts.fresh+' · 过期 '+HEALTH.counts.stale+' · 失败 '+HEALTH.counts.failed+' · 缺失 '+HEALTH.counts.missing+' · 待核验 '+HEALTH.counts.manual+'</summary>';
+  h += '<p>按各指标观察期与频率核验；本页没有定时采集。最近检查 '+esc(S.asOf)+'，此时间不代表全站成功更新。</p>';
+  HEALTH.records.filter(function(r){return r.health!=='fresh';}).forEach(function(r){h+='<p><a href="'+esc(r.source&&r.source.url||'#overview')+'" target="_blank" rel="noreferrer">'+esc(r.name)+'</a> · '+esc(r.date||'无观察日期')+' · '+esc(r.reason)+'</p>';});
+  h += '</details>';
+  var future=(S.events||[]).filter(function(e){return Date.parse(e.time)>Date.now();}).sort(function(a,b){return Date.parse(a.time)-Date.parse(b.time);})[0];
+  h += '<div class="next-event"><strong>下一已核验事件</strong><p>'+(future ? esc(future.name)+' · '+esc(new Date(future.time).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}))+' 北京时间' : '当前日历需补充，查看官方发布日程')+'</p><a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank" rel="noreferrer">美联储日历</a> · <a href="https://www.bls.gov/schedule/" target="_blank" rel="noreferrer">BLS日历</a> · <a href="https://www.bea.gov/news/schedule" target="_blank" rel="noreferrer">BEA日历</a><p>市场预期：'+esc(future&&future.consensus!=null?future.consensus:'未接入共识源')+' · 实际值：'+esc(future&&future.actual!=null?future.actual:'未发布/未核验')+'；未取得同口径预期时不计算意外值。</p></div>';
+  RULES.forEach(function(r){h+='<p class="rule-alert"><strong>'+esc(r.triggered?'反证已触发（按留存观察）':r.status==='missing'?'反证数据缺失':'反证待审定')+'</strong> · '+esc(r.name)+'：'+esc(r.currentValue)+'，阈值 '+r.threshold+r.unit+'；观察 '+esc(r.dataDate)+'。'+esc(r.needsReview?'阈值有效期或数据时效待复核。':'')+'</p>';});
   h += '</section>';
-
+  h += '<section class="blk rv"><h2>本次重要观察</h2><p>市场快照 '+esc(S.comparisonDate)+' → '+esc(S.marketGroups.flatMap(function(g){return g.instruments;}).map(function(i){return i.dataDate;}).filter(Boolean).sort().pop())+'；跨市场日期可能不同，过期证据不形成当前交易结论。</p><div class="kgrid">';
+  S.keyChanges.slice(0,3).forEach(function(k){h+='<article><h3>'+esc(k.title)+'</h3><p>'+esc(k.detail)+'</p></article>';});
+  h += '</div></section>';
   h += '<section class="blk rv d1"><div class="mgroup" style="margin-top:0">';
   h += lineHead('\u5b8f\u89c2\u516d\u53d8\u91cf', 'Macro State Map',
     '\u5148\u5224\u65ad\u72b6\u6001\u53d8\u91cf\uff0c\u518d\u770b\u4f20\u5bfc\u548c\u8d44\u4ea7\u7ed3\u679c\u3002\u6bcf\u4e2a\u6307\u6807\u53ea\u4fdd\u7559\u4e00\u4e2a\u5206\u6790\u5f52\u5c5e\u3002');
   h += '<div class="matrix-cols"><span>\u72b6\u6001\u53d8\u91cf</span><span>\u5f53\u524d\u72b6\u6001\u4e0e\u91cd\u70b9\u6570\u636e</span><span></span><span>\u6700\u654f\u611f\u8d44\u4ea7</span></div>';
   VAR_DEFS.forEach(function(v){
-    var key = v.evidence.slice(0,3).map(function(e){ return e.name + ' ' + e.value; }).join(' \u00b7 ');
+    var key = v.evidence.slice(0,3).map(function(e){ return e.name + ' ' + e.value + '（'+(e.period||e.date||'未核验')+'）'; }).join(' \u00b7 ');
     h += '<button class="vrow" data-goto="' + v.id + '">' +
       '<span class="vn"><span class="no">' + v.no + '</span><span><span class="nm">' + esc(v.name) + '</span>' +
       '<span class="en">' + esc(v.en) + '</span></span></span>' +
@@ -612,6 +628,7 @@ function renderOverview(){
         mkChange('\u65e5', it.change, it.pctChange) + mkChange('\u5468', it.change5d, it.pctChange5d) +
         mkChange('\u6708', it.change20d, it.pctChange20d) +
         '<span class="mi">' + esc(it.interpretation) + '</span></div>';
+      if(it.quoteBasis)h += '<p class="quote-basis">'+esc(it.quoteBasis)+'</p>';
       if (it.opportunity){
         h += '<div class="opp"><span class="lb">\u4ea4\u6613\u89c2\u5bdf</span><p>' + esc(it.opportunity) + '</p></div>';
       }
@@ -620,16 +637,6 @@ function renderOverview(){
   });
   h += '</section>';
 
-  h += '<section class="blk rv d2 kchg">';
-  h += lineHead('\u672c\u8f6e\u8fb9\u9645\u53d8\u5316', 'Key Changes',
-    '\u76f8\u5bf9 ' + esc(S.comparisonDate) + ' \u5feb\u7167');
-  h += '<div class="kgrid">';
-  S.keyChanges.forEach(function(k, i){
-    h += '<div class="krow"><span class="kno">' + cnNum(i) + '</span><div><h3>' + esc(k.title) +
-      '</h3><p>' + esc(k.detail) + '</p></div></div>';
-  });
-  h += '</div>';
-  h += '</section>';
   h += '</div>';
   return h;
 }
@@ -659,19 +666,30 @@ function renderVariable(v){
 
   /* 变量页专属区块 */
   if (v.id === 'monetary'){
-    h += '<section class="blk rv d1">';
-    h += lineHead('\u653f\u7b56\u5229\u7387\u5b9a\u4ef7', 'Policy Rate Pricing', '3M SOFR \u00b7 2Y \u00b7 10Y');
-    h += chartBlock(rateChart());
-    h += '</section>';
     h += '<section class="blk rv d2">';
-    h += lineHead('FOMC\u4f1a\u8bae\u5b9a\u4ef7', 'Fed Meetings Pricing', 'Polymarket\u5355\u6b21\u4f1a\u8bae\u76f8\u5bf9\u4e0a\u6b21\u51b3\u8bae');
+    h += lineHead('FOMC\u4f1a\u8bae\u5b9a\u4ef7', 'Fed Meetings Pricing', 'Investing.com · 各会议目标利率区间分布');
+    if (S.fedPricingStatus && S.fedPricingStatus.status === 'failed') h += '<p role="status">Investing 更新失败；以下保留原来源及原时间，请打开源站核验。</p>';
     S.fedMeetings.forEach(function(f){
       h += '<div class="fedrow"><div class="fh"><span class="fm">' + esc(f.meetingDate) + '</span>' +
-        '<span class="fd">' + esc(f.dataDate) + '</span></div>';
-      h += bar('\u52a0\u606f', f.hikeProbability, 'f-up') + bar('\u4e0d\u53d8', f.holdProbability, 'f-ink') + bar('\u964d\u606f', f.cutProbability, 'f-down');
+        '<span class="fd">源站更新 ' + esc(f.dataDate) + '</span></div>';
+      if (f.probabilityBasis === 'target_rate_distribution') {
+        if (Date.now()-Date.parse(f.sourceUpdatedAt)>36*3600000) h += '<p class="warn">快照超过36小时，请核验源站；周末也可能保留最近报价。</p>';
+        h += '<p>目标利率区间 · 当前概率（不是单次会议加息概率）</p>';
+        (f.targetRanges || []).forEach(function(r){
+          h += r.probability === null ? '<p>' + esc(r.lower.toFixed(2)+'–'+r.upper.toFixed(2)+'%') + '：—</p>' : bar(r.lower.toFixed(2)+'–'+r.upper.toFixed(2)+'%',r.probability,'f-ink');
+          h += '<p class="fed-comparison">前日 '+esc(r.previousDayProbability==null?'—':r.previousDayProbability.toFixed(1)+'%')+' · 前周 '+esc(r.previousWeekProbability==null?'—':r.previousWeekProbability.toFixed(1)+'%')+'</p>';
+        });
+      } else {
+        h += '<p>旧来源留存：单次会议相对上次决议</p>';
+        h += bar('加息', f.hikeProbability, 'f-up') + bar('不变', f.holdProbability, 'f-ink') + bar('降息', f.cutProbability, 'f-down');
+      }
       h += '<p class="fi">' + esc(f.interpretation) + '</p>';
       h += '<p class="fsrc"><a href="' + esc(f.source.url) + '" target="_blank" rel="noreferrer">' + esc(f.source.label) + '</a></p></div>';
     });
+    h += '</section>';
+    h += '<section class="blk rv d1">';
+    h += lineHead('\u653f\u7b56\u5229\u7387\u5b9a\u4ef7', 'Policy Rate Pricing', '3M SOFR \u00b7 2Y \u00b7 10Y');
+    h += chartBlock(rateChart());
     h += '</section>';
   }
   if (v.id === 'fiscal'){
@@ -719,6 +737,7 @@ function renderVariable(v){
 }
 function evRow(e, ins){
   var stTxt = e.status === 'stale' ? '\u6ede\u540e' : (e.status === 'missing' ? '\u672a\u63a5\u5165' : '\u6700\u65b0');
+  if(e.health==='manual')stTxt='待核验'; if(e.health==='failed')stTxt='更新失败';
   var stCls = e.status === 'stale' ? 'stale' : (e.status === 'missing' ? 'missing' : '');
   var cls = changeClass(e.change);
   var h = '<div class="evrow' + (ins ? ' has-insight' : '') + '" data-insight="' + (ins ? e.id : '') + '">' +
@@ -823,6 +842,8 @@ function mkChart(cats, series, domL, domR, fmtL, fmtR){
 }
 function rateChart(){
   var rows = S.rateTrend;
+  var vals=rows.flatMap(function(r){return [r.ust2,r.ust10,r.sofr3m];}).filter(function(v){return typeof v==='number' && isFinite(v);});
+  var rateBounds=vals.length ? [Math.floor(Math.min.apply(null,vals)*10)/10-.1,Math.ceil(Math.max.apply(null,vals)*10)/10+.1] : [0,1];
   var cats = [];
   rows.forEach(function(r){ if (cats.indexOf(r.date) < 0) cats.push(r.date); });
   function pair(rows, key){
@@ -830,12 +851,12 @@ function rateChart(){
     rows.forEach(function(r){ if (r[key] != null) out.push([r.date, r[key], r[key]]); });
     return out;
   }
-  var legend = '<div class="cl"><span><i></i>2Y</span><span><i class="c-gray"></i>10Y</span><span><i class="c-up"></i>3M SOFR\uff08\u53f3\u8f74\uff09</span></div>';
+  var legend = '<div class="cl"><span><i></i>2Y</span><span><i class="c-gray"></i>10Y</span><span><i class="c-up"></i>3M SOFR（同轴，%）</span></div>';
   return legend + mkChart(cats, [
     { data: pair(rows, 'ust2'), cls: 'ink', axis: 'L', catOf: function(v){ return v[0]; } },
     { data: pair(rows, 'ust10'), cls: 'gray', axis: 'L', catOf: function(v){ return v[0]; } },
-    { data: pair(rows, 'sofr3m'), cls: 'up', axis: 'R', catOf: function(v){ return v[0]; } }
-  ], [4.2, 5.0], [3.84, 3.9], function(v){ return v.toFixed(2); }, function(v){ return v.toFixed(2); });
+    { data: pair(rows, 'sofr3m'), cls: 'up', axis: 'L', catOf: function(v){ return v[0]; } }
+  ], rateBounds, null, function(v){ return v.toFixed(2); }, function(v){ return v.toFixed(2); });
 }
 function liquidityChart(){
   var rows = S.liquidityTrend, cats = rows.map(function(r){ return r.date; });
@@ -865,8 +886,8 @@ function creditChart(){
 (function(){
   $('#foot').innerHTML =
     '<p class="fb">\u7814\u7a76\u6846\u67b6\u7528\u4e8e\u89e3\u91ca\u4e0e\u9a8c\u8bc1\uff0c\u4e0d\u6784\u6210\u786e\u5b9a\u6027\u4e70\u5356\u5efa\u8bae\u3002</p>' +
-    '<p>\u6570\u636e\uff1aFutu \u00b7 U.S. Treasury \u00b7 Cboe \u00b7 FRED \u00b7 Federal Reserve \u00b7 Polymarket \u00b7 ICE \u00b7 Yahoo Finance \u00b7 BLS \u00b7 EIA \u00b7 FRBSF</p>' +
-    '<p>\u5c0f\u9a6c\u7684\u6570\u5b57\u82b1\u56ed \u00b7 检查日期 ' + esc(S.comparisonDate ? S.asOf.slice(0,10) : '') + ' \u00b7 \u5185\u5bb9\u4e0e\u6587\u6848\u53d6\u81ea\u539f\u7ad9\uff0c\u672a\u4fee\u6539</p>';
+    '<p>\u6570\u636e\uff1aFutu \u00b7 U.S. Treasury \u00b7 Cboe \u00b7 FRED \u00b7 Federal Reserve \u00b7 Investing.com \u00b7 ICE \u00b7 Yahoo Finance \u00b7 BLS \u00b7 EIA \u00b7 FRBSF</p>' +
+    '<p>\u5c0f\u9a6c\u7684\u6570\u5b57\u82b1\u56ed \u00b7 检查日期 ' + esc(S.comparisonDate ? S.asOf.slice(0,10) : '') + ' \u00b7 数据健康按访问时间计算</p>';
 })();
 
 /* ============ 组装 ============ */
@@ -975,3 +996,4 @@ observeAll();
 </script>
 </body>
 </html>
+

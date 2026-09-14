@@ -72,12 +72,15 @@ export interface MarketGroup {
 export interface FedMeetingExpectation {
   meetingDate: string;
   decisionDate: string;
-  probabilityBasis: "single_meeting_change";
-  hikeProbability: number;
-  holdProbability: number;
-  cutProbability: number;
-  hike25Probability: number;
-  hike50PlusProbability: number;
+  probabilityBasis: "single_meeting_change" | "target_rate_distribution";
+  targetRanges?: { lower:number; upper:number; probability:number|null; previousDayProbability:number|null; previousWeekProbability:number|null }[];
+  sourceUpdatedAt?: string;
+  checkedAt?: string;
+  hikeProbability?: number;
+  holdProbability?: number;
+  cutProbability?: number;
+  hike25Probability?: number;
+  hike50PlusProbability?: number;
   displayProbability: string;
   dataDate: string;
   source: { label: string; url: string };
@@ -86,6 +89,7 @@ export interface FedMeetingExpectation {
 }
 
 export interface MacroPulseMetric {
+  status?: "fresh" | "stale" | "missing";
   id: string;
   name: string;
   displayValue: string;
@@ -145,9 +149,11 @@ export interface DashboardSnapshot {
   aiModule: Array<{ label: string; status: string; meaning: string }>;
   triggers: Array<{ indicator: string; current: string; threshold: string; meaning: string }>;
   framework: Array<{ id: string; name: string; question: string; actors: string[]; indicators: string[]; currentExample: string; assetImpact: string }>;
+  fedPricingStatus?: { provider:string; status:string; checkedAt:string; message?:string };
   fedMeetings: FedMeetingExpectation[];
   macroPulse: MacroPulseGroup[];
   treasuryObservations: TreasuryObservation[];
   trend: Array<Record<string, string | number | null>>;
   rateTrend: Array<{ date: string; ust2: number | null; ust10: number | null; sofr3m: number | null }>;
 }
+

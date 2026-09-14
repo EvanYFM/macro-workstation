@@ -1,3 +1,4 @@
+import { assessSnapshot, evaluateRules } from "./snapshot-health.mjs";
 import { observationDates } from "./data-integrity.mjs";
 /**
  * Static-site builder for GitHub Pages.
@@ -50,7 +51,8 @@ async function loadGardenData() {
     const doc = JSON.parse(await readFile(path.join(dataDir, "history", file), "utf8"));
     history[doc.date ?? file.replace(/\.json$/, "")] = doc;
   }
-  return { snapshot: latest, historyIndex: index.entries, history };
+  const registry=JSON.parse(await readFile(path.join(root,"config","data-sources.json"),"utf8"));
+  return { snapshot: latest, historyIndex: index.entries, history, registry };
 }
 
 /** Inject the snapshot into the garden template and verify it round-trips. */
@@ -67,7 +69,7 @@ async function buildGardenIndex() {
   assert(Object.keys(data.history).length === data.historyIndex.length, "history count mismatch");
 
   const json = JSON.stringify(data).replaceAll("</", "<\\/"); // keep </script> from closing early
-  let html = template.replace("__SNAP__", json);
+  let html = template.replace("__SNAP__", json).replace("__HEALTH__", assessSnapshot.toString()+"\n"+evaluateRules.toString());
   if (pagesUrl) {
     html = html.replace('content="og.png"', `content="${pagesUrl}/og.png"`);
   }
@@ -255,3 +257,4 @@ main().catch((error) => {
   console.error(error);
   process.exit(1);
 });
+

@@ -11,9 +11,9 @@ The machine-readable catalog is `config/data-sources.json`. It records each webs
 | Weekly | Fed balance sheet, reserves, TGA, FRBSF proxy funds rate, EIA U.S. retail diesel price | Check every 72 hours; an observation up to 10 days old can still be normal weekly data |
 | Monthly | ISM, global manufacturing PMI, payrolls, unemployment/Sahm, JOLTS, CPI, PCE, TIC | Check the official release calendar weekly; never advance the period before publication |
 | Quarterly | Treasury QRA/TBAC issuance guidance | Check the official release calendar weekly; event notices such as buyback changes keep their own release date |
-| Event-driven | FOMC/Polymarket, GDPNow, 10Y/30Y auction results | Check after the event; the auction feed does not contain the pre-auction when-issued yield, so tail is not estimated |
+| Event-driven | FOMC/Investing.com, GDPNow, 10Y/30Y auction results | Check after the event; the auction feed does not contain the pre-auction when-issued yield, so tail is not estimated |
 | Quarterly | Official GDP and related national accounts | Check the official release calendar weekly |
-| Event-driven | GDPNow and Polymarket FOMC meeting odds | Check every 16 hours and on event days; preserve the prior timestamp when the API fails validation |
+| Event-driven | GDPNow and Investing.com FOMC meeting odds | Check every 16 hours and on event days; preserve the prior timestamp when the API fails validation |
 
 ## Commands
 
@@ -39,8 +39,6 @@ npm.cmd run update:monthly
 - Daily and weekly fields use different freshness windows.
 - A feed returning an older observation cannot roll a newer saved value backward.
 - Missing, stale, blocked, or browser-verified sources remain explicitly labeled; they never become zero.
-- FOMC cards use Polymarket's single-meeting contracts. `hikeProbability` is the raw 25bp plus 50bp-or-more increase odds for that meeting relative to the preceding decision; it is not a cumulative year-end path.
-- Polymarket odds come from the Gamma API. The updater validates that increase, hold, and cut outcome prices reconcile within a narrow tolerance; small deviations from 100% can remain because the displayed contracts have bid-ask spreads. A failed request or failed reconciliation retains the prior timestamp and values.
 - When MOVE returns only one new row, merge it into the retained trend instead of replacing the history. Monthly releases require an official release or official-series check before their period and release date are advanced.
 - `config/market-snapshot.local.json` is an optional, expiring local screen snapshot. Expired records are ignored automatically; they are never rolled forward as current data.
 
@@ -48,3 +46,12 @@ npm.cmd run update:monthly
 ## Corrected execution semantics
 
 Unimplemented monthly/quarterly official checks use manual_verification_required. lastAttemptAt and lastSuccessAt are separate; failed/partial attempts retry after one hour, manual work after one day. Child scripts return structured UPDATE_RESULT status. archive-snapshot.mjs appends the current retained snapshot without overwriting historical dates. generatedAt, checkedAt and per-field dataDate are distinct. Tests: tests/data-integrity.test.mjs.
+
+
+## Investing FOMC source
+
+The target-rate distribution is cumulative to each decision date, not a single-meeting change probability. The updater retains the original range probabilities, previous-day/week columns and source EDT/EST timestamp converted to UTC. Missing cells remain null; no renormalization. Invalid totals, duplicate meetings, old/future timestamps and fetch errors fail closed with a visible failure status. Keep the first three upcoming meetings; config/fed-meetings.json is legacy and no longer drives this adapter.
+
+Default retrieval attempts the public page; this environment returned HTTP 403 on 2026-09-14, so unattended operation is NOT verified. A verified visible-text export can be supplied via INVESTING_FED_FILE when running update:monthly. Do not circumvent access controls. Confirm provider permission before public redistribution or production automated collection. Parsing a successful public HTML response must be validated in the execution environment before claiming automation is ready.
+
+The initial replacement snapshot is a manual transcription of the three visible Investing tables, source timestamp 2026-09-12T04:35:00Z; it does not update other macro observations or the global asOf timestamp. Rebuild and publish are still required for any later update.
