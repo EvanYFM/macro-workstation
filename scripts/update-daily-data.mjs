@@ -89,6 +89,46 @@ async function yahooBatch(symbols) {
 }
 
 const fredKey = await loadFredKey();
+const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
+/**
+ * Investing.com blocks Node's TLS fingerprint (403) but allows curl most of
+ * the time. Try plain fetch first, then fall back to a curl subprocess.
+ * Price fields used: "last" (latest) and "lastClose" (prior close).
+ */
+async function investingIndex(slug) {
+  const url = `https://www.investing.com/${slug}`;
+  let html = "";
+  try {
+    html = await (await fetchWithRetry(url, { headers: { "user-agent": BROWSER_UA, "accept": "text/html" } }, 1)).text();
+  } catch {
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const result = await promisify(execFile)("curl", ["-s", "--compressed", "-A", BROWSER_UA, url], { timeout: 45_000, maxBuffer: 20_000_000 });
+    html = result.stdout;
+  }
+  const last = html.match(/"last"\s*:\s*"?([\d.]+)"?/)?.[1];
+  const prior = html.match(/"lastClose"\s*:\s*"?([\d.]+)"?/)?.[1];
+  if (!last || !prior || Number(last) <= 0 || Number(prior) <= 0) throw new Error(`Investing ${slug} price fields missing`);
+  const date = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" }).slice(0, 10);
+  return { date, value: Number(last), previous: Number(prior), rows: [] };
+}
+
+/**
+ * CME Term SOFR 3M from global-rates.com (direct spot term rate, NOT the
+ * SR3=F futures-implied quote). Table rows: date dd-mm-yyyy + value %.
+ */
+async function globalRatesTermSofr() {
+  const url = "https://www.global-rates.com/en/interest-rates/cme-term-sofr/2/term-sofr-interest-3-months/";
+  const text = await (await fetchWithRetry(url, { headers: { "user-agent": BROWSER_UA } }, 2)).text();
+  const rows = [...text.matchAll(/<td[^>]*>\s*<div[^>]*>(\d{2})-(\d{2})-(\d{4})<\/div>\s*<\/td>\s*<td[^>]*>\s*<div[^>]*>([\d.]+)\s*%/g)]
+    .map((m) => ({ date: `${m[3]}-${m[1]}-${m[2]}`, value: Number(m[4]) })); // dates are mm-dd-yyyy
+  if (rows.length < 2 || !Number.isFinite(rows[0].value)) throw new Error("global-rates Term SOFR table parse failed");
+  return {
+    date: rows[0].date, value: rows[0].value, previous: rows[1].value, rows: [], directRate: true,
+    source: { label: "CME Term SOFR 3M (global-rates.com)", url },
+  };
+}
 
 async function fred(id) {
   try {
@@ -160,8 +200,32 @@ async function eiaDieselRetail() {
   return { date:rows[0].period, value:Number(rows[0].value), previous:Number(rows[1].value) };
 }
 
-async function cboeVix() {
-  const response = await fetchWithRetry("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv");
+/**
+ * Cleveland Fed Inflation Nowcasting — daily estimates that lead the official
+ * CPI/PCE releases. Two tables on the page: month-over-month and 12-month,
+ * columns [Month, CPI, Core CPI, PCE, Core PCE, Updated MM/DD].
+ * Empty cells mean the official number is already published for that month.
+ */
+async function clevelandNowcast() {
+  const html = await (await fetchWithRetry("https://www.clevelandfed.org/indicators-and-data/inflation-nowcasting", { headers: { "user-agent": BROWSER_UA } }, 2)).text();
+  const tables = [...html.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/g)].map((m) => m[1]);
+  const parseRows = (table) => [...table.matchAll(/<tr><td>([\s\S]*?)<\/td>([\s\S]*?)<\/tr>/g)]
+    .map((m) => [m[1], ...[...m[2].matchAll(/<td>([\s\S]*?)<\/td>/g)].map((c) => c[1])]
+      .map((c) => c.replace(/<[^>]+>|\s+/g, " ").trim()));
+  const monthly = parseRows(tables[0] ?? ""), yearly = parseRows(tables[1] ?? "");
+  const pick = (rows, col) => rows.map((r) => r[col]).find((v) => v !== "");
+  const monthLabel = monthly[0]?.[0] ?? "";
+  const updated = monthly[0]?.[5] ?? "";
+  if (!monthLabel || !updated) throw new Error("Cleveland nowcast tables missing");
+  const dataDate = `${new Date().getFullYear()}-${updated.replace("/", "-")}`;
+  return {
+    cpiMom: Number(pick(monthly, 1)), cpiYoy: Number(pick(yearly, 1)),
+    pceMom: Number(pick(monthly, 3)), pceYoy: Number(pick(yearly, 3)),
+    monthLabel, dataDate,
+  };
+}
+
+async function cboeVix() {  const response = await fetchWithRetry("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv");
   const rows = (await response.text()).trim().split(/\r?\n/).slice(1).map((line) => line.split(","))
     .filter(([, , , , close]) => Number.isFinite(Number(close)))
     .map(([date, , , , close]) => {
@@ -254,18 +318,20 @@ function makeInstrument(config, data) {
   }
   const prior=oldInstrument(id);
   if(prior?.dataDate && data.date < prior.dataDate.slice(0,10))return {...prior,lastAttemptAt:new Date().toISOString(),lastAttemptStatus:'failed',lastError:'Source observation older than retained value'};
-  const implied = id === "sofr3m";
+  const implied = id === "sofr3m" && !data.directRate;
   const value = implied ? 100 - data.value : data.value;
   const previous = implied && Number.isFinite(data.previous) ? 100 - data.previous : data.previous;
   const pctChange = Number.isFinite(previous) && previous !== 0 ? ((value - previous) / previous) * 100 : null;
   const unitPrefix = group === "commodities" || id === "lmeTin" ? "$" : "";
   // The SR3 future price moves inversely to the implied rate, so convert the
   // series to implied rates first and express horizon moves in basis points.
+  // A directRate fallback (CME Term SOFR) skips the inversion: values are
+  // already rates and are still labelled in basis points for moves.
   const series = implied && Array.isArray(data.rows) ? data.rows.map((row) => ({ ...row, value: 100 - row.value })) : data.rows;
-  const unit = implied ? "bp" : "%";
+  const unit = implied || id === "sofr3m" ? "bp" : "%";
   const { pctChange5d, pctChange20d } = horizonMoves({ rows: series, unit });
   const { change5d, change20d } = moveLabels({ pctChange5d, pctChange20d, unit });
-  return { id, name, symbol, quoteBasis:symbol.endsWith("=F")?"连续期货；合约月份未核验，换月可能影响比较":undefined,lastAttemptAt:new Date().toISOString(),lastSuccessAt:new Date().toISOString(),lastAttemptStatus:"updated",value, displayValue: implied ? `${value.toFixed(digits)}%` : price(value, digits, unitPrefix), previous, change: implied ? signed((value-previous)*100,1,"bp") : signed(pctChange), pctChange, change5d, change20d, pctChange5d, pctChange20d, dataDate: data.date, status: "fresh", source: data.source ?? sources.yahoo(symbol), interpretation };
+  return { id, name, symbol, quoteBasis: data.directRate ? "即期 CME Term SOFR 口径（SR3=F 期货隐含报价不可用时的回退，与期货隐含含义不同）" : symbol.endsWith("=F") ? "连续期货；合约月份未核验，换月可能影响比较" : undefined, lastAttemptAt:new Date().toISOString(),lastSuccessAt:new Date().toISOString(),lastAttemptStatus:"updated",value, displayValue: id === "sofr3m" ? `${value.toFixed(digits)}%` : price(value, digits, unitPrefix), previous, change: implied || id === "sofr3m" ? signed((value-previous)*100,1,"bp") : signed(pctChange), pctChange, change5d, change20d, pctChange5d, pctChange20d, dataDate: data.date, status: "fresh", source: data.source ?? sources.yahoo(symbol), interpretation };
 }
 
 let yahooBySymbol;
@@ -332,14 +398,44 @@ const CN_FALLBACKS = [
   ["usdjpy", async () => await cnQuote("fx_susdjpy"), "sina USDJPY"],
   ["usdcnh", async () => await cnQuote("fx_susdcnh"), "sina USDCNH"],
 ];
-for (const [id, loader, label] of CN_FALLBACKS) {
+for (const [id, loader, label, sourceObj] of CN_FALLBACKS) {
   if (yahooResults.get(id)) continue;
   try {
     const data = await loader();
-    yahooResults.set(id, { ...data, source: { label: `国内实时行情（${label}）`, url: "https://finance.sina.com.cn/futuremarket/" } });
+    yahooResults.set(id, { ...data, source: sourceObj ?? { label: `国内实时行情（${label}）`, url: "https://finance.sina.com.cn/futuremarket/" } });
     console.warn(`Yahoo ${id} failed; used ${label} realtime fallback for ${data.date}`);
   } catch (error) {
     console.warn(`${label} fallback failed: ${error.message}`);
+  }
+}
+// KOSPI has no CN exchange feed; Investing.com via curl is the standing fallback.
+if (!yahooResults.get("kospi")) {
+  try {
+    const data = await investingIndex("indices/kospi");
+    yahooResults.set("kospi", { ...data, source: { label: "KOSPI (Investing.com)", url: "https://www.investing.com/indices/kospi" } });
+    console.warn(`Yahoo kospi failed; used investing KOSPI realtime fallback for ${data.date}`);
+  } catch (error) {
+    console.warn(`investing KOSPI fallback failed: ${error.message}`);
+  }
+}
+// MOVE index: Investing.com page as the non-Yahoo fallback.
+if (!yahooResults.get("move")) {
+  try {
+    const data = await investingIndex("indices/ice-bofaml-move");
+    yahooResults.set("move", { ...data, source: { label: "ICE BofA MOVE (Investing.com)", url: "https://www.investing.com/indices/ice-bofaml-move" } });
+    console.warn(`Yahoo ^MOVE failed; used investing MOVE realtime fallback for ${data.date}`);
+  } catch (error) {
+    console.warn(`investing MOVE fallback failed: ${error.message}`);
+  }
+}
+// 3M rate: CME Term SOFR (spot term rate) when the SR3=F futures quote is
+// unreachable. Basis differs from the futures-implied rate and is labelled.
+if (!yahooResults.get("sofr3m")) {
+  try {
+    yahooResults.set("sofr3m", await globalRatesTermSofr());
+    console.warn("Yahoo SR3=F failed; used global-rates CME Term SOFR 3M (direct rate, not futures-implied)");
+  } catch (error) {
+    console.warn(`global-rates Term SOFR fallback failed: ${error.message}`);
   }
 }
 const fredIds = [
@@ -711,6 +807,27 @@ snapshot.treasuryObservations = [
   } : priorTreasury["repo-stress"],
   ...["issuance-guidance", "tic"].map(id => priorTreasury[id] ? {...priorTreasury[id], lastAttemptStatus:"manual"} : null),
 ].filter(Boolean);
+
+// Cleveland Fed inflation nowcasts lead official releases; they are estimates,
+// never substitutes for published values.
+try {
+  const nc = await clevelandNowcast();
+  const inflation = snapshot.macroPulse.find((group) => group.id === "inflation");
+  const upsertNowcast = (id, name, mom, yoy) => {
+    let metric = inflation.metrics.find((item) => item.id === id);
+    if (!metric) { metric = { id, name }; inflation.metrics.push(metric); }
+    if (metric.dataDate && nc.dataDate < String(metric.dataDate).slice(0, 10)) return;
+    Object.assign(metric, {
+      displayValue: `${mom >= 0 ? "+" : ""}${mom.toFixed(2)}%`, change: `12个月 ${yoy >= 0 ? "+" : ""}${yoy.toFixed(2)}%`,
+      period: nc.monthLabel, dataDate: nc.dataDate, signal: "通胀即时预估",
+      interpretation: "克利夫兰联储 Inflation Nowcasting 日度预估，早于官方发布；预估值不等同官方初值，官方数据发布后以 FRED 序列为准。",
+      source: { label: "Cleveland Fed Inflation Nowcasting", url: "https://www.clevelandfed.org/center-for-inflation-research" },
+      lastAttemptAt: new Date().toISOString(), lastSuccessAt: new Date().toISOString(), lastAttemptStatus: "updated",
+    });
+  };
+  upsertNowcast("cpiNowcast", "CPI 即时预估(Nowcast)", nc.cpiMom, nc.cpiYoy);
+  upsertNowcast("pceNowcast", "PCE 即时预估(Nowcast)", nc.pceMom, nc.pceYoy);
+} catch (error) { console.warn(`Cleveland nowcast update failed: ${error.message}`); }
 
 if (dieselData) {
   const inflation = snapshot.macroPulse.find((group) => group.id === "inflation");

@@ -76,7 +76,7 @@
       "id": "market.kospi",
       "target": "marketGroups.stocks.kospi",
       "frequency": "market_daily",
-      "provider": "Yahoo Finance",
+      "provider": "Yahoo / Investing.com (curl) fallback",
       "series": "^KS11",
       "url": "https://finance.yahoo.com/quote/%5EKS11/"
     },
@@ -132,7 +132,7 @@
       "id": "market.sofr3m",
       "target": "marketGroups.rates.sofr3m",
       "frequency": "market_daily",
-      "provider": "Yahoo Finance",
+      "provider": "Yahoo SR3=F / global-rates CME Term SOFR 3M fallback",
       "series": "SR3=F",
       "url": "https://finance.yahoo.com/quote/SR3%3DF/"
     },
@@ -464,6 +464,22 @@
       "provider": "Yahoo Finance",
       "series": "HG=F",
       "url": "https://finance.yahoo.com/quote/HG=F/"
+    },
+    {
+      "id": "macro.cpiNowcast",
+      "target": "macroPulse.inflation.cpiNowcast",
+      "frequency": "daily",
+      "provider": "Cleveland Fed Inflation Nowcasting",
+      "series": "Headline CPI nowcast",
+      "url": "https://www.clevelandfed.org/center-for-inflation-research"
+    },
+    {
+      "id": "macro.pceNowcast",
+      "target": "macroPulse.inflation.pceNowcast",
+      "frequency": "daily",
+      "provider": "Cleveland Fed Inflation Nowcasting",
+      "series": "Headline PCE nowcast",
+      "url": "https://www.clevelandfed.org/center-for-inflation-research"
     }
   ]
 }

@@ -29,6 +29,10 @@ node scripts/update-data.mjs --scope=all # 强制全量
 
 | 指标 | 主源 | 回退 | 说明 |
 | --- | --- | --- | --- |
+| KOSPI | Yahoo | **Investing.com**（Node fetch 被 403，脚本自动走 curl 子进程；CF 间歇拦截时保留旧值标 stale） | 回退源只给最新价+昨收，周/月变动为空是设计行为 |
+| MOVE | Yahoo ^MOVE | **Investing.com**（同上 curl 方案） | 同上 |
+| 3M SOFR | Yahoo SR3=F（期货隐含口径） | **global-rates.com CME Term SOFR 3M**（即期利率口径） | 回退时口径变化已在 quoteBasis 标注：Term SOFR 是即期参考利率，非期货隐含前瞻，两者数值接近但含义不同 |
+| CPI/PCE 即时预估 | **克利夫兰联储 Inflation Nowcasting**（cpiNowcast/pceNowcast，日度） | — | 领先官方发布的预估；官方初值发布后以 FRED 序列为准，不得用 nowcast 覆盖已发布值 |
 | 美股/科创50/恒生科技/SOXX | Yahoo chart API | **腾讯**（usINX/usIXIC/usSOXX/sh000688/hkHSTECH） | 回退源只给最新价+昨收，周/月变动为空是设计行为，不得估算 |
 | 黄金/白银/铜/Brent | Yahoo | **新浪**（hf_GC/hf_SI/hf_HG÷100/hf_OIL） | hf_HG 单位为美分/磅，脚本内 ÷100 换算成美元 |
 | DXY/USDJPY/USDCNH | Yahoo | **新浪**（DINIW/fx_susdjpy/fx_susdcnh） | fx 系列字段 0 是时间戳，最新价在字段 1、昨收在字段 5 |
