@@ -64,6 +64,49 @@ if (frequencies.has("monthly")) {
   for(const group of snapshot.macroPulse) for(const metric of group.metrics) if(['ismMfg','globalMfgPmi','ismServices'].includes(metric.id)) metric.lastAttemptStatus='manual_verification_required';
   auditResults.monthly="partial";
 }
+
+/* S&P Global (Markit) US Manufacturing PMI via the mql5 economic calendar.
+   Node fetch times out on mql5, so fall back to a curl subprocess.
+   Row shape: <td id="actualValueDate" data-date="ms"> + actual / forecast / previous cells. */
+async function updateUsMfgPmi() {
+  let metric = macroMetric("globalMfgPmi") || macroMetric("usMfgPmi");
+  if (!metric) {
+    metric = { id: "usMfgPmi", name: "美国制造业PMI(S&P Global)" };
+    snapshot.macroPulse.find((g) => g.id === "growth").metrics.push(metric);
+  }
+  metric.id = "usMfgPmi";
+  metric.name = "美国制造业PMI(S&P Global)";
+  metric.lastAttemptAt = new Date().toISOString();
+  const url = "https://www.mql5.com/zh/economic-calendar/united-states/markit-manufacturing-pmi";
+  let html = "";
+  try {
+    html = await fetchText(url);
+  } catch {
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const result = await promisify(execFile)("curl", ["-s", "--compressed", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36", url], { timeout: 45_000, maxBuffer: 20_000_000 });
+    html = result.stdout;
+  }
+  const ms = Number(html.match(/id="actualValueDate"[^>]*data-date="(\d{13})"/)?.[1]);
+  const actual = Number(html.match(/event-table__actual[^>]*>\s*(?:<span[^>]*>)?\s*([\d.]+)\s*(?:<\/span>)?\s*<\/td>/)?.[1]);
+  if (!Number.isFinite(ms) || !Number.isFinite(actual) || actual < 20 || actual > 80) throw new Error("mql5 US manufacturing PMI parse failed");
+  const dataDate = new Date(ms).toISOString().slice(0, 10);
+  if (metric.dataDate && dataDate < String(metric.dataDate).slice(0, 10)) throw new Error("Older PMI observation retained");
+  Object.assign(metric, {
+    displayValue: actual.toFixed(1), value: actual, change: "50 为荣枯线", dataDate,
+    signal: actual > 50 ? "制造业扩张" : "制造业收缩",
+    interpretation: "S&P Global（原Markit）美国制造业PMI，50为扩张分界；与ISM制造业PMI口径互相印证，月度发布且初值/终值可能修订。",
+    source: { label: "S&P Global US Manufacturing PMI (mql5 经济日历)", url },
+    lastAttemptStatus: "updated", lastSuccessAt: new Date().toISOString(),
+  });
+  auditResults.usMfgPmi = "updated";
+}
+
+if (frequencies.has("monthly")) {
+  checks.push(updateUsMfgPmi()
+    .then(() => "US manufacturing PMI updated from mql5")
+    .catch((error) => { auditResults.usMfgPmi = "manual"; return `US manufacturing PMI kept for manual verification: ${error.message}`; }));
+}
 if (frequencies.has("quarterly")) {
   auditResults.quarterly="manual_verification_required";
 }
@@ -75,6 +118,17 @@ if(frequencies.has('monthly')) {
 }
 if(frequencies.has('weekly')) auditResults.weekly=Object.entries(auditResults).some(([k,v])=>k==='macro.initialClaims4w' && v==='failed')?'failed':'updated';
 const registry=JSON.parse(await readFile(new URL('../config/data-sources.json',import.meta.url),'utf8'));
+// Re-apply the nowcast cross-reference after updateMacroSeries may have
+// overwritten the official CPI/PCE interpretations (low-frequency writes last).
+(function linkNowcastToOfficial(){
+  const inflation = snapshot.macroPulse.find((g) => g.id === "inflation");
+  const cn = inflation?.metrics.find((m) => m.id === "cpiNowcast");
+  const pn = inflation?.metrics.find((m) => m.id === "pceNowcast");
+  const officialCpi = inflation?.metrics.find((m) => m.id === "cpi");
+  const officialPce = inflation?.metrics.find((m) => m.id === "pce");
+  if (cn && officialCpi) officialCpi.interpretation = `CPI同比采用未季调系列，环比采用季调系列。官方已发布至 ${String(officialCpi.dataDate || "").slice(0, 7)}；${cn.period || "下一期"} 环比克利夫兰联储 Nowcast 预估 ${cn.displayValue}（${cn.dataDate}），官方值发布后以 FRED 序列为准。`;
+  if (pn && officialPce) officialPce.interpretation = `PCE按BEA系列口径。官方已发布至 ${String(officialPce.dataDate || "").slice(0, 7)}；${pn.period || "下一期"} 环比克利夫兰联储 Nowcast 预估 ${pn.displayValue}（${pn.dataDate}），官方值发布后以 FRED 序列为准。`;
+})();
 snapshot.dataHealth=assessSnapshot(snapshot,registry);
 snapshot.asOf = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" }).replace(" ", "T") + "+08:00";
 await writeFile(snapshotUrl, JSON.stringify(snapshot, null, 2) + "\n", "utf8");

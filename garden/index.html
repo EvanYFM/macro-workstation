@@ -115,7 +115,7 @@ main{max-width:1120px;margin:0 auto;padding:116px 48px 0}
 /* ============ 六变量矩阵 ============ */
 .matrix-cols{display:grid;grid-template-columns:170px 1.7fr 1.1fr auto;gap:16px;
   padding:14px 0 6px;font-size:12.5px;color:var(--gray);letter-spacing:.1em}
-.vrow{display:grid;grid-template-columns:170px 1.7fr 1.1fr auto;gap:16px;align-items:start;
+.vrow{display:grid;grid-template-columns:150px 2.4fr 0.8fr auto;gap:16px;align-items:start;
   padding:22px 0;border-bottom:1px solid var(--line);cursor:pointer;width:100%;text-align:left;
   background:transparent;border-left:none;border-right:none;border-top:none;
   font-family:var(--sans);color:var(--ink);transition:background .4s}
@@ -127,7 +127,7 @@ main{max-width:1120px;margin:0 auto;padding:116px 48px 0}
 .vrow .vn .en{display:block;font-size:10.5px;letter-spacing:.26em;color:var(--gray);
   text-transform:uppercase;margin-top:5px}
 .vrow .vst{font-size:15.0px;line-height:1.8;color:var(--ink)}
-.vrow .vst small{display:block;font-size:13.0px;color:var(--gray);margin-top:5px;letter-spacing:.02em}
+.vrow .vst small{display:block;font-size:12.5px;color:var(--up);margin-top:6px;letter-spacing:.01em;line-height:1.9;word-spacing:.05em}
 .vrow .vas{font-size:14.0px;color:var(--charcoal);letter-spacing:.04em;padding-top:2px}
 .vrow:hover .vn .nm{transform:translateX(6px)}
 @media(hover:hover){
@@ -153,11 +153,14 @@ main{max-width:1120px;margin:0 auto;padding:116px 48px 0}
 .mrow .mv{font-variant-numeric:tabular-nums;font-size:16.0px;font-weight:400}
 .mrow .mc{font-variant-numeric:tabular-nums;font-size:14.0px}
 .mrow .mc .lb{display:block;font-size:11.0px;color:var(--gray);letter-spacing:.18em;margin-bottom:3px}
+.mhead{display:grid;grid-template-columns:1.35fr 108px 78px 78px 78px 1.5fr;gap:14px;margin:2px 0 2px;
+  font-size:11.0px;color:var(--gray);letter-spacing:.18em}
+.mhead span:nth-child(n+3){text-align:left}
 .mrow .mi{font-size:13.5px;color:var(--gray);line-height:1.75}
 .up{color:var(--up)} .down{color:var(--down)}
 .opp{padding:2px 0 18px;border-bottom:1px solid var(--line)}
 .opp .lb{font-family:var(--serif);font-size:13.0px;font-weight:600;color:var(--ink);letter-spacing:.14em}
-.opp p{font-size:13.5px;color:var(--gray);line-height:1.8;margin-top:7px;padding-left:13px;
+.opp p{font-size:13.5px;color:var(--up);line-height:1.8;margin-top:7px;padding-left:13px;
   border-left:1px solid var(--line-strong);max-width:82ch}
 
 .krow{display:grid;grid-template-columns:46px 1fr;gap:16px;padding:20px 0;border-bottom:1px solid var(--line)}
@@ -178,6 +181,11 @@ main{max-width:1120px;margin:0 auto;padding:116px 48px 0}
 .plead .pm{display:flex;gap:34px;flex-wrap:wrap;margin-top:16px;font-size:13.0px;color:var(--gray)}
 .plead .pm b{font-size:14.5px;color:var(--ink);font-weight:400;display:block;margin-top:4px}
 .vlogic{display:grid;grid-template-columns:1fr 26px 1fr 26px 1fr;gap:14px;margin-top:34px;align-items:start}
+.da{margin-top:6px;max-width:860px}
+.da .da-lead{font-size:15.0px;line-height:1.9;color:var(--ink)}
+.da ul{margin:10px 0 0;padding-left:20px}
+.da li{font-size:14.0px;line-height:1.9;color:var(--charcoal);margin:5px 0}
+.da .da-note{margin-top:12px;font-size:12.0px;color:var(--gray)}
 .vlogic .arr{font-style:normal;color:var(--gray);text-align:center;padding-top:26px;font-size:15.0px}
 .vlogic article{padding-top:18px}
 .vlogic article .no{font-family:var(--serif);font-size:14.0px;font-weight:600;color:var(--cinnabar)}
@@ -535,8 +543,14 @@ var VAR_DEFS = [
 })();
 
 VAR_DEFS.forEach(function(v){
+  /* Only observations older than 2 weeks (or missing entirely) invalidate the
+     state; fresher-than-that data still supports a readable summary. */
   var bad=v.evidence.filter(function(e){return e.status!=='fresh'||e.health==='failed'||e.health==='manual';});
-  if (bad.length){v.state='证据不足：'+bad.length+'项过期或缺失';v.summary='保留原观察供参考，等待新数据确认当前状态。';}
+  var hard=bad.filter(function(e){
+    var d=Date.parse(e.date||'');
+    return !Number.isFinite(d) || (Date.now()-d)>14*86400000;
+  });
+  if (hard.length){v.state='证据不足：'+hard.length+'项过期或缺失';v.summary='保留原观察供参考，等待新数据确认当前状态。';}
   if(v.id==='monetary' && !bad.length)v.state='短端利率变化需与会议定价共同验证';
 });
 /* ---------- 标签页 ---------- */
@@ -621,12 +635,14 @@ function renderOverview(){
     if (g.id === 'stocks') h += '<span class="en">Equities</span>';
     if (g.id === 'commodities') h += '<span class="en">Commodities</span>';
     h += '</div>';
+    // Horizon labels (日/周/月) live once in the group header, not per row.
+    h += '<div class="mhead" aria-hidden="true"><span></span><span></span><span>日</span><span>周</span><span>月</span><span></span></div>';
     g.instruments.forEach(function(it){
       h += '<div class="mrow">' +
         '<span class="mn">' + esc(it.name) + '<span class="sym">' + esc(it.symbol) + ' \u00b7 ' + esc(it.dataDate) + '</span></span>' +
         '<span class="mv">' + esc(it.displayValue) + '</span>' +
-        mkChange('\u65e5', it.change, it.pctChange) + mkChange('\u5468', it.change5d, it.pctChange5d) +
-        mkChange('\u6708', it.change20d, it.pctChange20d) +
+        mkChange(it.change, it.pctChange) + mkChange(it.change5d, it.pctChange5d) +
+        mkChange(it.change20d, it.pctChange20d) +
         '<span class="mi">' + esc(it.interpretation) + '</span></div>';
       if(it.quoteBasis)h += '<p class="quote-basis">'+esc(it.quoteBasis)+'</p>';
       if (it.opportunity){
@@ -640,10 +656,9 @@ function renderOverview(){
   h += '</div>';
   return h;
 }
-function mkChange(lb, text, pct){
+function mkChange(text, pct){
   var cls = changeClass(text, pct);
-  return '<span class="mc"><span class="lb">' + lb + '</span>' +
-    '<span class="' + cls + '">' + esc(text == null ? '\u2014' : text) + '</span></span>';
+  return '<span class="mc"><span class="' + cls + '">' + esc(text == null ? '\u2014' : text) + '</span></span>';
 }
 
 /* ============ 变量页 ============ */
@@ -663,6 +678,15 @@ function renderVariable(v){
     '<article><span class="no">02</span><span class="tt">\u4f20\u5bfc</span><p>' + esc(v.transmission) + '</p></article><i class="arr">\u2192</i>' +
     '<article><span class="no">03</span><span class="tt">\u4e0b\u4e00\u9a8c\u8bc1</span><p>' + esc(v.watch) + '</p></article>' +
     '</div></section>';
+
+  /* 数据分析解释：fresh 数据不足一半时跳过（很多过期就不硬解释） */
+  var analysis = dataAnalysis(v);
+  if (analysis){
+    h += '<section class="blk rv d1">';
+    h += lineHead('\u6570\u636e\u5206\u6790', 'Data Read', '\u57fa\u4e8e\u5f53\u524d\u6700\u65b0\u53ef\u5f97\u6570\u636e\uff0c\u975e\u9884\u6d4b');
+    h += analysis;
+    h += '</section>';
+  }
 
   /* 变量页专属区块 */
   if (v.id === 'monetary'){
@@ -735,8 +759,61 @@ function renderVariable(v){
   h += '</div>';
   return h;
 }
-function evRow(e, ins){
-  var stTxt = e.status === 'stale' ? '\u6ede\u540e' : (e.status === 'missing' ? '\u672a\u63a5\u5165' : '\u6700\u65b0');
+/* 变量页数据分析：按变量把最新数据拼成简短叙述，只引用 fresh 数据。 */
+function dataAnalysis(v){
+  var fresh = v.evidence.filter(function(e){ return e.status === 'fresh' && e.value != null && e.value !== '\u672a\u8bfb\u53d6'; });
+  if (!fresh.length || fresh.length * 2 < v.evidence.length) return '';
+  var f = {}; v.evidence.forEach(function(e){ f[e.id] = e; });
+  var num = function(id){ var n = parseFloat(f[id] && f[id].value); return Number.isFinite(n) ? n : null; };
+  var dt = function(id){ return f[id] ? (f[id].period || f[id].date || '') : ''; };
+  var s = [];
+  if (v.id === 'growth'){
+    var g = num('gdpnow'), m = num('ismMfg'), um = num('usMfgPmi');
+    if (g != null) s.push('亚特兰大联储 GDPNow 预估 ' + g.toFixed(1) + '%（' + dt('gdpnow') + '），' + (g > 2 ? '指向增长偏强，收紧门槛较高' : g > 0 ? '增长温和，需硬数据确认' : '已进入收缩区间，需警惕衰退交易'));
+    if (m != null) s.push('ISM 制造业 PMI ' + m.toFixed(1) + '（' + dt('ismMfg') + '），' + (m > 50 ? '制造业处于扩张区' : '制造业仍在收缩区'));
+    if (um != null) s.push('美国制造业 PMI（S&P Global）' + um.toFixed(1) + '（' + dt('usMfgPmi') + '），与 ISM 口径互相印证方向');
+    if (f['initialClaims4w']) s.push('初请失业金 4 周均值 ' + f['initialClaims4w'].displayValue + '，劳动力需求需与非农、JOLTS 交叉确认');
+  } else if (v.id === 'inflation'){
+    var cpi = f['cpi'], pce = f['pce'], cn = f['cpiNowcast'], be = num('breakeven10');
+    if (cn) s.push('克利夫兰联储 Nowcast 预估 9 月 CPI 环比 ' + cn.displayValue + '、同比 ' + (cn.change || '').replace('12个月 ', '') + '，官方 9 月值发布前以此跟踪方向');
+    if (cpi) s.push('官方 CPI/核心 CPI ' + cpi.value + '（' + dt('cpi') + '），' + (parseFloat(cpi.value) > 3 ? '同比仍在 3% 上方，压降通胀尚未完成' : '同比已到 3% 附近或以下'));
+    if (pce) s.push('PCE/核心 PCE ' + pce.value + '（' + dt('pce') + '），美联储口径的核心通胀需结合 nowcast 看边际方向');
+    if (be != null) s.push('10Y Breakeven ' + be.toFixed(2) + '%，' + (be > 2.3 ? '市场长期通胀补偿偏高' : '市场长期通胀补偿温和'));
+  } else if (v.id === 'monetary'){
+    var u2 = f['ust2'], s3 = f['sofr3m'], tp = f['tips10'], fm = (S.fedMeetings || [])[0];
+    if (u2) s.push('美国 2Y 国债利率 ' + u2.displayValue + '（' + (u2.change || '') + '，' + dt('ust2') + '），短端 ' + ((parseFloat(u2.change) > 0) ? '上行反映紧缩预期升温' : '回落反映宽松预期升温'));
+    if (s3) s.push('三个月 SOFR ' + s3.displayValue + '（' + dt('sofr3m') + '），资金利率锚定政策路径');
+    if (tp) s.push('10Y TIPS 实际利率 ' + tp.displayValue + '（' + dt('tips10') + '），实际贴现率是长久期资产的共同约束');
+    if (fm) s.push('下次会议 ' + fm.meetingDate + ' 市场定价 ' + fm.displayProbability + ' 为最可能区间，定价波动本身就是政策不确定性');
+  } else if (v.id === 'fiscal'){
+    var au = f['auction-absorption'], tg = f['tga'], u10 = f['ust10'];
+    if (au) s.push('长债拍卖承接 ' + au.displayValue + '（' + dt('auction-absorption') + '），间接投标比例是承接质量的核心观察');
+    if (tg) s.push('TGA ' + tg.displayValue + '（' + dt('tga') + '），财政账户变化直接影响短期净流动性');
+    if (u10) s.push('10Y 利率 ' + u10.displayValue + '，长端方向需区分期限溢价与增长/通胀驱动');
+    s.push('TIC 与发行指引为低频持仓线索，发布后补充核验');
+  } else if (v.id === 'liquidity'){
+    var si = f['sofrIorb'], hy = f['hy'], rr = f['reserves'], vx = f['vix'], mv = f['move'];
+    if (si) s.push('SOFR-IORB ' + si.displayValue + '（' + dt('sofrIorb') + '），' + (parseFloat(si.value) > 0 ? '融资价格偏紧，需连续观察' : '融资价格顺畅'));
+    if (rr) s.push('银行准备金 ' + rr.displayValue + '（' + dt('reserves') + '），决定流动性底座');
+    if (hy) s.push('HY OAS ' + hy.displayValue + '（' + dt('hy') + '），信用利差走阔需与 CCC-BBB 分层同步确认');
+    if (vx && mv) s.push('VIX ' + vx.displayValue + '、MOVE ' + mv.displayValue + '，权益与债券波动尚未共振升级前不定义为系统性压力');
+  } else if (v.id === 'dollar'){
+    var dx = f['dxy'], jy = f['usdjpy'], cn2 = f['usdcnh'];
+    if (dx) s.push('DXY ' + dx.displayValue + '（' + (dx.change || '') + '，' + dt('dxy') + '），' + (parseFloat(dx.change) > 0 ? '美元走强收紧离岸美元条件' : '美元偏弱缓解新兴市场压力'));
+    if (jy) s.push('USDJPY ' + jy.displayValue + '，美日利差与套息交易动向需同步观察');
+    if (cn2) s.push('USDCNH ' + cn2.displayValue + '，离岸人民币压力是对中国资产的直接约束');
+    s.push('跨币种基差未接入，美元融资溢价缺口需另行核验');
+  }
+  if (!s.length) return '';
+  var h = '<div class="da">';
+  h += '<p class="da-lead">' + esc(s[0]) + '</p>';
+  if (s.length > 1) h += '<ul>' + s.slice(1).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+  h += '<p class="da-note">仅汇总最新可得数据，过期观察不参与判断；数据解释不构成交易指令。</p>';
+  h += '</div>';
+  return h;
+}
+
+function evRow(e, ins){  var stTxt = e.status === 'stale' ? '\u6ede\u540e' : (e.status === 'missing' ? '\u672a\u63a5\u5165' : '\u6700\u65b0');
   if(e.health==='manual')stTxt='待核验'; if(e.health==='failed')stTxt='更新失败';
   var stCls = e.status === 'stale' ? 'stale' : (e.status === 'missing' ? 'missing' : '');
   var cls = changeClass(e.change);

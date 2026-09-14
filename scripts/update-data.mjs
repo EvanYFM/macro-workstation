@@ -100,5 +100,12 @@ if(Object.values(lastResults).some(x=>x.includes("failed")))process.exitCode=1;
 if(Object.values(lastResults).some(x=>["updated","partial"].includes(x))){
   const archived=await execFileAsync(process.execPath,["scripts/archive-snapshot.mjs"],{cwd:new URL("../",import.meta.url)});
   console.log(archived.stdout.trim());
+  // Narrative market brief regenerated after every successful data update.
+  try {
+    const report=await execFileAsync(process.execPath,["scripts/generate-market-report.mjs"],{cwd:new URL("../",import.meta.url),maxBuffer:4_000_000,timeout:60_000});
+    if(report.stdout.trim())console.log(report.stdout.trim());
+  } catch (error) {
+    console.error(`Market report generation failed: ${error.message}`);
+  }
 }
 

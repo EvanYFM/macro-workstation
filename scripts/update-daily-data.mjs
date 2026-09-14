@@ -827,6 +827,12 @@ try {
   };
   upsertNowcast("cpiNowcast", "CPI 即时预估(Nowcast)", nc.cpiMom, nc.cpiYoy);
   upsertNowcast("pceNowcast", "PCE 即时预估(Nowcast)", nc.pceMom, nc.pceYoy);
+  // Keep official CPI/PCE rows' interpretation current: point at the nowcast
+  // for the not-yet-published month instead of stale boilerplate.
+  const officialCpi = inflation.metrics.find((m) => m.id === "cpi");
+  if (officialCpi) officialCpi.interpretation = `CPI同比采用未季调系列，环比采用季调系列。官方已发布至 ${String(officialCpi.dataDate || "").slice(0, 7)}；${nc.monthLabel} 环比克利夫兰联储 Nowcast 预估 ${nc.cpiMom >= 0 ? "+" : ""}${nc.cpiMom.toFixed(2)}%（${nc.dataDate}），官方值发布后以 FRED 序列为准。`;
+  const officialPce = inflation.metrics.find((m) => m.id === "pce");
+  if (officialPce) officialPce.interpretation = `PCE按BEA系列口径。官方已发布至 ${String(officialPce.dataDate || "").slice(0, 7)}；${nc.monthLabel} 环比克利夫兰联储 Nowcast 预估 ${nc.pceMom >= 0 ? "+" : ""}${nc.pceMom.toFixed(2)}%（${nc.dataDate}），官方值发布后以 FRED 序列为准。`;
 } catch (error) { console.warn(`Cleveland nowcast update failed: ${error.message}`); }
 
 if (dieselData) {

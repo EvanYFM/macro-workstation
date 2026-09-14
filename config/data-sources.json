@@ -348,12 +348,12 @@
       "publicationLagDays": 10
     },
     {
-      "id": "macro.globalMfgPmi",
-      "target": "macroPulse.growth.globalMfgPmi",
+      "id": "macro.usMfgPmi",
+      "target": "macroPulse.growth.usMfgPmi",
       "frequency": "monthly",
-      "provider": "J.P. Morgan / S&P Global",
-      "series": "Global Manufacturing PMI",
-      "url": "https://www.pmi.spglobal.com/Public/Release/PressReleases"
+      "provider": "S&P Global US Manufacturing PMI via mql5 (自动, curl 回退)",
+      "series": "US Manufacturing PMI",
+      "url": "https://www.mql5.com/zh/economic-calendar/united-states/markit-manufacturing-pmi"
     },
     {
       "id": "macro.nfp",
@@ -444,9 +444,9 @@
       "target": "macroPulse.growth.ismServices",
       "frequency": "monthly",
       "publicationLagDays": 10,
-      "provider": "ISM via FRED NAPMSDI, ismworld fallback",
+      "provider": "Institute for Supply Management via Trading Economics (人工核验)",
       "series": "Services PMI",
-      "url": "https://fred.stlouisfed.org/series/NAPMSDI",
+      "url": "https://tradingeconomics.com/united-states/non-manufacturing-pmi",
       "retrievalMode": "manual_verification_required"
     },
     {
