@@ -188,7 +188,7 @@ function makeDefinitions(snapshot: DashboardSnapshot): VariableDefinition[] {
       state: `${ust2?.change ?? "未读取"}，政策预期${(ust2?.pctChange ?? 0) > 0 ? "边际收紧" : "边际缓和"}`,
       summary: `2Y ${ust2?.change ?? "未读取"}至${ust2?.displayValue ?? "未读取"}；以2Y、3M SOFR与预测市场共同判断政策路径，不再另设FOMC分析入口。`,
       sensitiveAssets: "2Y国债、美元", transmission: "政策预期先影响短端和美元，再通过实际利率、信用与估值传导到黄金和权益。",
-      watch: "观察2Y、3M SOFR隐含利率与Polymarket是否同向，分歧本身就是政策不确定性。",
+      watch: "观察2Y、3M SOFR隐含利率与Investing.com是否同向，分歧本身就是政策不确定性。",
       evidence: compact([fromInstrument("ust2"), fromInstrument("sofr3m"), fromIndicator("tips10", "实际利率衡量政策与增长共同形成的真实贴现约束。")]),
     },
     {
@@ -320,8 +320,13 @@ function MonetaryDetail({ snapshot }: { snapshot: DashboardSnapshot }) {
         <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><LineChart data={snapshot.rateTrend} margin={{ top: 12, right: 10, left: -20, bottom: 0 }}><CartesianGrid stroke={chartGrid} vertical={false} /><XAxis dataKey="date" stroke={chartAxis} tickLine={false} axisLine={false} /><YAxis stroke={chartAxis} tickLine={false} axisLine={false} domain={[3.5, 4.8]} /><Tooltip contentStyle={chartTooltip} connectNulls={false} /><Line type="monotone" dataKey="sofr3m" name="3M SOFR" stroke="#547e68" strokeWidth={2} dot={{ r: 3 }} connectNulls={false} /><Line type="monotone" dataKey="ust2" name="US 2Y" stroke="#b78632" strokeWidth={2} dot={{ r: 3 }} connectNulls={false} /></LineChart></ResponsiveContainer></div>
       </div>
       <div className="panel">
-        <SectionTitle icon={<Landmark size={17} />} title="FOMC会议定价" note="Polymarket单次会议相对上次决议" />
-        <div className="fed-meeting-list">{snapshot.fedMeetings.map((meeting) => <article key={meeting.decisionDate}><div><strong>{meeting.decisionDate.slice(5).replace("-", "/")}</strong><small>{meeting.meetingDate}</small></div><span>{meeting.displayProbability}</span><div className="probability-track"><i style={{ width: `${meeting.hikeProbability}%` }} /></div><div className="probability-breakdown"><span>加息 {meeting.hikeProbability.toFixed(1)}%</span><span>不变 {meeting.holdProbability.toFixed(1)}%</span><span>降息 {meeting.cutProbability.toFixed(1)}%</span></div><p>{meeting.interpretation}</p><small><a href={meeting.source.url} target="_blank" rel="noreferrer">Polymarket<ExternalLink size={12} /></a> · {meeting.dataDate}</small></article>)}</div>
+        <SectionTitle icon={<Landmark size={17} />} title="FOMC会议定价" note="Investing.com · 各会议目标利率区间分布" />
+        {snapshot.fedPricingStatus?.status === 'failed' && <p role="status">Investing 更新失败；保留原来源及原时间，请打开源站核验。</p>}
+        <div className="fed-meeting-list">{snapshot.fedMeetings.map((meeting) => <article key={meeting.decisionDate}>
+          <strong>{meeting.meetingDate}</strong>
+          {meeting.probabilityBasis === 'target_rate_distribution' ? <div>{meeting.targetRanges?.map(r=><p key={r.lower}>{r.lower.toFixed(2)}–{r.upper.toFixed(2)}%：{r.probability === null ? '—' : r.probability.toFixed(1)+'%'}</p>)}</div> : <p>旧来源留存：加息 {meeting.hikeProbability?.toFixed(1)}% · 不变 {meeting.holdProbability?.toFixed(1)}% · 降息 {meeting.cutProbability?.toFixed(1)}%</p>}
+          <p>{meeting.interpretation}</p><small><a href={meeting.source.url} target="_blank" rel="noreferrer">{meeting.source.label}<ExternalLink size={12} /></a> · 源站更新 {meeting.dataDate}</small>
+        </article>)}</div>
       </div>
     </section>
   );
@@ -376,8 +381,9 @@ export default function Workbench({ snapshot, historyIndex, history }: { snapsho
         {selectedVariable && <VariableView definition={selectedVariable} snapshot={snapshot} openIndicator={setSelectedIndicator} />}
         {tab === "review" && <ReviewView entries={historyIndex.entries} history={history} />}
       </div>
-      <footer><span>研究框架用于解释与验证，不构成确定性买卖建议。</span><span>数据：Futu · U.S. Treasury · Cboe · FRED · Federal Reserve · Polymarket · ICE · Yahoo Finance · BLS · EIA · FRBSF</span></footer>
+      <footer><span>研究框架用于解释与验证，不构成确定性买卖建议。</span><span>数据：Futu · U.S. Treasury · Cboe · FRED · Federal Reserve · Investing.com · ICE · Yahoo Finance · BLS · EIA · FRBSF</span></footer>
       {selectedIndicator && <IndicatorDrawer indicator={selectedIndicator} snapshot={snapshot} onClose={() => setSelectedIndicator(null)} />}
     </main>
   );
 }
+

@@ -406,11 +406,11 @@
       "id": "policy.fedMeetings",
       "target": "fedMeetings",
       "frequency": "event",
-      "provider": "Polymarket",
-      "series": "FOMC single-meeting decision markets",
-      "retrievalMode": "gamma_api",
-      "fallbackRule": "Gamma API失败或各结果概率合计无法校验时保留旧值并标记，不允许猜测",
-      "url": "https://polymarket.com/event/fed-decision-in-september-762"
+      "provider": "Investing.com",
+      "series": "CME 30-Day Fed Fund futures implied target-rate distribution",
+      "retrievalMode": "public_page_or_verified_text_import",
+      "fallbackRule": "HTTP失败、表结构变化、时间或概率校验失败均保留原来源与原时间，并明确显示失败；不得把Polymarket改名为Investing。",
+      "url": "https://www.investing.com/central-banks/fed-rate-monitor"
     }
   ]
 }

@@ -464,10 +464,10 @@ var VAR_DEFS = [
       (ust2 && (ust2.pctChange||0) > 0 ? '\u8fb9\u9645\u6536\u7d27' : '\u8fb9\u9645\u7f13\u548c'),
     summary: '2Y ' + (ust2 && ust2.change ? ust2.change : '\u672a\u8bfb\u53d6') + '\u81f3' +
       (ust2 && ust2.displayValue ? ust2.displayValue : '\u672a\u8bfb\u53d6') +
-      '\uff1b\u4ee52Y\u30013M SOFR\u4e0e\u9884\u6d4b\u5e02\u573a\u5171\u540c\u5224\u65ad\u653f\u7b56\u8def\u5f84\uff0c\u4e0d\u518d\u53e6\u8bbeFOMC\u5206\u6790\u5165\u53e3\u3002',
+      '\uff1b\u4ee52Y\u30013M SOFR\u4e0e联邦基金期货定价\u5171\u540c\u5224\u65ad\u653f\u7b56\u8def\u5f84\uff0c\u4e0d\u518d\u53e6\u8bbeFOMC\u5206\u6790\u5165\u53e3\u3002',
     assets:'2Y\u56fd\u503a\u3001\u7f8e\u5143',
     transmission:'\u653f\u7b56\u9884\u671f\u5148\u5f71\u54cd\u77ed\u7aef\u548c\u7f8e\u5143\uff0c\u518d\u901a\u8fc7\u5b9e\u9645\u5229\u7387\u3001\u4fe1\u7528\u4e0e\u4f30\u503c\u4f20\u5bfc\u5230\u9ec4\u91d1\u548c\u6743\u76ca\u3002',
-    watch:'\u89c2\u5bdf2Y\u30013M SOFR\u9690\u542b\u5229\u7387\u4e0ePolymarket\u662f\u5426\u540c\u5411\uff0c\u5206\u6b67\u672c\u8eab\u5c31\u662f\u653f\u7b56\u4e0d\u786e\u5b9a\u6027\u3002',
+    watch:'\u89c2\u5bdf2Y\u30013M SOFR\u9690\u542b\u5229\u7387\u4e0eInvesting.com\u662f\u5426\u540c\u5411\uff0c\u5206\u6b67\u672c\u8eab\u5c31\u662f\u653f\u7b56\u4e0d\u786e\u5b9a\u6027\u3002',
     evidence: sarr([ev('ust2'), ev('sofr3m'), ev('tips10','\u5b9e\u9645\u5229\u7387\u8861\u91cf\u653f\u7b56\u4e0e\u589e\u957f\u5171\u540c\u5f62\u6210\u7684\u771f\u5b9e\u8d34\u73b0\u7ea6\u675f\u3002')]) },
   { id:'fiscal', no:'04', name:'\u8d22\u653f / \u4f9b\u7ed9', en:'FISCAL / SUPPLY',
     question:'\u8d22\u653f\u8d64\u5b57\u4e0e\u56fd\u503a\u4f9b\u7ed9\u662f\u5426\u62ac\u9ad8\u671f\u9650\u6ea2\u4ef7\uff1f',
@@ -664,11 +664,21 @@ function renderVariable(v){
     h += chartBlock(rateChart());
     h += '</section>';
     h += '<section class="blk rv d2">';
-    h += lineHead('FOMC\u4f1a\u8bae\u5b9a\u4ef7', 'Fed Meetings Pricing', 'Polymarket\u5355\u6b21\u4f1a\u8bae\u76f8\u5bf9\u4e0a\u6b21\u51b3\u8bae');
+    h += lineHead('FOMC\u4f1a\u8bae\u5b9a\u4ef7', 'Fed Meetings Pricing', 'Investing.com · 各会议目标利率区间分布');
+    if (S.fedPricingStatus && S.fedPricingStatus.status === 'failed') h += '<p role="status">Investing 更新失败；以下保留原来源及原时间，请打开源站核验。</p>';
     S.fedMeetings.forEach(function(f){
       h += '<div class="fedrow"><div class="fh"><span class="fm">' + esc(f.meetingDate) + '</span>' +
-        '<span class="fd">' + esc(f.dataDate) + '</span></div>';
-      h += bar('\u52a0\u606f', f.hikeProbability, 'f-up') + bar('\u4e0d\u53d8', f.holdProbability, 'f-ink') + bar('\u964d\u606f', f.cutProbability, 'f-down');
+        '<span class="fd">源站更新 ' + esc(f.dataDate) + '</span></div>';
+      if (f.probabilityBasis === 'target_rate_distribution') {
+        if (Date.now()-Date.parse(f.sourceUpdatedAt)>36*3600000) h += '<p class="warn">快照超过36小时，请核验源站；周末也可能保留最近报价。</p>';
+        h += '<p>目标利率区间 · 当前概率（不是单次会议加息概率）</p>';
+        (f.targetRanges || []).forEach(function(r){
+          h += r.probability === null ? '<p>' + esc(r.lower.toFixed(2)+'–'+r.upper.toFixed(2)+'%') + '：—</p>' : bar(r.lower.toFixed(2)+'–'+r.upper.toFixed(2)+'%',r.probability,'f-ink');
+        });
+      } else {
+        h += '<p>旧来源留存：单次会议相对上次决议</p>';
+        h += bar('加息', f.hikeProbability, 'f-up') + bar('不变', f.holdProbability, 'f-ink') + bar('降息', f.cutProbability, 'f-down');
+      }
       h += '<p class="fi">' + esc(f.interpretation) + '</p>';
       h += '<p class="fsrc"><a href="' + esc(f.source.url) + '" target="_blank" rel="noreferrer">' + esc(f.source.label) + '</a></p></div>';
     });
@@ -865,7 +875,7 @@ function creditChart(){
 (function(){
   $('#foot').innerHTML =
     '<p class="fb">\u7814\u7a76\u6846\u67b6\u7528\u4e8e\u89e3\u91ca\u4e0e\u9a8c\u8bc1\uff0c\u4e0d\u6784\u6210\u786e\u5b9a\u6027\u4e70\u5356\u5efa\u8bae\u3002</p>' +
-    '<p>\u6570\u636e\uff1aFutu \u00b7 U.S. Treasury \u00b7 Cboe \u00b7 FRED \u00b7 Federal Reserve \u00b7 Polymarket \u00b7 ICE \u00b7 Yahoo Finance \u00b7 BLS \u00b7 EIA \u00b7 FRBSF</p>' +
+    '<p>\u6570\u636e\uff1aFutu \u00b7 U.S. Treasury \u00b7 Cboe \u00b7 FRED \u00b7 Federal Reserve \u00b7 Investing.com \u00b7 ICE \u00b7 Yahoo Finance \u00b7 BLS \u00b7 EIA \u00b7 FRBSF</p>' +
     '<p>\u5c0f\u9a6c\u7684\u6570\u5b57\u82b1\u56ed \u00b7 检查日期 ' + esc(S.comparisonDate ? S.asOf.slice(0,10) : '') + ' \u00b7 \u5185\u5bb9\u4e0e\u6587\u6848\u53d6\u81ea\u539f\u7ad9\uff0c\u672a\u4fee\u6539</p>';
 })();
 
@@ -975,3 +985,4 @@ observeAll();
 </script>
 </body>
 </html>
+
