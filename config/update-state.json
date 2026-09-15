@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "lastRunAt": "2026-09-15T02:28:10.444Z",
+  "lastRunAt": "2026-09-15T09:42:54.498Z",
   "lastCheckedAt": {
     "market_daily": "2026-09-09T08:43:21.397Z",
     "daily": "2026-09-09T08:43:21.397Z",
@@ -79,36 +79,37 @@
     "weekly": "partial",
     "monthly": "partial",
     "quarterly": "manual_verification_required",
+    "fedMeetings": "failed",
     "gdpnow": "updated",
-    "fedMeetings": "updated",
-    "usMfgPmi": "updated",
+    "usMfgPmi": "manual",
     "macro.nfp": "updated",
     "macro.realConsumption": "updated",
     "macro.jolts": "updated",
+    "macro.pce": "updated",
     "macro.initialClaims4w": "updated",
     "macro.cpi": "updated",
-    "macro.pce": "updated",
     "macro.unemployment": "updated",
     "macro.ismMfg": "manual",
     "macro.ismServices": "manual",
-    "event": "updated"
+    "event": "failed"
   },
   "lastAttemptAt": {
-    "market_daily": "2026-09-15T02:28:10.444Z",
-    "daily": "2026-09-15T02:28:10.444Z",
-    "weekly": "2026-09-15T02:28:10.444Z",
-    "monthly": "2026-09-15T02:28:10.444Z",
-    "quarterly": "2026-09-15T02:28:10.444Z",
-    "event": "2026-09-15T02:28:10.444Z"
+    "market_daily": "2026-09-15T09:42:54.498Z",
+    "daily": "2026-09-15T09:42:54.498Z",
+    "weekly": "2026-09-15T09:42:54.498Z",
+    "monthly": "2026-09-15T09:42:54.498Z",
+    "quarterly": "2026-09-15T09:42:54.498Z",
+    "event": "2026-09-15T09:42:54.498Z"
   },
   "lastSuccessAt": {
     "event": "2026-09-15T02:28:10.444Z"
   },
   "retryAfter": {
-    "market_daily": "2026-09-15T03:28:10.444Z",
-    "daily": "2026-09-15T03:28:10.444Z",
-    "weekly": "2026-09-15T03:28:10.444Z",
-    "monthly": "2026-09-15T03:28:10.444Z",
-    "quarterly": "2026-09-16T02:28:10.444Z"
+    "market_daily": "2026-09-15T10:42:54.498Z",
+    "daily": "2026-09-15T10:42:54.498Z",
+    "weekly": "2026-09-15T10:42:54.498Z",
+    "monthly": "2026-09-15T10:42:54.498Z",
+    "quarterly": "2026-09-16T09:42:54.498Z",
+    "event": "2026-09-15T10:42:54.498Z"
   }
 }
