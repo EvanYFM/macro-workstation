@@ -56,7 +56,7 @@ node scripts/update-data.mjs --scope=all # 强制全量
 | `FRED API xxx failed, falling back to graph CSV` | 降级运行 | 单次出现可忽略；持续出现检查 key 与网络 |
 | OAS/SOFR 指标 stale 但 `lastAttemptStatus=updated` | 数据发布时效 | 等官方下一天发布，勿重跑硬刷 |
 | ISM 项 `manual_verification_required` | 设计行为 | 月度人工核验后更新数值 |
-| `Fed probabilities retained: 403` | Investing 间歇拦截 | curl 重试或人工核验；9-16 等决议日前必须人工确认 |
+| `Fed probabilities retained: 403` | ZQ=F 被拦（2026-09-15 实测：Yahoo 对 curl 也返回 HTML 质询页，Stooq 不可用） | 数值保留上次 checkedAt 的快照不写坏；决议日前必须人工核验 CME FedWatch；决议公布后次日更新会自动重算 |
 | dataHealth fresh 数下降 5+ | 系统性网络问题 | 先重跑一次再逐项排查，不要逐指标手改 latest.json |
 
 ## 五、发布
