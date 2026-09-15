@@ -50,3 +50,6 @@ next-env.d.ts
 
 # secrets
 /config/fred_api_key.txt
+
+# 调试残留
+tmp-*
