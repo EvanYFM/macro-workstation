@@ -480,6 +480,14 @@
       "provider": "Cleveland Fed Inflation Nowcasting",
       "series": "Headline PCE nowcast",
       "url": "https://www.clevelandfed.org/center-for-inflation-research"
+    },
+    {
+      "id": "market.ois1y",
+      "target": "marketGroups.rates.ois1y",
+      "frequency": "market_daily",
+      "provider": "Investing 1Y swap / global-rates 12M Term SOFR fallback",
+      "series": "USDSB3L1Y=",
+      "url": "https://www.investing.com/rates-bonds/usd-1-year-interest-rate-swap"
     }
   ]
 }

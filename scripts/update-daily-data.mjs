@@ -40,6 +40,7 @@ const yahooConfig = [
   ["usdjpy", "USDJPY", "JPY=X", "fx", 3, "观察美日利差与套息交易是否收缩。"],
   ["usdcnh", "USDCNH", "CNH=X", "fx", 4, "观察离岸人民币压力及其对中国资产的约束。"],
   ["sofr3m", "三个月 SOFR 隐含利率", "SR3=F", "rates", 3, "按 100 减期货价格计算；该报价为连续期货序列，换月可能影响比较。"],
+  ["ois1y", "1Y 美元利率掉期(OIS)", "USDSB3L1Y=", "rates", 3, "1 年期 SOFR 掉期固定端，代表未来一年政策路径定价；介于 3M SOFR 与 2Y 之间，不含 2Y 的期限溢价。"],
 ];
 
 const sources = {
@@ -118,12 +119,12 @@ async function investingIndex(slug) {
  * CME Term SOFR 3M from global-rates.com (direct spot term rate, NOT the
  * SR3=F futures-implied quote). Table rows: date dd-mm-yyyy + value %.
  */
-async function globalRatesTermSofr() {
-  const url = "https://www.global-rates.com/en/interest-rates/cme-term-sofr/2/term-sofr-interest-3-months/";
+async function globalRatesTermSofr(tenorPath = "2/term-sofr-interest-3-months", tenorLabel = "3M") {
+  const url = `https://www.global-rates.com/en/interest-rates/cme-term-sofr/${tenorPath}`;
   const text = await (await fetchWithRetry(url, { headers: { "user-agent": BROWSER_UA } }, 2)).text();
   const rows = [...text.matchAll(/<td[^>]*>\s*<div[^>]*>(\d{2})-(\d{2})-(\d{4})<\/div>\s*<\/td>\s*<td[^>]*>\s*<div[^>]*>([\d.]+)\s*%/g)]
     .map((m) => ({ date: `${m[3]}-${m[1]}-${m[2]}`, value: Number(m[4]) })); // dates are mm-dd-yyyy
-  if (rows.length < 2 || !Number.isFinite(rows[0].value)) throw new Error("global-rates Term SOFR table parse failed");
+  if (rows.length < 2 || !Number.isFinite(rows[0].value)) throw new Error("global-rates Term SOFR table parse failed [" + tenorLabel + "]");
   return {
     date: rows[0].date, value: rows[0].value, previous: rows[1].value, rows: [], directRate: true,
     source: { label: "CME Term SOFR 3M (global-rates.com)", url },
@@ -328,10 +329,10 @@ function makeInstrument(config, data) {
   // A directRate fallback (CME Term SOFR) skips the inversion: values are
   // already rates and are still labelled in basis points for moves.
   const series = implied && Array.isArray(data.rows) ? data.rows.map((row) => ({ ...row, value: 100 - row.value })) : data.rows;
-  const unit = implied || id === "sofr3m" ? "bp" : "%";
+  const unit = implied || id === "sofr3m" || id === "ois1y" ? "bp" : "%";
   const { pctChange5d, pctChange20d } = horizonMoves({ rows: series, unit });
   const { change5d, change20d } = moveLabels({ pctChange5d, pctChange20d, unit });
-  return { id, name, symbol, quoteBasis: data.directRate ? "即期 CME Term SOFR 口径（SR3=F 期货隐含报价不可用时的回退，与期货隐含含义不同）" : symbol.endsWith("=F") ? "连续期货；合约月份未核验，换月可能影响比较" : undefined, lastAttemptAt:new Date().toISOString(),lastSuccessAt:new Date().toISOString(),lastAttemptStatus:"updated",value, displayValue: id === "sofr3m" ? `${value.toFixed(digits)}%` : price(value, digits, unitPrefix), previous, change: implied || id === "sofr3m" ? signed((value-previous)*100,1,"bp") : signed(pctChange), pctChange, change5d, change20d, pctChange5d, pctChange20d, dataDate: data.date, status: "fresh", source: data.source ?? sources.yahoo(symbol), interpretation };
+  return { id, name, symbol, quoteBasis: data.directRate ? (id === "ois1y" ? "回退口径：12M Term SOFR（与 1Y OIS 掉期固定端存在基差，仅供参考）" : "即期 CME Term SOFR 口径（SR3=F 期货隐含报价不可用时的回退，与期货隐含含义不同）") : symbol.endsWith("=F") ? "连续期货；合约月份未核验，换月可能影响比较" : undefined, lastAttemptAt:new Date().toISOString(),lastSuccessAt:new Date().toISOString(),lastAttemptStatus:"updated",value, displayValue: id === "sofr3m" || id === "ois1y" ? `${value.toFixed(digits)}%` : price(value, digits, unitPrefix), previous, change: implied || id === "sofr3m" || id === "ois1y" ? signed((value-previous)*100,1,"bp") : signed(pctChange), pctChange, change5d, change20d, pctChange5d, pctChange20d, dataDate: data.date, status: "fresh", source: data.source ?? sources.yahoo(symbol), interpretation };
 }
 
 let yahooBySymbol;
@@ -438,6 +439,24 @@ if (!yahooResults.get("sofr3m")) {
     console.warn(`global-rates Term SOFR fallback failed: ${error.message}`);
   }
 }
+// 1Y OIS: primary source is the Investing 1-year swap page (user-confirmed
+// 4.675 quoting); global-rates 12M Term SOFR is the fallback with a basis note.
+if (!yahooResults.get("ois1y")) {
+  try {
+    const data = await investingIndex("rates-bonds/usd-1-year-interest-rate-swap");
+    yahooResults.set("ois1y", { ...data, source: { label: "USD 1Y Interest Rate Swap (Investing.com)", url: "https://www.investing.com/rates-bonds/usd-1-year-interest-rate-swap" } });
+    console.warn(`Yahoo ois1y failed; used investing 1Y swap realtime fallback for ${data.date}`);
+  } catch (error) {
+    console.warn(`investing 1Y swap fallback failed: ${error.message}`);
+    try {
+      const t12 = await globalRatesTermSofr("4/term-sofr-interest-12-months", "12M");
+      yahooResults.set("ois1y", { ...t12, directRate: true, source: { label: "CME Term SOFR 12M (global-rates.com) — 1Y OIS 代理，口径有差异", url: "https://www.global-rates.com/en/interest-rates/cme-term-sofr/4/term-sofr-interest-12-months/" } });
+      console.warn("investing 1Y swap also failed; used global-rates 12M Term SOFR proxy");
+    } catch (error2) {
+      console.warn(`12M Term SOFR fallback failed: ${error2.message}`);
+    }
+  }
+}
 const fredIds = [
   "DGS2", "DGS10", "DGS30", "DFII10", "T10YIE", "SOFR", "IORB", "EFFR",
   "RRPONTSYD", "VIXCLS", "BAMLH0A0HYM2", "BAMLH0A3HYC", "BAMLC0A4CBBB", "DCOILWTICO",
@@ -524,7 +543,7 @@ for (const item of instruments) if (commodityOpportunity[item.id]) item.opportun
 snapshot.marketGroups = [
   { id:"stocks", name:"股票市场", instruments:instruments.filter((item) => ["ndx","soxx","star50","hstech","kospi","sp500"].includes(item.id)) },
   { id:"commodities", name:"商品市场", instruments:instruments.filter((item) => ["gold","silver","brent","lmeTin","copper"].includes(item.id)) },
-  { id:"rates", name:"债券与利率", instruments:instruments.filter((item) => ["ust2","ust10","sofr3m"].includes(item.id)) },
+  { id:"rates", name:"债券与利率", instruments:instruments.filter((item) => ["ust2","ust10","sofr3m","ois1y"].includes(item.id)) },
   { id:"fx", name:"汇率", instruments:instruments.filter((item) => ["dxy","usdjpy","usdcnh"].includes(item.id)) },
 ];
 

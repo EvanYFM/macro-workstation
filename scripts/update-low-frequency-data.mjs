@@ -48,15 +48,96 @@ async function updateInvestingMeetings() {
 
 const checks = [];
 const auditResults={};
+
+/* FOMC pricing from CME 30-Day Federal Funds futures (ZQ), FedWatch-style
+   self-calculation. CME's own pages block scripted clients outright, but the
+   underlying ZQ quote is on Yahoo (via curl; Node fetch gets 403 there too).
+   Algorithm: implied month-average EFFR = 100 - ZQ price; split the meeting
+   month into pre/post decision days and solve the +25bp probability from
+   E[post] = (implied*30 - effr_mid*pre)/post. Distributions beyond the near
+   contract are NOT fabricated — farther meetings stay manual. */
+const CME_FED_SOURCE = { label: "CME 30-Day Fed Funds Futures（FedWatch 算法自算）", url: "https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html" };
+async function updateCmeFedPricing() {
+  const chartUrl = "https://query1.finance.yahoo.com/v8/finance/chart/ZQ%3DF?range=10d&interval=1d";
+  let body = "";
+  try {
+    body = await fetchText(chartUrl);
+  } catch {
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const r = await promisify(execFile)("curl", ["-s", "--compressed", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36", chartUrl], { timeout: 45_000, maxBuffer: 10_000_000 });
+    body = r.stdout;
+  }
+  const chart = JSON.parse(body).chart?.result?.[0];
+  const closes = (chart?.indicators?.quote?.[0]?.close ?? []).filter(Number.isFinite);
+  if (!closes.length) throw new Error("ZQ=F quote missing");
+  const price = closes.at(-1);
+  const implied = 100 - price;
+
+  const { loadFredKey, fetchFredRows } = await import("./fred-api.mjs");
+  const effrRows = await fetchFredRows(fetchText, "EFFR", { key: await loadFredKey() });
+  const effr = effrRows.at(-1).value;
+  const lo = Math.floor(effr / 0.25) * 0.25;
+  const mid = lo + 0.125;
+
+  const meetings = (snapshot.fedMeetings ?? []).filter((m) => m.decisionDate >= new Date().toISOString().slice(0, 10)).sort((a, b) => a.decisionDate.localeCompare(b.decisionDate));
+  const next = meetings[0];
+  if (!next) throw new Error("No upcoming FOMC meeting in snapshot");
+  const d = new Date(next.decisionDate + "T12:00:00Z");
+  const monthDays = new Date(d.getUTCFullYear(), d.getUTCMonth() + 1, 0).getUTCDate();
+  const daysToMeeting = Math.round((d - new Date()) / 86_400_000);
+  // Within ~2 weeks of the decision the liquid ZQ contract has rolled to the
+  // post-meeting month, so implied maps linearly onto the whole-month rate.
+  // Earlier than that the near contract is the meeting month itself and the
+  // decision-day split applies.
+  let ePost;
+  if (daysToMeeting <= 14) ePost = implied;
+  else {
+    const pre = d.getUTCDate() - 1;
+    const post = monthDays - pre;
+    ePost = (implied * monthDays - mid * pre) / post;
+  }
+  let p25 = (ePost - mid) / 0.25;
+  let p50 = 0;
+  if (p25 > 1) { p50 = Math.min((ePost - (mid + 0.25)) / 0.25, 1); p25 = 1 - p50; }
+  if (p25 < 0) { throw new Error(`Implied path ${ePost.toFixed(3)} below current range — cut priced; distribution needs cut buckets`); }
+  const ranges = [];
+  if (1 - p25 - p50 > 0.0001) ranges.push({ lower: lo, upper: lo + 0.25, probability: Number(((1 - p25 - p50) * 100).toFixed(1)), previousDayProbability: null, previousWeekProbability: null });
+  if (p25 > 0.0001) ranges.push({ lower: lo + 0.25, upper: lo + 0.5, probability: Number((p25 * 100).toFixed(1)), previousDayProbability: null, previousWeekProbability: null });
+  if (p50 > 0.0001) ranges.push({ lower: lo + 0.5, upper: lo + 0.75, probability: Number((p50 * 100).toFixed(1)), previousDayProbability: null, previousWeekProbability: null });
+  const modal = ranges.reduce((a, b) => a.probability >= b.probability ? a : b);
+
+  Object.assign(next, {
+    meetingDate: next.decisionDate, decisionDate: next.decisionDate,
+    probabilityBasis: "target_rate_distribution", targetRanges: ranges,
+    displayProbability: modal.probability.toFixed(1) + "%",
+    dataDate: new Date().toISOString(), sourceUpdatedAt: new Date().toISOString(),
+    checkedAt: new Date().toISOString(), source: CME_FED_SOURCE, confidence: "中",
+    interpretation: `基于 30 天联邦基金期货（ZQ 最新 ${price.toFixed(3)}，隐含月均 EFFR ${implied.toFixed(3)}%）按 FedWatch 算法自算：最可能区间 ${modal.lower.toFixed(2)}–${modal.upper.toFixed(2)}%，概率 ${modal.probability.toFixed(1)}%。近月合约为准；之前来源的日/周对比不适用于自算口径。`,
+  });
+  // Farther meetings: CME blocks scripted access and no far-contract feed is
+  // wired, so keep prior data but mark manual instead of implying freshness.
+  for (const farther of meetings.slice(1)) {
+    farther.healthStatus = "manual";
+    farther.interpretation = "远月合约未接入自动计算；CME 官方页面对脚本封锁，请人工打开 FedWatch 工具核验后更新。";
+  }
+  snapshot.fedPricingStatus = { provider: CME_FED_SOURCE.label, status: "updated", checkedAt: new Date().toISOString() };
+  auditResults.fedMeetings = "updated";
+}
+
 if (frequencies.has("event")) {
   checks.push(
     fetchText("https://www.atlantafed.org/research-and-data/data/gdpnow")
       .then(updateGdpNow)
       .then(() => {auditResults.gdpnow="updated";return "GDPNow updated";})
       .catch((error) => {auditResults.gdpnow="failed";return `GDPNow retained: ${error.message}`;}),
-    updateInvestingMeetings()
-      .then(() => {auditResults.fedMeetings="updated";return "Fed probabilities updated from Investing.com";})
-      .catch((error) => {auditResults.fedMeetings="failed";snapshot.fedPricingStatus={provider:FED_SOURCE.label,status:"failed",checkedAt:new Date().toISOString(),message:"Investing 数据未更新；保留原来源和时间，请打开源站核验。"};return `Fed probabilities retained: ${error.message}`;}),
+    updateCmeFedPricing()
+      .then(() => "Fed pricing self-calculated from CME ZQ futures")
+      .catch((cmeError) =>
+        updateInvestingMeetings()
+          .then(() => {auditResults.fedMeetings="updated";return `CME ZQ failed (${cmeError.message}); Fed probabilities updated from Investing.com fallback`;})
+          .catch((error) => {auditResults.fedMeetings="failed";snapshot.fedPricingStatus={provider:FED_SOURCE.label,status:"failed",checkedAt:new Date().toISOString(),message:"CME 自算与 Investing 均未更新；保留原来源和时间，请人工核验 CME FedWatch。"};return `Fed probabilities retained: ${error.message}`;}),
+      ),
   );
 }
 

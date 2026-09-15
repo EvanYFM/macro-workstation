@@ -49,7 +49,7 @@ if (u10) L.push(ref("美国 10Y", u10.displayValue + "（" + (u10.change ?? "") 
 if (tp) L.push(ref("10Y TIPS 实际利率", tp.displayValue + "（" + (tp.change ?? "") + "）", tp.dataDate));
 if (s3) L.push(ref("三个月 SOFR" + (String(s3.quoteBasis || "").includes("Term") ? "（Term SOFR 口径）" : ""), s3.displayValue, s3.dataDate));
 const fm = (snapshot.fedMeetings ?? [])[0];
-if (fm) L.push(`- 下次 FOMC（${fm.meetingDate}）：市场定价最可能区间 ${fm.displayProbability}（源站更新 ${fm.dataDate}）；Investing.com 存在间歇拦截，决议日前需人工复核。`);
+if (fm) L.push(`- 下次 FOMC（${fm.meetingDate}）：市场定价最可能区间 ${fm.displayProbability}（${(fm.source ?? {}).label ?? ""} · ${fm.dataDate}）。${String(fm.source?.label ?? "").includes("Investing") ? "Investing.com 存在间歇拦截，决议日前需人工复核。" : ""}`);
 const tpx = (snapshot.treasuryObservations ?? []).find((t) => t.id === "term-premium");
 if (tpx) L.push(ref("10Y 期限溢价（Kim-Wright）", tpx.displayValue, tpx.dataDate));
 L.push("");
