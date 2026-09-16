@@ -141,6 +141,13 @@ main{max-width:1120px;margin:0 auto;padding:116px 48px 0}
 .rel-grid h3{font-family:var(--serif);font-size:17.0px;font-weight:600;letter-spacing:.04em}
 .rel-grid .ev{font-size:14.5px;color:var(--charcoal);line-height:1.85;margin-top:13px}
 .rel-grid .imp{font-size:13.5px;color:var(--gray);line-height:1.8;margin-top:11px}
+.research-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.research-grid article{min-width:0;border-bottom:1px solid var(--line)}
+.research-grid article:nth-child(even){border-right:none}
+.research-grid article:last-child{grid-column:1/-1;border-bottom:none}
+.research-grid details summary{cursor:pointer}
+.research-grid .imp{color:var(--charcoal)}
+.research-grid a{display:inline-block;margin:6px 16px 0 0;text-underline-offset:3px}
 
 .mgroup{margin-top:42px}
 .mgroup .gh{display:flex;align-items:baseline;gap:12px;margin-bottom:4px}
@@ -589,6 +596,22 @@ function lineHead(title, en, note){
 }
 
 /* ============ 总览 ============ */
+function renderResearchViews(views, snapshotAsOf){
+  var h = '<section class="blk rv" id="research-views" aria-label="阶段研究观点">';
+  h += lineHead('阶段研究观点', 'Research Views', views.reviewedAt + ' 整理 · 五条可验证判断');
+  h += '<p class="lead-note">依据快照 ' + esc(views.snapshotAsOf.replace('T',' ').replace('+08:00',' 北京时间')) + '；各卡保留实际观察期。来源链接供复核，本次未逐项重核原始发布；阶段观点不随行情自动更新。</p>';
+  if(views.snapshotAsOf !== snapshotAsOf) h += '<p class="lead-note" role="status">数据快照已变化，以下为历史阶段观点，待复核后更新。</p>';
+  h += '<div class="rel-grid research-grid">';
+  views.cards.forEach(function(c){
+    h += '<article class="research-card"><h3>' + esc(c.title) + '</h3>' +
+      '<p class="ev">' + esc(c.conclusion) + '</p><p class="ev">' + esc(c.evidence) + '</p>' +
+      '<p class="imp">限制：' + esc(c.limit) + '</p><p class="imp">下一关注：' + esc(c.watch) + '</p>' +
+      '<details class="imp"><summary>核对来源</summary>';
+    c.sources.forEach(function(s){h += '<a href="' + esc(s.url) + '" target="_blank" rel="noreferrer">' + esc(s.label) + '</a>';});
+    h += '</details></article>';
+  });
+  return h + '</div></section>';
+}
 function renderOverview(){
   var h = '<div class="view on" id="view-overview">';
   h += '<section class="thesis rv"><h1>宏观观察与下一验证</h1>';
@@ -603,6 +626,7 @@ function renderOverview(){
   h += '<section class="blk rv"><h2>本次重要观察</h2><p>市场快照 '+esc(S.comparisonDate)+' → '+esc(S.marketGroups.flatMap(function(g){return g.instruments;}).map(function(i){return i.dataDate;}).filter(Boolean).sort().pop())+'；跨市场日期可能不同，过期证据不形成当前交易结论。</p><div class="kgrid">';
   S.keyChanges.slice(0,3).forEach(function(k){h+='<article><h3>'+esc(k.title)+'</h3><p>'+esc(k.detail)+'</p></article>';});
   h += '</div></section>';
+  h += renderResearchViews(DATA.researchViews, S.asOf);
   h += '<section class="blk rv d1"><div class="mgroup" style="margin-top:0">';
   h += lineHead('\u5b8f\u89c2\u516d\u53d8\u91cf', 'Macro State Map',
     '\u5148\u5224\u65ad\u72b6\u6001\u53d8\u91cf\uff0c\u518d\u770b\u4f20\u5bfc\u548c\u8d44\u4ea7\u7ed3\u679c\u3002\u6bcf\u4e2a\u6307\u6807\u53ea\u4fdd\u7559\u4e00\u4e2a\u5206\u6790\u5f52\u5c5e\u3002');

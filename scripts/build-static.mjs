@@ -52,7 +52,8 @@ async function loadGardenData() {
     history[doc.date ?? file.replace(/\.json$/, "")] = doc;
   }
   const registry=JSON.parse(await readFile(path.join(root,"config","data-sources.json"),"utf8"));
-  return { snapshot: latest, historyIndex: index.entries, history, registry };
+  const researchViews = JSON.parse(await readFile(path.join(dataDir, "research-views.json"), "utf8"));
+  return { snapshot: latest, historyIndex: index.entries, history, registry, researchViews };
 }
 
 /** Inject the snapshot into the garden template and verify it round-trips. */

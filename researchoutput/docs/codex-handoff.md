@@ -1,5 +1,17 @@
 # Codex Handoff
 
+## 2026-09-16 Research opinion cards
+
+- Pulled both source and public deployment repositories with `--ff-only`; source baseline `529d379`, public baseline `32dcf06`, both already current and clean.
+- Added five dated research cards to the Garden overview between key changes and the six-variable map. Reused `line-head` and `rel-grid` typography, theme tokens and the existing mobile breakpoint. Limits and next observations use the existing smaller text size; source links use native disclosure controls.
+- Content lives in `public/data/research-views.json`, separately from the market snapshot. These are editorial observations based on the 2026-09-15 17:42 snapshot, not automatically refreshed predictions. Each card retains its evidence window; a changed snapshot timestamp shows a historical/pending-review notice. Original releases were not independently reverified for this editorial addition.
+- Changed `garden/index.html`, `scripts/build-static.mjs`, `scripts/ci-check-pages.mjs`, and the new data file. The underlying `latest.json` and source ingestion rules are unchanged.
+- Verification: expected failing five-card check before implementation; then all 14 existing tests, static build and renderer execution passed. Added checks for five cards, limits/follow-up, changed-snapshot notice, HTML escaping and HTTPS source links. `git diff --check` passed.
+- Browser connection failed (`nodeRepl.fetch`); desktop/mobile screenshots and real UI interactions remain unverified. Inspect the overview card typography, mobile stacking, dark mode and source disclosures when browser access is restored.
+- Publication: user reviewed the local preview and explicitly approved this five-card release. Preserve all existing market and historical data. Each future push requires a fresh content summary and user confirmation (recorded in README); this approval covers this release only.
+- Next: refresh these editorial cards when their evidence changes; do not advance their snapshot date without reviewing the claims. Existing whole-module evidence gates and unrelated stale narratives remain outside this change.
+
+
 ## Current Task
 
 The 2026-09-09 migration splits the macro trading workbench out of this workspace into the standalone dual-repo setup `EvanYFM/macro-workstation` (private source repo) plus `EvanYFM/macro-workstation-site` (public static deploy repo), following the trading-system → futures-workstation pattern. GitHub Pages serves https://evanyfm.github.io/macro-workstation-site/ from the public repo `main` root; browser verification confirmed hydration, all seven tab pages, recharts charts, snapshot data, and source links. `scripts/build-static.mjs` prerenders the worker HTML into `dist/pages` and rewrites root-absolute asset URLs to `./`-relative ones (dynamic `import()` needs the explicit `./` prefix, otherwise client hydration silently never runs). Publish flow from the private repo: `npm run update:data` → `npm test` → commit/push → `npm run build:pages` → `npm run publish`. Codex Sites is no longer the official entry; the local `site/` copy is frozen and not yet deleted pending the user's decision.

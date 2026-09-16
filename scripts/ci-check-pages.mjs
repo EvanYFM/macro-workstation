@@ -44,10 +44,20 @@ new Function(js[1]); // throws on syntax errors
 const nodes=new Map();
 function node(key){if(!nodes.has(key))nodes.set(key,{innerHTML:"",textContent:"",dataset:{},style:{},classList:{add(){},remove(){},toggle(){}},appendChild(){},addEventListener(){},querySelectorAll(){return [];},setAttribute(){}});return nodes.get(key);}
 node("snap").textContent=snap[1];
-vm.runInNewContext(js[1],{document:{getElementById:node,querySelector:node,querySelectorAll:()=>[],createElement:node,addEventListener(){},documentElement:node("root")},window:{addEventListener(){},scrollTo(){}},location:{hash:""},history:{replaceState(){}},localStorage:{getItem(){return null;}},requestAnimationFrame:fn=>fn(),setTimeout:fn=>fn(),console,Date,Intl},{timeout:5000});
+const context={document:{getElementById:node,querySelector:node,querySelectorAll:()=>[],createElement:node,addEventListener(){},documentElement:node("root")},window:{addEventListener(){},scrollTo(){}},location:{hash:""},history:{replaceState(){}},localStorage:{getItem(){return null;}},requestAnimationFrame:fn=>fn(),setTimeout:fn=>fn(),console,Date,Intl};
+vm.runInNewContext(js[1],context,{timeout:5000});
 const rendered=[...nodes.values()].map(n=>n.innerHTML).join("\n");
 assert(rendered.includes("数据健康"),"data health panel did not render");
 assert(!rendered.includes("NaN"),"renderer emitted NaN");
+assert((rendered.match(/class="research-card"/g)||[]).length===5,"five research cards must render");
+assert((rendered.match(/限制：/g)||[]).length>=5 && (rendered.match(/下一关注：/g)||[]).length>=5,"research cards must show limits and follow-up");
+const views=JSON.parse(snap[1]).researchViews;
+assert(context.renderResearchViews(views,"changed").includes("数据快照已变化"),"old research must be labelled when data advances");
+assert(!context.renderResearchViews(views,views.snapshotAsOf).includes("数据快照已变化"),"matching research snapshot must not warn about changed data");
+const escaped=structuredClone(views);
+escaped.cards[0].title='<img src=x onerror=alert(1)>';
+assert(context.renderResearchViews(escaped,views.snapshotAsOf).includes('&lt;img'),"research copy must be HTML escaped");
+assert(views.cards.every(c=>c.limit && c.watch && c.sources.length && c.sources.every(s=>new URL(s.url).protocol==='https:')),"research cards require limits, follow-up and HTTPS sources");
 
 
 const latest = JSON.parse(readFileSync(path.join(pagesDir, "data", "latest.json"), "utf8"));
