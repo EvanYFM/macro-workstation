@@ -229,7 +229,12 @@ async function main() {
     checkedAt: asOf,
     latestDate: observed.at(-1) ?? null,
     oldestObservationDate: observed[0] ?? null,
-    historyDates,
+    // Agent rule (AGENTS.md): republish must sync run-manifest — these three
+    // fields are always derived from data meta (history/index.json), never
+    // hand-edited or carried over from a previous run.
+    snapshotDates: historyDates,
+    snapshotCount: historyDates.length,
+    historyDates, // kept for ci-check-pages.mjs / publish-pages.mjs compatibility
     sourceRepo: "EvanYFM/macro-workstation",
   };
   await writeFile(path.join(pagesDir, "run-manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");

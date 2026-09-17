@@ -67,6 +67,8 @@ node scripts/publish-pages.mjs   # 同步到公开仓 macro-workstation-site 触
 
 发布后核验线上 `dataHealth` 面板与 latestDate，不得以本地成功替代线上核验。公开仓只放静态站点与数据，**密钥、Cookie、个人数据一律不得进入**。
 
+**run-manifest 同步规则（AGENTS.md 硬性规则）**：每次 republish，`run-manifest.json` 的 `latestDate` / `snapshotDates` / `snapshotCount` 三字段必须直接从数据 meta 复制（build-static.mjs 自动派生），发布后核对线上 manifest 与 `public/data/` 一致；禁止手工编辑或沿用旧值。
+
 ## 六、修订记录
 
 - 2026-09-14：FRED 全线切 API（key）；行情加新浪/腾讯回退（Yahoo 403）；ISM 改月度人工核验；FRED 单序列容错；Fetch UA 与重试加固。审计报告见对话存档。
