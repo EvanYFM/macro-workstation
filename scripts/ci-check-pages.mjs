@@ -1,3 +1,4 @@
+import { validatePublicTree } from "./publish-guards.mjs";
 import vm from "node:vm";
 import { observationDates } from "./data-integrity.mjs";
 /**
@@ -27,6 +28,7 @@ assert(gardenTemplate.includes("hashchange"), "garden template lost the hashchan
 
 /* ---------- built output ---------- */
 assert(existsSync(path.join(pagesDir, "index.html")), "dist/pages/index.html missing; run build-static first");
+await validatePublicTree(pagesDir);
 const html = readFileSync(path.join(pagesDir, "index.html"), "utf8");
 const manifest = JSON.parse(readFileSync(path.join(pagesDir, "run-manifest.json"), "utf8"));
 
