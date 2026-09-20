@@ -36,4 +36,6 @@
   - 富途 MCP 的 `quote_economic_calendar_search` 存在 enum 声明与运行时校验不一致（无法调用），宏观日历仍走 Investing.com/finlogix。
   - `quote_economic_calendar_hot` 仅返回当日快照、无历史，不能用于回补。
   - 9-16 FOMC 决议后验证自算闭环；10-28/12-9 远月会议人工核验。
-  - 本批改动仅在本地提交（`20c129a`），**尚未 push 到远端**（推送前需按硬性规则先向用户确认）。
+  - 本批改动**已推送到远端**（2026-09-20，用户确认后执行）。本地提交栈 `20c129a`→`153c444`，
+    远端因本机 `github.com:443` 被封而经 REST Git Data API 落地为单 commit `7fb278a0`，
+    tree `75efaf65` 与本地 `153c444^{tree}` 逐字节一致。
