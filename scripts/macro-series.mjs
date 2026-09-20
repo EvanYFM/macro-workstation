@@ -10,6 +10,25 @@ export const MACRO_SERIES = [
 
 import { fetchFredRows, loadFredKey } from "./fred-api.mjs";
 
+/**
+ * Pick the description that matches the basis actually used for this reading.
+ *
+ * The SOFR instruments have two fillable paths: the futures path implies a rate
+ * from the price (100 - price), while the `directRate` fallback is already a
+ * spot rate. The static text in `yahooConfig` only explains the futures maths,
+ * so a fallback run used to ship a value annotated with a calculation that
+ * never happened — the number was right and the explanation was wrong.
+ *
+ * `fallbackText` is returned untouched for every non-directRate case, so only
+ * the two SOFR ids are affected.
+ */
+export function resolveInterpretation(id, fallbackText, data) {
+  if (!data?.directRate) return fallbackText;
+  if (id === "sofr3m") return "即期 CME Term SOFR 3M 参考利率（SR3=F 期货隐含报价不可用时的回退）；这是当下三个月的利率水平，不是期货隐含的前瞻利率，与降息路径定价不可直接比较。";
+  if (id === "ois1y") return "12M Term SOFR 即期参考利率（1Y OIS 掉期固定端不可用时的回退）；与真正的 1Y OIS 存在基差，仅作方向参考。";
+  return fallbackText;
+}
+
 export function parseSeriesCsv(text,id) {
   const lines=text.trim().split(/\r?\n/); const header=lines.shift()?.split(',');
   if(!['observation_date','DATE'].includes(header?.[0]) || header?.[1]!==id)throw new Error('Unexpected FRED CSV header: '+id);

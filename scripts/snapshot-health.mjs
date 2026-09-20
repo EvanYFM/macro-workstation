@@ -9,11 +9,34 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
     const frequency = item.frequencyKey || source?.frequency || ({'日频':'daily','周频':'weekly','月频':'monthly','季频':'quarterly'}[item.frequency]) || (category==='macro'?'monthly':'daily');
     const dates = String(item.sourceUpdatedAt || item.dataDate || '').match(/\d{4}-\d{2}-\d{2}/g) || [];
     const date = dates.sort()[0]; // composite rows are only as current as their oldest input
+    // Age is measured in CALENDAR DAYS (UTC), not elapsed milliseconds. A
+    // daily series whose latest observation is 2026-09-16 is "4 days old" on
+    // 2026-09-20 whether the run happens at 09:00 or 23:55 Beijing time.
+    // Using the wall clock against a date-only stamp made the same data flip
+    // between fresh and stale within a single afternoon (4.487d > the 4d
+    // daily budget), which trains the reader to ignore the health panel.
+    // UTC is used deliberately because every stamp in the pipeline is written
+    // as an ISO/UTC instant; the matching UTC day boundary falls at 08:00 CST,
+    // so an early-morning run before that is still the previous data day.
     const stamp = item.sourceUpdatedAt || (date ? date+'T00:00:00Z' : null);
-    const age = stamp ? (now-Date.parse(stamp))/86400000 : Infinity;
+    const dayOf = (value) => {
+      // Callers may pass a Date, an ISO string, or an epoch millisecond
+      // number — `now` is already normalized to a number above, while the
+      // stamp is always a string. Date.parse only accepts the string form,
+      // so normalize to milliseconds first or every row would read as stale.
+      const t = typeof value === "number" ? value : Date.parse(value);
+      return Number.isFinite(t) ? Math.floor(t/86400000) : null;
+    };
+    const nowDay = dayOf(now), stampDay = dayOf(stamp);
+    const age = (nowDay !== null && stampDay !== null) ? nowDay - stampDay : Infinity;
     let limit = source?.freshnessDays ?? registry.frequencies?.[frequency]?.freshnessDays ?? 4;
     // Observation-period labels are not release dates; allow publication lag only when explicit.
     if (item.dateBasis === 'observation_period') limit += source?.publicationLagDays ?? 0;
+    // NOTE: this overwrites whatever `freshnessDays` the registry declares for
+    // policy.fedMeetings (currently also 1.5), so editing the config alone will
+    // NOT change FOMC freshness behaviour. Kept as-is to avoid altering the
+    // panel's meaning in this change; prefer deleting this line if the intent
+    // is to let policy.* be configured like every other source.
     if(category==='policy') limit=1.5;
     const releaseOverdue = item.nextExpectedRelease && now > Date.parse(item.nextExpectedRelease)+86400000;
     const missing = !date || item.displayValue==='—' || (item.value===null && !item.displayValue);
@@ -52,6 +75,51 @@ export function curveDescription(two, ten, toleranceBp=0.1) {
   if(!Number.isFinite(two)||!Number.isFinite(ten))return '曲线变化待核验';
   const move=(ten-two)*100;
   return Math.abs(move)<=toleranceBp ? '曲线基本平行移动' : move>0 ? '曲线趋陡' : '曲线趋平';
+}
+
+/**
+ * A source label that embeds its own capture/observation date must not be older
+ * than the value it describes. This catches the failure mode where a refresh
+ * replaces the number but skips the label — the row then carries today's value
+ * under last month's provenance, so a reader auditing the source is misled even
+ * though every freshness number looks correct.
+ *
+ * The threshold is deliberately generous: a label may legitimately name a
+ * capture time a few days before the data date (a Friday close read the
+ * following Monday). The defect being guarded is a label stranded by a
+ * *previous release cycle*, which is weeks away, not days.
+ *
+ * Returns one entry per offending row; empty array means clean.
+ */
+export const LABEL_DRIFT_DAYS = 7;
+
+export function sourceLabelDrift(snapshot, driftDays = LABEL_DRIFT_DAYS) {
+  const DATE_IN_LABEL = /(20\d{2})-(\d{2})-(\d{2})/;
+  const rows = [
+    ...(snapshot.indicators||[]),
+    ...(snapshot.marketGroups||[]).flatMap(g=>g.instruments||[]),
+    ...(snapshot.macroPulse||[]).flatMap(g=>g.metrics||[]),
+    ...(snapshot.treasuryObservations||[]),
+  ];
+  const out = [];
+  for (const item of rows) {
+    const label = item.source?.label;
+    const dataDate = String(item.dataDate || '').match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+    if (!label || !dataDate) continue;
+    const found = label.match(DATE_IN_LABEL);
+    if (!found) continue;
+    // A label legitimately records when the value was captured, which may be a
+    // day or two before its data date (a Friday close read on Saturday, a
+    // hand-off stamped with its fetch time). Only flag the label as drifted
+    // once it is clearly older than the value it is attached to — the defect
+    // this guards is a label left behind by a *previous* release cycle, not a
+    // small capture-vs-observation offset.
+    const gapDays = (Date.parse(dataDate) - Date.parse(found[0])) / 86400000;
+    if (gapDays >= driftDays) {
+      out.push({ id:item.id, dataDate, labelDate:found[0], gapDays, label });
+    }
+  }
+  return out;
 }
 
 export function evaluateRules(snapshot, now=Date.now()) {

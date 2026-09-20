@@ -22,22 +22,26 @@ node scripts/update-data.mjs --scope=all # 强制全量
 跑完必须核验：
 
 1. `UPDATE_RESULT=...` 输出：`updated` 为佳；`partial` 时逐条看 console.warn 的 `Xxx fallback failed` / `FRED ... unavailable` 行。
-2. `public/data/latest.json` 的 `dataHealth.counts`：fresh 应 ≥ 34；对照 `dataHealth.records` 中非 fresh 项逐个判断（见第四节）。
+2. `public/data/latest.json` 的 `dataHealth.counts`：fresh 应 ≥ 38（56 项总量）；对照 `dataHealth.records` 中非 fresh 项逐个判断（见第四节）。**不要为了提高 fresh 数去改阈值或补数据**——阈值代表"来源是否还有机会再发布一次"，改它只是自欺。
 3. 行情部分抽查 2–3 项的 `dataDate` 是否为最近交易日。
+4. `npm test` 必须全绿（当前 32 项）。
 
-## 三、数据源总表（2026-09-14 全面替换后）
+判读要点：某项 stale 但 `lastAttemptStatus=updated`，通常是**发布时效**而非采集故障（OAS/SOFR 官方 T+1/T+2，EIA 现货滞后 1–2 日）。只有 `lastAttemptStatus=failed` 才是真的采不到。
+
+## 三、数据源总表（2026-09-20 更新）
 
 | 指标 | 主源 | 回退 | 说明 |
 | --- | --- | --- | --- |
 | KOSPI | Yahoo | **Investing.com**（Node fetch 被 403，脚本自动走 curl 子进程；CF 间歇拦截时保留旧值标 stale） | 回退源只给最新价+昨收，周/月变动为空是设计行为 |
-| MOVE | Yahoo ^MOVE | **Investing.com**（同上 curl 方案） | 同上 |
-| 3M SOFR | Yahoo SR3=F（期货隐含口径） | **global-rates.com CME Term SOFR 3M**（即期利率口径） | 回退时口径变化已在 quoteBasis 标注：Term SOFR 是即期参考利率，非期货隐含前瞻，两者数值接近但含义不同 |
+| MOVE | Yahoo ^MOVE | **Investing.com**（同上 curl 方案） | 同上。**注意 `US.MOVE` 在富途解析为个股 Corvex，禁止用富途替换本指标** |
+| 3M SOFR | Yahoo SR3=F（期货隐含口径） | **global-rates.com CME Term SOFR 3M**（即期利率口径） | 回退时口径变化已在 quoteBasis 与 interpretation 同步标注。**回退值不是期货隐含前瞻，两者不可互比**：2026-09-20 实测富途 `US.SR3main`(DEC6) = 95.68 → 隐含 4.32%，而同时点即期 Term SOFR 3M = 4.023%，**差 29.7bp**。该差值主要来自合约时间窗不同（DEC6 定价 2026-12 起三个月的前瞻利率 vs 即期定 2026-09 起三个月），本身携带政策路径信息。**因此禁止把 `US.SR3main` 当作 SR3=F 的直接替代**——那会把前瞻利率塞进即期口径的字段，制造一个数值合理但含义漂移的序列。 |
 | CPI/PCE 即时预估 | **克利夫兰联储 Inflation Nowcasting**（cpiNowcast/pceNowcast，日度） | — | 领先官方发布的预估；官方初值发布后以 FRED 序列为准，不得用 nowcast 覆盖已发布值 |
-| 美股/科创50/恒生科技/SOXX | Yahoo chart API | **腾讯**（usINX/usIXIC/usSOXX/sh000688/hkHSTECH） | 回退源只给最新价+昨收，周/月变动为空是设计行为，不得估算 |
+| 美股/科创50/恒生科技/SOXX | Yahoo chart API | **腾讯**（usINX/usIXIC/usSOXX/sh000688/hkHSTECH）；**富途**（`US.SPY`/`US.SOXX`/`SH.000688`/`HK.800000`，需 `FUYU_QUOTE_SNAPSHOT` 交接） | 回退源只给最新价+昨收，周/月变动为空是设计行为，不得估算 |
 | 黄金/白银/铜/Brent | Yahoo | **新浪**（hf_GC/hf_SI/hf_HG÷100/hf_OIL） | hf_HG 单位为美分/磅，脚本内 ÷100 换算成美元 |
 | DXY/USDJPY/USDCNH | Yahoo | **新浪**（DINIW/fx_susdjpy/fx_susdcnh） | fx 系列字段 0 是时间戳，最新价在字段 1、昨收在字段 5 |
 | KOSPI、3M SOFR 隐合（SR3=F）、MOVE | Yahoo | 无 | 无国内免费源；失败时保留旧值并标 stale，不得伪造 |
 | WTI | FRED DCOILWTICO（EIA 现货口径） | 新浪 hf_CL | EIA 现货天然滞后 1–2 日，不要为"新鲜"切换口径 |
+| **TGA 财政部一般账户** | **U.S. Treasury Fiscal Data DTS 日终余额**（日频，无 key） | FRED WTREGEN（周三周平均，周频） | 2026-09-20 由 WTREGEN 切换为官方日终，**两种口径不可互换**：切换时写入 `indicators.tga.seriesBreak` 记录断点，跨断点比较余额水平需注意基准不同 |
 | SOFR/EFFR/IORB、OAS×4、期限溢价、DGS、WALCL 等 | **FRED API**（api.stlouisfed.org） | 网页 CSV；SOFR/EFFR 另有纽约联储 API | OAS 系列与 SOFR 官方发布时效为 T+1/T+2，dataDate 落后 1–2 个交易日属正常，勿误判为采集失败 |
 | ISM 制造/服务业 PMI | 无稳定机器源（FRED 已下架分发，官网 JS 渲染+Akamai） | — | **月度人工核验**：发布日（每月第 1 个工作日左右）从 ismworld.org 官网读取，更新 latest.json 对应 metric；脚本失败时状态为 manual_verification_required，不标 failed |
 | 全球制造业 PMI | 无（S&P 新闻页 403） | — | 月度人工核验，同上 |
@@ -48,6 +52,29 @@ node scripts/update-data.mjs --scope=all # 强制全量
 | VIX | CBOE 历史 CSV | FRED VIXCLS | 自动 |
 | Proxy-EFFR | FRBSF CSV | — | 自动 |
 
+### 富途（Futu）行情接入（2026-09-20 新增，可选链路）
+
+富途 MCP 只作为**行情补位**，位于 Yahoo/腾讯/新浪之后，不替代已稳定的主源。规则：
+
+1. **必须先取得映射校验**。`config/futu-symbols.json` 中每条映射都要有 `expectName`；运行时 `scripts/futu-quote.mjs` 会核对返回的名称，不一致直接拒绝写入并报错，绝不"静默写错值"。
+   - 已知陷阱：`US.MOVE` 返回的是个股 **Corvex**（$11 附近），不是 ICE BofA MOVE 指数；`^` 开头的 Yahoo 风格代码在富途会被静默丢弃。
+2. **四道硬校验**（任一不过即丢弃该行）：名称一致性、`last_price > 0`（0 视为不可用，不是 0 值）、数值区间合理性（`RANGES` 表）、期货主连必须能解析出合约月份。
+3. **合约滚动要记账**：期货主连的 `name` 带月份（如 `Gold Futures (DEC6)`），换月时 5d/20d 涨跌会被换月本身污染，跨月比较前先核对 `CONTRACT_MONTH`。
+4. **快照新鲜度**：`FUYU_QUOTE_SNAPSHOT` 交接的载荷若 `fetchedAt` 超过 6 小时或为未来时间，整批拒绝。
+5. 无法获取的项保持原样，**绝不用近似品种顶替**（如不得用期货反推国债收益率曲线，框架要求 bp 级精度）。
+
+### freshness 判定语义（2026-09-20 修正）
+
+`scripts/snapshot-health.mjs` 的 `assessSnapshot` 把"数据是否过期"定义为**该来源按其发布节奏是否还有机会再更新一次**，而不是简单的天数比较：
+
+- 基准容差（`update-daily-data.mjs` 的 `freshnessDays`，注意它与 `config/data-sources.json` 的 `frequencies.freshnessDays` 是**两套实现**）：日频/交易日频 4 天、周频 14 天、月频 45 天、季频 120 天、事件驱动 45 天。
+  周频用 14 而非 10：周观测值天然落后 1–2 周，10 天对同时带发布时滞的序列太紧，14 天覆盖一个正常周期加一次漏发。
+  事件驱动用 45 而非 14：FOMC/GDPNow 按事件日更新，用 14 会把正常的会议间歇误判为过期。
+- 慢发布方通过 `publicationLagDays` 单独加宽（JOLTS 40、PCE 35、TIC 由 `update-daily-data.mjs` 内部按 60 处理），只在 `dateBasis=observation_period` 时生效。
+- **年龄按整日（UTC）计算，不按毫秒**。此前用 wall-clock 对日期戳相减，同一份数据在当天中午后会从 fresh 翻成 stale（4.487d > 4d），使健康面板失去可信度。UTC 日界对应北京时间 08:00。
+- `sourceLabelDrift()` 额外检查**来源标签自带的日期是否比 dataDate 落后 7 天以上**。这捕捉"数值刷新了、标签忘了改"的情形——此时所有新鲜度数字都正常，但溯源信息是错的。命中只告警不阻断。
+
+
 ## 四、常见异常判读
 
 | 现象 | 定性 | 处理 |
@@ -57,6 +84,11 @@ node scripts/update-data.mjs --scope=all # 强制全量
 | OAS/SOFR 指标 stale 但 `lastAttemptStatus=updated` | 数据发布时效 | 等官方下一天发布，勿重跑硬刷 |
 | ISM 项 `manual_verification_required` | 设计行为 | 月度人工核验后更新数值 |
 | `Fed probabilities retained: 403` | ZQ=F 被拦（2026-09-15 实测：Yahoo 对 curl 也返回 HTML 质询页，Stooq 不可用） | 数值保留上次 checkedAt 的快照不写坏；决议日前必须人工核验 CME FedWatch；决议公布后次日更新会自动重算 |
+| `TGA source switched from FRED WTREGEN ... at YYYY-MM-DD` | 口径切换（设计行为） | 正常；确认 `indicators.tga.seriesBreak` 已写入，跨断点比较别把两种口径当同一序列 |
+| `Source label drift: <id> — label YYYY-MM-DD, dataDate YYYY-MM-DD` | 来源标签过期，数值本身正常 | 检查该源的 source 赋值是否被条件判断跳过；这是"数值刷新了、标签没改"，必须修 |
+| `Futu snapshot: applied N/M, rejected K` | 富途补位部分生效 | rejected 项看是否 `unsupported`（富途没有）vs `validation_failed`（名称/区间/合约月校验不过）；后者说明映射写错 |
+| `Futu snapshot ignored: ...` | 富途交接载荷过期或格式错 | 重新取快照；超过 6 小时的载荷会被整批拒绝，这是设计行为 |
+| 某指标的 `interpretation` 与实际 `quoteBasis` 矛盾 | 文案未跟随口径切换 | 已由 `resolveInterpretation()` 处理（sofr3m/ois1y 在 directRate 时换文案）；若看到其他指标有同类矛盾，按同样方式加分支 |
 | dataHealth fresh 数下降 5+ | 系统性网络问题 | 先重跑一次再逐项排查，不要逐指标手改 latest.json |
 
 ## 五、发布
@@ -71,4 +103,5 @@ node scripts/publish-pages.mjs   # 同步到公开仓 macro-workstation-site 触
 
 ## 六、修订记录
 
+- 2026-09-20：**数据层审计落地**。P0：① `wti` 来源标签改为每次运行强制重写（此前 `if (wtiData.source)` 守卫在 FRED 无 source 时跳过，导致数值已更新但标签仍写 `Futu Markets screen snapshot · 2026-08-10`）。② 新增富途映射防撞适配器 `scripts/futu-quote.mjs`（名称一致性 + 区间 + 0 值 + 合约月四道校验），`config/futu-symbols.json` 登记已验证映射。P1：③ `tga` 由 FRED WTREGEN 周平均切到 U.S. Treasury Fiscal Data DTS 日终余额（官方一手、日频、无需 key），切换写入 `seriesBreak`。④ freshness 改为按整日（UTC）计算并按真实频率设阈值，修掉"同一天中午后 fresh 翻 stale"；新增 `sourceLabelDrift()` 溯源漂移检查。⑤ `resolveInterpretation()`：sofr3m/ois1y 的回退文案跟随实际口径，修掉"显示即期利率、解释却在讲期货算法"。**⑥ `sofr3m → US.SR3main` 经同口径核对后决定不切**（实测差 29.7bp，属合约时间窗不同，非数据错误）。测试 32 项全绿。审计报告：`macro-data-source-audit.md`。
 - 2026-09-14：FRED 全线切 API（key）；行情加新浪/腾讯回退（Yahoo 403）；ISM 改月度人工核验；FRED 单序列容错；Fetch UA 与重试加固。审计报告见对话存档。

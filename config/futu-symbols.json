@@ -1,0 +1,20 @@
+{
+  "_comment": "Futu symbol mappings for the optional quote snapshot hand-off. Every entry was verified against the live Futu MCP on 2026-09-20. expectName is mandatory: it is the collision guard that catches US.MOVE resolving to the stock 'Corvex' instead of the ICE BofA MOVE index. Only add an entry after confirming the returned name with a real quote call.",
+  "_verifiedAt": "2026-09-20",
+  "mappings": [
+    { "id": "gold", "code": "US.GCmain", "expectName": "Gold Futures (DEC6)", "rangeKey": "gold", "note": "COMEX 黄金主连" },
+    { "id": "silver", "code": "US.SILmain", "expectName": "Micro Silver Futures (DEC6)", "rangeKey": "silver", "note": "微白银主连；US.SImain 未验证，勿直接改用" },
+    { "id": "wti", "code": "US.CLmain", "expectName": "Crude Oil Futures (NOV6)", "rangeKey": "wti", "note": "WTI 主连；合约月份随换月变化" },
+    { "id": "soxx", "code": "US.SOXX", "expectName": "iShares Semiconductor ETF", "rangeKey": "soxx", "note": "精确匹配当日源" },
+    { "id": "star50", "code": "SH.000688", "expectName": "SSE Science and Technology Innovation Board 50 Index", "rangeKey": "star50", "note": "科创50" },
+    { "id": "sp500", "code": "US.ESmain", "expectName": "E-mini S&P 500 Futures (DEC6)", "rangeKey": "sp500Fut", "note": "标普500期货主连" },
+    { "id": "ndx", "code": "US.NQmain", "expectName": "E-mini NASDAQ 100 Futures (DEC6)", "rangeKey": "ndx100Fut", "note": "纳指100期货主连" },
+    { "id": "ust10", "code": "US.ZNmain", "expectName": "10-Year T-Note Futures (DEC6)", "rangeKey": "zn10y", "note": "仅作价格层参考，禁止用于还原收益率序列" },
+    { "id": "dxy", "code": "US.DXmain", "expectName": null, "rangeKey": "dxy", "note": "US.DXmain 尚未实测；expectName 置 null 表示未验证，需先补验再启用" }
+  ],
+  "_rejected_never_map": [
+    { "code": "US.MOVE", "reason": "解析为股票 Corvex ($11.01)，不是 ICE BofA MOVE 指数" },
+    { "code": "^XXX / US.^XXX", "reason": "^ 前缀被静默丢弃，返回空且无错误码" },
+    { "code": "US.^VIX", "reason": "同上前缀问题；VIX 应继续走 Cboe 官方 CSV" }
+  ]
+}

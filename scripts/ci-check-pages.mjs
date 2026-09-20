@@ -51,6 +51,12 @@ vm.runInNewContext(js[1],context,{timeout:5000});
 const rendered=[...nodes.values()].map(n=>n.innerHTML).join("\n");
 assert(rendered.includes("数据健康"),"data health panel did not render");
 assert(!rendered.includes("NaN"),"renderer emitted NaN");
+// A resolved FOMC meeting has no hike/hold/cut odds, so the legacy probability
+// bars emitted "width:NaN%". `rendered` is the post-execution DOM text, so this
+// inspects real output values rather than the template source.
+const badWidths=[...rendered.matchAll(/width:\s*([^;"']*)/g)].map(m=>m[1].trim()).filter(v=>v!==""&&!/^\d+(\.\d+)?%$/.test(v));
+assert(badWidths.length===0,`non-numeric bar width(s): ${badWidths.join(", ")}`);
+assert(!/probabilityBasis/.test(rendered),"renderer leaked the raw probabilityBasis field name into the page");
 assert((rendered.match(/class="research-card"/g)||[]).length===5,"five research cards must render");
 assert((rendered.match(/限制：/g)||[]).length>=5 && (rendered.match(/下一关注：/g)||[]).length>=5,"research cards must show limits and follow-up");
 const views=JSON.parse(snap[1]).researchViews;

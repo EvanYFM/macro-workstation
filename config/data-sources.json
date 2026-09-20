@@ -285,10 +285,11 @@
     {
       "id": "indicator.tga",
       "target": "indicators.tga",
-      "frequency": "weekly",
-      "provider": "FRED",
-      "series": "WTREGEN",
-      "url": "https://fred.stlouisfed.org/series/WTREGEN"
+      "frequency": "daily",
+      "provider": "U.S. Treasury Fiscal Data (DTS TGA daily closing balance); FRED WTREGEN weekly average fallback",
+      "series": "Treasury General Account closing balance",
+      "url": "https://fiscaldata.treasury.gov/datasets/daily-treasury-statement/operating-cash-balance",
+      "note": "2026-09-20 switched from FRED WTREGEN (weekly average) to the official daily closing balance. The two constructions are not interchangeable; indicators.tga.seriesBreak records the transition date."
     },
     {
       "id": "treasury.auctions",

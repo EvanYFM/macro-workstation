@@ -727,9 +727,23 @@ function renderVariable(v){
           h += r.probability === null ? '<p>' + esc(r.lower.toFixed(2)+'–'+r.upper.toFixed(2)+'%') + '：—</p>' : bar(r.lower.toFixed(2)+'–'+r.upper.toFixed(2)+'%',r.probability,'f-ink');
           h += '<p class="fed-comparison">前日 '+esc(r.previousDayProbability==null?'—':r.previousDayProbability.toFixed(1)+'%')+' · 前周 '+esc(r.previousWeekProbability==null?'—':r.previousWeekProbability.toFixed(1)+'%')+'</p>';
         });
+      } else if (f.probabilityBasis === 'decision_outcome') {
+        // A resolved meeting has no hike/hold/cut odds to draw: the outcome is
+        // known. Rendering the legacy bars here produced width:NaN% because
+        // those fields are absent by design. Show the settled decision instead.
+        h += '<p>决议结果（该次会议已结束）</p>';
+        (f.targetRanges || []).forEach(function(r){
+          h += bar(r.lower.toFixed(2)+'–'+r.upper.toFixed(2)+'%', r.probability, 'f-ink');
+        });
       } else {
+        // Only render a bar when the field actually exists; a missing value is
+        // an honest blank, not a NaN-width bar.
         h += '<p>旧来源留存：单次会议相对上次决议</p>';
-        h += bar('加息', f.hikeProbability, 'f-up') + bar('不变', f.holdProbability, 'f-ink') + bar('降息', f.cutProbability, 'f-down');
+        if (f.hikeProbability != null || f.holdProbability != null || f.cutProbability != null) {
+          h += bar('加息', f.hikeProbability, 'f-up') + bar('不变', f.holdProbability, 'f-ink') + bar('降息', f.cutProbability, 'f-down');
+        } else {
+          h += '<p>该次会议未提供加息/不变/降息概率分布。</p>';
+        }
       }
       h += '<p class="fi">' + esc(f.interpretation) + '</p>';
       h += '<p class="fsrc"><a href="' + esc(f.source.url) + '" target="_blank" rel="noreferrer">' + esc(f.source.label) + '</a></p></div>';
@@ -852,9 +866,12 @@ function evRow(e, ins){  var stTxt = e.status === 'stale' ? '\u6ede\u540e' : (e.
   return h;
 }
 function bar(label, val, cls){
+  // A missing probability must never become "width:NaN%", which is invalid CSS
+  // and also trips the pre-publish NaN gate. Render an empty track and a dash.
+  var ok = typeof val === 'number' && isFinite(val);
   return '<div class="pbar"><span class="pl">' + label + '</span>' +
-    '<span class="track"><span class="fill ' + cls + '" style="width:' + Math.max(0, Math.min(100, val)) + '%"></span></span>' +
-    '<span class="pv">' + (val != null ? val.toFixed(1) + '%' : '\u2014') + '</span></div>';
+    '<span class="track"><span class="fill ' + cls + '" style="width:' + (ok ? Math.max(0, Math.min(100, val)) : 0) + '%"></span></span>' +
+    '<span class="pv">' + (ok ? val.toFixed(1) + '%' : '\u2014') + '</span></div>';
 }
 
 /* ============ 历史复盘 ============ */

@@ -17,10 +17,23 @@
 
 ## 目录与约定
 
-- `scripts/` 数据管线（update-daily / update-low-frequency / build-static / ci-check-pages / publish-pages）；`public/data/` 数据产物（latest.json + history/ 归档）；`garden/index.html` 前端源（单文件）；`docs/` 运维文档；`config/` 密钥与源注册（fred_api_key.txt 等已 gitignore）。
+- `scripts/` 数据管线（update-daily / update-low-frequency / build-static / ci-check-pages / publish-pages / futu-quote / snapshot-health）；`public/data/` 数据产物（latest.json + history/ 归档）；`garden/index.html` 前端源（单文件）；`docs/` 运维文档；`config/` 密钥与源注册（fred_api_key.txt 等已 gitignore）。
 - 双仓架构：本仓为唯一真相源，公开仓只含构建产物、禁止直接修改。
+- `tests/` 单测（`npm test`，当前 32 项，修改数据管线后必须全绿）。
 
 ## 当前状态
 
+- 2026-09-20：**数据层审计 P0–P1 落地**（审计报告 `macro-data-source-audit.md`）。
+  - `wti`：来源标签改为无条件重写，修掉"数值来自 FRED、标签仍是 `Futu Markets screen snapshot · 2026-08-10`"的溯源失真。
+  - 新增 `scripts/futu-quote.mjs` + `config/futu-symbols.json`：富途行情作为补位链路，四道校验防撞名（已知 `US.MOVE` → 个股 Corvex，禁止映射）。
+  - `tga`：FRED WTREGEN（周平均）→ U.S. Treasury Fiscal Data DTS 日终余额（官方、日频、免 key），切换写入 `seriesBreak`；两口径不可互换。
+  - freshness 改为按整日（UTC）判定并按真实频率设阈值；新增 `sourceLabelDrift()` 溯源漂移检查。
+  - `resolveInterpretation()`：sofr3m/ois1y 的说明文案跟随实际口径（即期 vs 期货隐含），修掉"值对了、解释错了"。
+  - 实测 dataHealth fresh 41 / stale 10 / missing 2 / failed 2 / manual 1（56 项）；`npm test` 32/32。
 - 2026-09-15：dataHealth fresh 38/stale 10；FOMC 概率用 CME ZQ=F 自算（Yahoo 拦 curl 时走 retained 保留逻辑）；run-manifest 增加 snapshotDates/snapshotCount 字段。
-- 待办：9-16 FOMC 决议后验证自算闭环；10-28/12-9 远月会议人工核验。
+- 待办：
+  - ~~`sofr3m` 是否切 `US.SR3main`~~ —— **2026-09-20 已核对，结论：不切**。富途 `US.SR3main`(DEC6) = 95.68 → 隐含 4.32%，同时点即期 Term SOFR 3M = 4.023%，**差 29.7bp**。差值来自合约时间窗不同（DEC6 定价 2026-12 起三个月前瞻 vs 即期定 2026-09 起三个月），本身是政策路径信息。切换会把前瞻利率塞进即期口径字段，禁止。
+  - 富途 MCP 的 `quote_economic_calendar_search` 存在 enum 声明与运行时校验不一致（无法调用），宏观日历仍走 Investing.com/finlogix。
+  - `quote_economic_calendar_hot` 仅返回当日快照、无历史，不能用于回补。
+  - 9-16 FOMC 决议后验证自算闭环；10-28/12-9 远月会议人工核验。
+  - 本批改动仅在本地提交（`20c129a`），**尚未 push 到远端**（推送前需按硬性规则先向用户确认）。

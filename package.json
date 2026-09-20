@@ -14,7 +14,7 @@
     "update:daily": "node scripts/update-data.mjs --scope=market_daily,daily",
     "update:weekly": "node scripts/update-data.mjs --scope=weekly",
     "update:monthly": "node scripts/update-data.mjs --scope=monthly,event",
-    "test": "node --test tests/data-integrity.test.mjs tests/investing-fed.test.mjs tests/macro-health.test.mjs && npm run check:pages",
+    "test": "node --test tests/data-integrity.test.mjs tests/investing-fed.test.mjs tests/macro-health.test.mjs tests/futu-quote.test.mjs && npm run check:pages",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "build:pages": "node scripts/build-static.mjs",
     "publish": "npm test && node scripts/publish-pages.mjs",

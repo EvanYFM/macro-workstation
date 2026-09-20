@@ -1,6 +1,7 @@
-import { parseSeriesCsv } from "./macro-series.mjs";
+import { parseSeriesCsv, resolveInterpretation } from "./macro-series.mjs";
 import { loadFredKey, fetchFredRows, fetchNyFedRefRate } from "./fred-api.mjs";
-import { alignedDifference, curveDescription, assessSnapshot } from "./snapshot-health.mjs";
+import { alignedDifference, curveDescription, assessSnapshot, sourceLabelDrift } from "./snapshot-health.mjs";
+import { parseFutuSnapshot, applyFutuQuotes, loadFutuSnapshot } from "./futu-quote.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -186,6 +187,40 @@ async function treasuryAuctions() {
   return latest;
 }
 
+/**
+ * Treasury General Account, DAILY closing balance — official source.
+ *
+ * Replaces FRED WTREGEN, which republishes the same account as a Wednesday
+ * weekly average. Three gains: daily instead of weekly, one concrete official
+ * publisher instead of an aggregator, and no API key.
+ *
+ * The two series are NOT interchangeable: WTREGEN is a weekly average level,
+ * this is an end-of-day level. Callers must not splice them into one history
+ * without labelling the break (see the tga break note in update-daily-data).
+ */
+async function treasuryTgaDaily() {
+  const url = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/dts/operating_cash_balance"
+    + "?filter=account_type:eq:Treasury%20General%20Account%20(TGA)%20Closing%20Balance"
+    + "&sort=-record_date&page%5Bsize%5D=10";
+  const payload = await (await fetchWithRetry(url)).json();
+  // Fiscal Data returns numbers as strings, in millions of USD. Values may be
+  // null for the most recent day, so filter before taking the head — never
+  // treat a null as zero.
+  const rows = (payload.data ?? [])
+    .map((row) => ({ date: row.record_date, value: Number(row.open_today_bal) }))
+    .filter((row) => Number.isFinite(row.value) && row.value > 0);
+  if (rows.length < 2) throw new Error("Treasury TGA daily series returned fewer than 2 usable rows");
+  const [latest, prior] = rows;
+  if (latest.date <= prior.date) throw new Error("Treasury TGA daily series is not in descending date order");
+  return {
+    date: latest.date,
+    // Millions -> billions to match the existing tga display convention.
+    value: latest.value / 1_000,
+    previous: prior.value / 1_000,
+    source: { label: "U.S. Treasury Fiscal Data · DTS TGA 日终余额", url: "https://fiscaldata.treasury.gov/datasets/daily-treasury-statement/operating-cash-balance" },
+  };
+}
+
 async function repoUsage() {
   const url = "https://markets.newyorkfed.org/api/rp/repo/all/results/lastTwoWeeks.json";
   const operations = (await (await fetchWithRetry(url)).json()).repo.operations;
@@ -332,7 +367,7 @@ function makeInstrument(config, data) {
   const unit = implied || id === "sofr3m" || id === "ois1y" ? "bp" : "%";
   const { pctChange5d, pctChange20d } = horizonMoves({ rows: series, unit });
   const { change5d, change20d } = moveLabels({ pctChange5d, pctChange20d, unit });
-  return { id, name, symbol, quoteBasis: data.directRate ? (id === "ois1y" ? "回退口径：12M Term SOFR（与 1Y OIS 掉期固定端存在基差，仅供参考）" : "即期 CME Term SOFR 口径（SR3=F 期货隐含报价不可用时的回退，与期货隐含含义不同）") : symbol.endsWith("=F") ? "连续期货；合约月份未核验，换月可能影响比较" : undefined, lastAttemptAt:new Date().toISOString(),lastSuccessAt:new Date().toISOString(),lastAttemptStatus:"updated",value, displayValue: id === "sofr3m" || id === "ois1y" ? `${value.toFixed(digits)}%` : price(value, digits, unitPrefix), previous, change: implied || id === "sofr3m" || id === "ois1y" ? signed((value-previous)*100,1,"bp") : signed(pctChange), pctChange, change5d, change20d, pctChange5d, pctChange20d, dataDate: data.date, status: "fresh", source: data.source ?? sources.yahoo(symbol), interpretation };
+  return { id, name, symbol, quoteBasis: data.directRate ? (id === "ois1y" ? "回退口径：12M Term SOFR（与 1Y OIS 掉期固定端存在基差，仅供参考）" : "即期 CME Term SOFR 口径（SR3=F 期货隐含报价不可用时的回退，与期货隐含含义不同）") : symbol.endsWith("=F") ? "连续期货；合约月份未核验，换月可能影响比较" : undefined, lastAttemptAt:new Date().toISOString(),lastSuccessAt:new Date().toISOString(),lastAttemptStatus:"updated",value, displayValue: id === "sofr3m" || id === "ois1y" ? `${value.toFixed(digits)}%` : price(value, digits, unitPrefix), previous, change: implied || id === "sofr3m" || id === "ois1y" ? signed((value-previous)*100,1,"bp") : signed(pctChange), pctChange, change5d, change20d, pctChange5d, pctChange20d, dataDate: data.date, status: "fresh", source: data.source ?? sources.yahoo(symbol), interpretation: resolveInterpretation(id, interpretation, data) };
 }
 
 let yahooBySymbol;
@@ -456,6 +491,25 @@ if (!yahooResults.get("ois1y")) {
       console.warn(`12M Term SOFR fallback failed: ${error2.message}`);
     }
   }
+}
+// Optional Futu quote snapshot. It sits AFTER the Yahoo/CN/Investing attempts
+// on purpose: those are the proven primary paths on this network (Yahoo is
+// TLS-blocked from CN, which is why the CN realtime feeds exist). Futu only
+// fills gaps for mappings that were individually verified — see
+// config/futu-symbols.json. Every accepted row passed a name-identity check,
+// because `US.MOVE` resolves to a stock ("Corvex") rather than the MOVE index
+// and would otherwise be written as fresh data.
+try {
+  const rawFutu = loadFutuSnapshot();
+  if (rawFutu) {
+    const futuMappings = JSON.parse(await readFile(new URL("../config/futu-symbols.json", import.meta.url), "utf8"))
+      .mappings.filter((mapping) => mapping.expectName);
+    const parsedFutu = parseFutuSnapshot(rawFutu, futuMappings);
+    const applied = applyFutuQuotes(yahooResults, parsedFutu);
+    console.warn(`Futu snapshot: applied ${applied}/${futuMappings.length}, rejected ${parsedFutu.rejected.length}`);
+  }
+} catch (error) {
+  console.warn(`Futu snapshot ignored: ${error.message}`);
 }
 const fredIds = [
   "DGS2", "DGS10", "DGS30", "DFII10", "T10YIE", "SOFR", "IORB", "EFFR",
@@ -632,6 +686,20 @@ try {
   updateIndicator("cccBbbOas", cccBbbOas, `${cccBbbOas.value.toFixed(2)}%`, signed((cccBbbOas.value-cccBbbOas.previous)*100,0,"bp"));
 } catch (error) { ["cccOas","bbbOas","cccBbbOas"].forEach((id)=>indicatorMap.get(id).lastAttemptStatus="failed"); console.warn(error.message); }
 let wtiData = localMarketSnapshot?.indicators?.wti ? { ...localMarketSnapshot.indicators.wti, source:localMarketSnapshot.source } : null;
+// A local screen snapshot is only authoritative while it is unexpired, and the
+// expiry is enforced when the file is loaded above. Re-assert it here and stamp
+// the real capture time into the label, because a hardcoded "as of" string is
+// how a month-old screen value previously shipped labelled fresh.
+if (wtiData) {
+  const capturedAt = localMarketSnapshot.asOf ?? localMarketSnapshot.fetchedAt ?? null;
+  wtiData = {
+    ...wtiData,
+    source: {
+      label: `${localMarketSnapshot.source?.label ?? "本地盘中快照"}${capturedAt ? ` · 采集于 ${capturedAt}` : ""}`,
+      url: localMarketSnapshot.source?.url ?? "https://www.futunn.com/",
+    },
+  };
+}
 if (!wtiData) {
   try { wtiData = fget("DCOILWTICO"); }
   catch (error) {
@@ -644,7 +712,11 @@ if (!wtiData) {
 }
 if (wtiData) {
   updateIndicator("wti", wtiData, price(wtiData.value, 2, "$"), `${wtiData.value >= wtiData.previous ? "+" : "-"}$${Math.abs(wtiData.value-wtiData.previous).toFixed(2)}`);
-  if (wtiData.source) indicatorMap.get("wti").source = wtiData.source;
+  // Always restamp the source, even when the value came from FRED (which
+  // carries no `source` of its own). Guarding this on `wtiData.source` left
+  // the previous run's label in place, so a "Futu Markets screen snapshot ·
+  // 2026-08-10" string kept describing a value FRED had just replaced.
+  indicatorMap.get("wti").source = wtiData.source ?? sources.fred("DCOILWTICO");
 } else { indicatorMap.get("wti").lastAttemptStatus="failed"; }
 try {
   const rrp = fget("RRPONTSYD");
@@ -655,11 +727,37 @@ let walclRow = null, reservesRow = null, tgaRow = null;
 try {
   walclRow = fget("WALCL");
   reservesRow = fget("WRESBAL");
-  tgaRow = fget("WTREGEN");
   updateIndicator("walcl", { value:walclRow.value/1_000_000, previous:walclRow.previous/1_000_000, date:walclRow.date }, `$${(walclRow.value/1_000_000).toFixed(3)}tn`, signed((walclRow.value-walclRow.previous)/1_000,0,"bn"));
   updateIndicator("reserves", { value:reservesRow.value/1_000_000, previous:reservesRow.previous/1_000_000, date:reservesRow.date }, `$${(reservesRow.value/1_000_000).toFixed(3)}tn`, signed((reservesRow.value-reservesRow.previous)/1_000,0,"bn"));
-  updateIndicator("tga", { value:tgaRow.value/1_000_000, previous:tgaRow.previous/1_000_000, date:tgaRow.date }, `$${(tgaRow.value/1_000).toFixed(0)}bn`, signed((tgaRow.value-tgaRow.previous)/1_000,0,"bn"));
-} catch (error) { ["walcl","reserves","tga"].forEach((id)=>indicatorMap.get(id).lastAttemptStatus="failed"); console.warn(error.message); }
+} catch (error) { ["walcl","reserves"].forEach((id)=>indicatorMap.get(id).lastAttemptStatus="failed"); console.warn(error.message); }
+// TGA: official Treasury daily DTS closes. FRED WTREGEN (weekly average) is
+// the fallback so the indicator still updates if Fiscal Data is unreachable.
+try {
+  const tgaDaily = await treasuryTgaDaily();
+  const tgaItem = indicatorMap.get("tga");
+  // Break guard: WTREGEN (weekly average) and DTS (daily close) are different
+  // constructions. Record the earlier cutoff when crossing between them so the
+  // series is auditable instead of silently spliced.
+  if (tgaItem.dataDate && tgaItem.source?.label?.includes("FRED WTREGEN")) {
+    tgaItem.seriesBreak = {
+      at: tgaDaily.date,
+      from: "FRED WTREGEN（周三周平均余额）",
+      to: "U.S. Treasury DTS（日终余额）",
+      note: "口径由周平均改为日终，跨该日期比较余额水平需注意基准不同。",
+    };
+    console.warn(`TGA source switched from FRED WTREGEN weekly average to Treasury DTS daily close at ${tgaDaily.date}`);
+  }
+  updateIndicator("tga", { value:tgaDaily.value, previous:tgaDaily.previous, date:tgaDaily.date }, `$${tgaDaily.value.toFixed(0)}bn`, signed(tgaDaily.value-tgaDaily.previous,0,"bn"));
+  if (tgaDaily.source) indicatorMap.get("tga").source = tgaDaily.source;
+  indicatorMap.get("tga").frequency = "日频";
+  indicatorMap.get("tga").lag = "最新可得";
+} catch (error) {
+  console.warn(`Treasury TGA daily unavailable: ${error.message}; falling back to FRED WTREGEN weekly average`);
+  try {
+    tgaRow = fget("WTREGEN");
+    updateIndicator("tga", { value:tgaRow.value/1_000_000, previous:tgaRow.previous/1_000_000, date:tgaRow.date }, `$${(tgaRow.value/1_000).toFixed(0)}bn`, signed((tgaRow.value-tgaRow.previous)/1_000,0,"bn"));
+  } catch (fallbackError) { indicatorMap.get("tga").lastAttemptStatus="failed"; console.warn(fallbackError.message); }
+}
 
 if (proxyData) {
   const effr = fredResults.get("EFFR");
@@ -766,12 +864,19 @@ if (moveRows.length) {
   }
   snapshot.moveTrend = [...mergedMoveTrend.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-6);
 }
-if (reservesRow && tgaRow) {
-  const weeklyDates = [...new Set([...reservesRow.rows.slice(-6).map((row) => row.date), ...tgaRow.rows.slice(-6).map((row) => row.date)])].sort().slice(-6);
+if (reservesRow) {
+  // Weekly net-liquidity chart: reserves (weekly) paired with TGA. When TGA
+  // comes from the daily DTS source it has no `rows`, so only the weekly FRED
+  // series can populate this trend. Mixing a daily end-of-day close into a
+  // weekly-average chart would compare two different constructions, so the
+  // trend keeps the weekly framing and simply leaves TGA null when the daily
+  // source is active — a gap is honest, a spliced level is not.
+  const tgaRows = tgaRow?.rows ?? [];
+  const weeklyDates = [...new Set([...reservesRow.rows.slice(-6).map((row) => row.date), ...tgaRows.slice(-6).map((row) => row.date)])].sort().slice(-6);
   snapshot.liquidityTrend = weeklyDates.map((date) => ({
     date: date.slice(5),
     reserves: valueAt(reservesRow, date) === null ? null : valueAt(reservesRow, date) / 1_000_000,
-    tga: valueAt(tgaRow, date) === null ? null : valueAt(tgaRow, date) / 1_000_000,
+    tga: tgaRows.length && valueAt(tgaRow, date) !== null ? valueAt(tgaRow, date) / 1_000_000 : null,
   }));
 }
 const creditDates = (cccOas && bbbOas) ? cccOas.rows.map((row) => row.date).filter((date) => bbbOas.rows.some((row) => row.date === date)).slice(-8) : [];
@@ -781,14 +886,41 @@ snapshot.creditSpreadTrend = creditDates.length ? creditDates.map((date) => {
 }) : snapshot.creditSpreadTrend;
 
 const snapshotDate = new Date(`${snapshot.asOf.slice(0,10)}T00:00:00Z`);
-const freshnessDays = { "日频":4, "周频":10, "月频":45, "季频":120 };
+/**
+ * Freshness is judged as "has the publisher plausibly had a chance to publish
+ * again?", NOT "is this number less than N days old". Getting that wrong
+ * produces stale alarms on series that are perfectly current for their release
+ * cadence, which trains the reader to ignore the health panel.
+ *
+ *   weekly  — observations are weekly averages; the weekly figure is normally
+ *             1-2 weeks behind today, so 10 days is too tight for series that
+ *             also carry a publication lag. 14 days covers a normal cycle plus
+ *             one missed release.
+ *   monthly — a monthly series is up to ~31 days old by construction, plus the
+ *             publication lag (JOLTS ~40 days, PCE ~30 days, ISM next business
+ *             day). 45 days covers the observation gap but not a genuinely
+ *             missed release for slow publishers, so those carry an explicit
+ *             publicationLagDays below instead of inflating the global value.
+ *   event / quarterly — infrequent by nature; only flag when clearly overdue.
+ */
+const freshnessDays = { "日频":4, "周频":14, "月频":45, "季频":120, "事件驱动":45 };
+/**
+ * Normal publication lag (observation -> release) for slow publishers. Added
+ * on top of the base threshold for these ids only. Values are the realistic
+ * worst-case days for a normal cycle, not the fast case.
+ */
+const publicationLagDays = {
+  tic: 60,             // TIC is ~6-7 weeks behind the reference month
+  jolts: 15,           // JOLTS releases ~40 days after the reference month
+  "auction-absorption": 0, // event driven, handled by its own status
+};
 for (const item of snapshot.indicators) {
   const dataDate = new Date(`${item.dataDate}T00:00:00Z`);
   const ageDays = Number.isFinite(dataDate.getTime()) ? Math.floor((snapshotDate - dataDate) / 86_400_000) : null;
-  const threshold = freshnessDays[item.frequency] ?? 4;
+  const threshold = (freshnessDays[item.frequency] ?? 4) + (publicationLagDays[item.id] ?? 0);
   if (ageDays !== null && ageDays > threshold) {
     item.status = "stale";
-    item.lag = item.frequency === "周频" ? `沿用周频值 ${ageDays} 日` : `滞后 ${ageDays} 日`;
+    item.lag = item.frequency === "周频" ? `沿用周频值 ${ageDays} 日，已超 ${threshold} 日容差` : `滞后 ${ageDays} 日，已超 ${threshold} 日容差`;
   } else if (ageDays !== null) {
     item.status = "fresh";
     item.lag = item.frequency === "周频" && ageDays > 3 ? `周频正常，观测距今 ${ageDays} 日` : "最新可得";
@@ -867,6 +999,14 @@ if (dieselData) {
 }
 
 snapshot.dataHealth=assessSnapshot(snapshot,JSON.parse(await readFile(new URL("../config/data-sources.json",import.meta.url),"utf8")));
+// Provenance check: a value may be refreshed while its source label is left
+// behind, which no freshness number can detect. Warn (never fail the run) so
+// the label can be fixed on the next pass instead of shipping silently.
+const labelDrift = sourceLabelDrift(snapshot);
+if (labelDrift.length) {
+  updateWarnings.push(...labelDrift.map((row) => `source label drift: ${row.id} label says ${row.labelDate} but dataDate is ${row.dataDate} (${row.gapDays}d)`));
+  for (const row of labelDrift) console.warn(`Source label drift: ${row.id} — label ${row.labelDate}, dataDate ${row.dataDate} (${row.gapDays}d gap)`);
+}
 await writeFile(snapshotUrl, JSON.stringify(snapshot, null, 2) + "\n", "utf8");
 console.log(`Updated ${snapshot.marketGroups.flatMap((group) => group.instruments).length} daily market instruments at ${snapshot.asOf}`);
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assessSnapshot,alignedDifference,curveDescription,evaluateRules} from '../scripts/snapshot-health.mjs';
-import {computeMacro,parseSeriesCsv} from '../scripts/macro-series.mjs';
+import {assessSnapshot,alignedDifference,curveDescription,evaluateRules,sourceLabelDrift} from '../scripts/snapshot-health.mjs';
+import {computeMacro,parseSeriesCsv,resolveInterpretation} from '../scripts/macro-series.mjs';
 import {parseIsm} from '../scripts/ism-pmi.mjs';
 test('same-date spreads use common current and previous observations',()=>{
   const a=[{date:'2026-09-10',value:4},{date:'2026-09-11',value:5},{date:'2026-09-12',value:6}];
@@ -14,6 +14,46 @@ test('curve has explicit neutral tolerance',()=>{
   assert.equal(curveDescription(.02,.02001),'曲线基本平行移动');
   assert.equal(curveDescription(.01,.03),'曲线趋陡');assert.equal(curveDescription(.03,.01),'曲线趋平');
 });
+test('freshness is judged in whole days so one day cannot flip a row',()=>{
+  // A daily observation dated 2026-09-16 has a 4-day budget. Judging by
+  // elapsed milliseconds made it stale after roughly noon on 2026-09-20
+  // (4.487d > 4d), so the same unchanged data reported fresh in the morning
+  // and stale in the afternoon. Age must be counted in calendar days.
+  const reg={frequencies:{daily:{freshnessDays:4}},sources:[]};
+  const make=()=>({indicators:[{id:'tips10',value:2.68,displayValue:'2.68%',frequency:'日频',dataDate:'2026-09-16'}]});
+  // 09:00 and 23:00 on the same UTC day must agree.
+  const morning=assessSnapshot(make(),reg,'2026-09-20T09:00:00Z');
+  const evening=assessSnapshot(make(),reg,'2026-09-20T23:00:00Z');
+  assert.equal(morning.records[0].health,evening.records[0].health);
+  assert.equal(morning.records[0].health,'fresh');
+  // Epoch milliseconds, ISO string and Date inputs must all resolve the same.
+  const asNumber=assessSnapshot(make(),reg,Date.parse('2026-09-20T19:40:00+08:00'));
+  const asDate=assessSnapshot(make(),reg,new Date('2026-09-20T19:40:00+08:00'));
+  assert.equal(asNumber.records[0].health,'fresh');
+  assert.equal(asDate.records[0].health,'fresh');
+  // One more day must still go stale — the budget is not made unbounded.
+  assert.equal(assessSnapshot(make(),reg,'2026-09-21T09:00:00Z').records[0].health,'stale');
+});
+test('a stale source label cannot outlive the value it describes',()=>{
+  // Regression: the WTI row was refreshed from FRED but kept the label
+  // "Futu Markets screen snapshot · 2026-08-10 12:02 CST" because the source
+  // restamp was guarded on `wtiData.source`, which FRED does not provide. The
+  // freshness panel looked correct while the provenance was a month stale.
+  const withDrift={indicators:[
+    {id:'wti',dataDate:'2026-09-15',source:{label:'Futu Markets screen snapshot · 2026-08-10 12:02 CST'}},
+  ]};
+  assert.equal(sourceLabelDrift(withDrift).length,1);
+  assert.equal(sourceLabelDrift(withDrift)[0].gapDays,36);
+  // A label may legitimately name a capture time a few days before the data
+  // date (Friday close read the following Monday) and must not be flagged.
+  const legit={indicators:[
+    {id:'close',dataDate:'2026-09-21',source:{label:'来源 · 2026-09-18 收盘'}},
+    {id:'nextday',dataDate:'2026-09-18',source:{label:'官方接口 · 2026-09-17 收盘'}},
+    {id:'nodate',dataDate:'2026-09-18',source:{label:'FRED DCOILWTICO'}},
+  ]};
+  assert.deepEqual(sourceLabelDrift(legit),[]);
+});
+
 test('health covers all categories, ages at read time, preserves failed status and deduplicates',()=>{
   const s={indicators:[{id:'x',value:1,dataDate:'2026-09-11'}],marketGroups:[{instruments:[{id:'x',value:1,dataDate:'2026-09-11'}]}],macroPulse:[{name:'增长',metrics:[{id:'pmi',displayValue:'50',dataDate:'2026-06-01',lastAttemptStatus:'manual_verification_required'}]}],treasuryObservations:[{id:'qra',displayValue:'—'}],fedMeetings:[{decisionDate:'2026-09-16',dataDate:'2026-09-12T04:35:00Z'}]};
   const h=assessSnapshot(s,{sources:[]},'2026-09-14T12:00:00Z');assert.equal(h.total,4);assert.equal(h.counts.missing,1);assert.equal(h.counts.stale,2);assert.match(s.macroPulse[0].conclusion,/待确认/);
@@ -24,6 +64,23 @@ test('triggered old rule is visible but explicitly needs review',()=>{
   const s={indicators:[{id:'tips',value:2.43,displayValue:'2.43%',dataDate:'2026-09-08',healthStatus:'stale'}],validationRules:[{indicatorId:'tips',operator:'gt',threshold:2.4,validUntil:null}]};
   assert.equal(evaluateRules(s)[0].triggered,true);assert.equal(evaluateRules(s)[0].needsReview,true);
 });
+test('SOFR description follows the basis actually used',()=>{
+  // sofr3m can be filled either from the future price (implied = 100 - price)
+  // or from a spot Term SOFR fallback. The static text only described the
+  // futures maths, so a fallback run displayed a spot rate under an
+  // explanation of a calculation that never ran.
+  const futuresText='按 100 减期货价格计算；该报价为连续期货序列，换月可能影响比较。';
+  assert.equal(resolveInterpretation('sofr3m',futuresText,{value:95.68}),futuresText);
+  const spot=resolveInterpretation('sofr3m',futuresText,{value:4.023,directRate:true});
+  assert.notEqual(spot,futuresText);
+  assert.match(spot,/即期/);
+  assert.match(spot,/不是期货隐含/);
+  // The 1Y OIS proxy must be labelled a proxy, not presented as the real swap.
+  assert.match(resolveInterpretation('ois1y','x',{directRate:true}),/基差/);
+  // Unknown ids are never rewritten.
+  assert.equal(resolveInterpretation('gold','gold text',{directRate:true}),'gold text');
+});
+
 test('monthly rates use exact base months, not adjacent rows',()=>{
   const rows=Array.from({length:14},(_,i)=>({date:new Date(Date.UTC(2025,i,1)).toISOString().slice(0,10),value:100*1.01**i}));
   const out=computeMacro({mode:'inflation',frequency:'monthly',provider:'test',ids:['a','b']},[rows,rows]);assert.ok(Math.abs(out.details.mom[0]-1)<1e-8);assert.ok(Math.abs(out.details.core3mAnnualized-((1.01**12-1)*100))<1e-8);
