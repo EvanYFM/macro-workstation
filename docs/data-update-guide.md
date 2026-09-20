@@ -101,7 +101,35 @@ node scripts/publish-pages.mjs   # 同步到公开仓 macro-workstation-site 触
 
 **run-manifest 同步规则（AGENTS.md 硬性规则）**：每次 republish，`run-manifest.json` 的 `latestDate` / `snapshotDates` / `snapshotCount` 三字段必须直接从数据 meta 复制（build-static.mjs 自动派生），发布后核对线上 manifest 与 `public/data/` 一致；禁止手工编辑或沿用旧值。
 
+### 本机网络限制下的发布路径（2026-09-20 固化）
+
+本机沙箱代理封禁 `github.com:443`（CONNECT 返回 502），只放行 `api.github.com`。
+因此 `publish-pages.mjs` **不可用**——它内含 `git fetch` / `git pull --rebase` / `git push`，必然失败。
+
+替代流程：
+
+1. 跑守卫（直接从 `publish-guards.mjs` import，绕开脚本的网络步骤）：
+   `validatePublicTree("dist/pages")` + `assertHistory(线上 manifest, 构建 manifest)`
+2. `cp -a dist/pages/. ../macro-workstation-site/`
+3. **`git add -A` + `git commit`** —— 这一步让 git 完成 CRLF→LF 规范化
+4. 走 REST Git Data API 推送：`blobs → trees(base_tree=父 commit 的 tree) → commits(parents=[父 sha]) → PATCH /git/refs/heads/main`
+5. **验收标准 = tree sha 相等**：远端 commit 的 `tree.sha` 必须等于本地 `HEAD^{tree}`
+
+**⚠️ 内容必须取自 `git show <sha>:<path>`（已提交 blob），绝不能用工作区原文。**
+本机 `core.autocrlf=true`，`build-static.mjs` 只做 `cp`，所以 `dist/pages/` 里的
+`history/*.json`、`reports/*.md` 是 **CRLF**，而两仓的已提交 blob 都是 **LF**。
+若直接推工作区内容，会把十多个历史文件全部改写成 CRLF（纯行尾噪音，污染溯源）。
+
+**⚠️ 勿用 grep 原始 HTML 验证渲染。** `index.html` 源码里 `width:NaN` 会出现在**代码注释**中、
+`probabilityBasis` 是内嵌 JSON 的合法字段名；`ci-check-pages.mjs` 的守卫检查的是
+**执行后 DOM**，不会误报。验证渲染缺陷要走 DOM 级检查。
+
+**⚠️ `dataHealth` 两个口径**：`dataHealth.counts`（fresh/stale/missing/failed/manual 五分类）
+是权威摘要；`records[].status` 只有 fresh/stale/missing 三分类，故 `failed`/`manual`
+会被并入前两类，两者数字不一致属正常。
+
 ## 六、修订记录
 
+- 2026-09-20（发布）：本批改动已推送到线上。公开仓 `main` `9cf7b2f`→`e66e1429`，Pages 构建 `built`，线上 `latestDate=2026-09-20`、snapshotCount=10；线上 `data/latest.json` 与 `run-manifest.json` 的 sha256 与本地构建逐字节一致。因本机封禁 `github.com`，经 REST Git Data API 发布，并据此补充第五节「本机网络限制下的发布路径」。
 - 2026-09-20：**数据层审计落地**。P0：① `wti` 来源标签改为每次运行强制重写（此前 `if (wtiData.source)` 守卫在 FRED 无 source 时跳过，导致数值已更新但标签仍写 `Futu Markets screen snapshot · 2026-08-10`）。② 新增富途映射防撞适配器 `scripts/futu-quote.mjs`（名称一致性 + 区间 + 0 值 + 合约月四道校验），`config/futu-symbols.json` 登记已验证映射。P1：③ `tga` 由 FRED WTREGEN 周平均切到 U.S. Treasury Fiscal Data DTS 日终余额（官方一手、日频、无需 key），切换写入 `seriesBreak`。④ freshness 改为按整日（UTC）计算并按真实频率设阈值，修掉"同一天中午后 fresh 翻 stale"；新增 `sourceLabelDrift()` 溯源漂移检查。⑤ `resolveInterpretation()`：sofr3m/ois1y 的回退文案跟随实际口径，修掉"显示即期利率、解释却在讲期货算法"。**⑥ `sofr3m → US.SR3main` 经同口径核对后决定不切**（实测差 29.7bp，属合约时间窗不同，非数据错误）。测试 32 项全绿。审计报告：`macro-data-source-audit.md`。
 - 2026-09-14：FRED 全线切 API（key）；行情加新浪/腾讯回退（Yahoo 403）；ISM 改月度人工核验；FRED 单序列容错；Fetch UA 与重试加固。审计报告见对话存档。

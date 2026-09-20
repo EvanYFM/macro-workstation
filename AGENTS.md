@@ -30,6 +30,10 @@
   - freshness 改为按整日（UTC）判定并按真实频率设阈值；新增 `sourceLabelDrift()` 溯源漂移检查。
   - `resolveInterpretation()`：sofr3m/ois1y 的说明文案跟随实际口径（即期 vs 期货隐含），修掉"值对了、解释错了"。
   - 实测 dataHealth fresh 41 / stale 10 / missing 2 / failed 2 / manual 1（56 项）；`npm test` 32/32。
+  - **已发布到线上**（2026-09-20）：公开仓 `main` `9cf7b2f`→`e66e1429`，GitHub Pages 构建 `built`。
+    线上 `data/latest.json` / `run-manifest.json` 的 sha256 与本地构建逐字节一致。
+    注：`npm run publish` 在本机不可用（内含 `git fetch/pull/push`，而 `github.com:443` 被封），
+    须手工走 REST Git Data API，且内容必须取自**已提交 blob** 以保留 LF 规范化（详见 `docs/data-update-guide.md`）。
 - 2026-09-15：dataHealth fresh 38/stale 10；FOMC 概率用 CME ZQ=F 自算（Yahoo 拦 curl 时走 retained 保留逻辑）；run-manifest 增加 snapshotDates/snapshotCount 字段。
 - 待办：
   - ~~`sofr3m` 是否切 `US.SR3main`~~ —— **2026-09-20 已核对，结论：不切**。富途 `US.SR3main`(DEC6) = 95.68 → 隐含 4.32%，同时点即期 Term SOFR 3M = 4.023%，**差 29.7bp**。差值来自合约时间窗不同（DEC6 定价 2026-12 起三个月前瞻 vs 即期定 2026-09 起三个月），本身是政策路径信息。切换会把前瞻利率塞进即期口径字段，禁止。
