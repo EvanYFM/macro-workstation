@@ -14,12 +14,12 @@
       "freshnessDays": 4,
       "rule": "每日检查源站；只在源站出现新观测时改写数据日"
     },
-    "weekly": {
-      "label": "周频",
-      "checkEveryHours": 72,
-      "freshnessDays": 10,
-      "rule": "每周至少检查两次；发布日期晚于观测日时保留真实观测日"
-    },
+  "weekly": {
+    "label": "周频",
+    "checkEveryHours": 72,
+    "freshnessDays": 14,
+    "rule": "每周至少检查两次；发布日期晚于观测日时保留真实观测日。容差 14 天而非 10 天：周观测值天然落后 1–2 周，10 天对同时带发布时滞的序列太紧，会制造假 stale"
+  },
     "monthly": {
       "label": "月频",
       "checkEveryHours": 168,
@@ -32,12 +32,12 @@
       "freshnessDays": 120,
       "rule": "每周检查发布日历；仅在新季度数据正式发布后更新"
     },
-    "event": {
-      "label": "事件驱动",
-      "checkEveryHours": 16,
-      "freshnessDays": 14,
-      "rule": "FOMC、GDPNow等按事件日检查；无新发布时保留原数据日"
-    }
+  "event": {
+    "label": "事件驱动",
+    "checkEveryHours": 16,
+    "freshnessDays": 45,
+    "rule": "FOMC、GDPNow、长债拍卖等按事件日检查；无新发布时保留原数据日。容差 45 天：这类序列按自身节奏发布（如拍卖约每月一次），套用日频阈值会把正常间隔误判为 stale"
+  }
   },
   "sources": [
     {
@@ -281,6 +281,15 @@
       "provider": "FRED",
       "series": "WRESBAL",
       "url": "https://fred.stlouisfed.org/series/WRESBAL"
+    },
+    {
+      "id": "indicator.bankCredit",
+      "target": "indicators.bankCredit",
+      "frequency": "weekly",
+      "provider": "FRED",
+      "series": "TOTBKCR",
+      "note": "H.8 全部商业银行信贷总额。作为流动性的传导出口：与准备金同看，可区分资金滞留银行体系与资金被投放。2026-09-20 新增。",
+      "url": "https://fred.stlouisfed.org/series/TOTBKCR"
     },
     {
       "id": "indicator.tga",

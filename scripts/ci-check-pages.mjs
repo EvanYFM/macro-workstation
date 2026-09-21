@@ -51,6 +51,19 @@ vm.runInNewContext(js[1],context,{timeout:5000});
 const rendered=[...nodes.values()].map(n=>n.innerHTML).join("\n");
 assert(rendered.includes("数据健康"),"data health panel did not render");
 assert(!rendered.includes("NaN"),"renderer emitted NaN");
+// Evidence objects expose `value`, not `displayValue`; reading the latter renders
+// "… undefined …" into the analysis prose. Cheap fence against that regression.
+assert(!rendered.includes("undefined"),"renderer emitted undefined (evidence objects expose .value, not .displayValue)");
+// A stale reading is still the latest one available, so it must be disclosed as a
+// caveat rather than collapsing the whole variable into a placeholder.
+assert(!/证据不足/.test(rendered),"a variable degraded to the '证据不足' placeholder instead of reporting its latest reading");
+for(const id of ["growth","inflation","monetary","fiscal","liquidity","dollar"]){
+  const def=context.VAR_DEFS.find(v=>v.id===id);
+  assert(def,`missing variable definition: ${id}`);
+  assert(def.state && def.state.length>=6,`variable ${id} has no readable state`);
+  const analysis=(context.dataAnalysis(def)||"").replace(/<[^>]*>/g,"").trim();
+  assert(analysis.length>=120,`variable ${id} rendered no data analysis (${analysis.length} chars)`);
+}
 // A resolved FOMC meeting has no hike/hold/cut odds, so the legacy probability
 // bars emitted "width:NaN%". `rendered` is the post-execution DOM text, so this
 // inspects real output values rather than the template source.

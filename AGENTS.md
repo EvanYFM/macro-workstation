@@ -19,10 +19,35 @@
 
 - `scripts/` 数据管线（update-daily / update-low-frequency / build-static / ci-check-pages / publish-pages / futu-quote / snapshot-health）；`public/data/` 数据产物（latest.json + history/ 归档）；`garden/index.html` 前端源（单文件）；`docs/` 运维文档；`config/` 密钥与源注册（fred_api_key.txt 等已 gitignore）。
 - 双仓架构：本仓为唯一真相源，公开仓只含构建产物、禁止直接修改。
-- `tests/` 单测（`npm test`，当前 32 项，修改数据管线后必须全绿）。
+- `tests/` 单测（`npm test`，当前 33 项，修改数据管线后必须全绿）。
 
 ## 当前状态
 
+- 2026-09-21：**审计 P2–P3 落地 + 六变量分析层改造**（承接 09-20 的 P0–P1）。
+  - 六变量不再出现「证据不足」占位：状态标题改由可得读数直接构造（`varHeadline`），
+    过期项降级为显式时效提示（`v.caveat`）而不是清空整个变量；`dataAnalysis` 去掉
+    「fresh 不足一半就跳过」的门槛，六个变量现在都有 350–470 字的分析叙述。
+  - 修掉一个**既有渲染缺陷**：证据对象暴露的是 `value`，分析层却读 `.displayValue`，
+    导致多句渲染成 `… undefined …`。共修正 27 处；CI 新增 `undefined` 与「证据不足」守卫。
+  - `macroPulse[].conclusion` 不再输出「N 项证据过期…待确认」，改为列出可得读数并点名超窗口项。
+  - **观察期口径修正**：`dateBasis=observation_period` 的序列（PCE、实际消费）戳的是
+    观察期**起点**，把整个周期算作滞后，使 7 月 PCE 在 8 月发布前被误判 stale。改为从
+    观察期**终点**计龄。`pce` / `realConsumption` 由此转 fresh。
+  - 新增 `bankCredit`（FRED `TOTBKCR`，H.8 银行信贷总额，周频）——补审计 P2 的「银行信用脉冲」，
+    与准备金同看可区分「资金滞留银行体系」与「资金被投放」。
+  - 新增 `usServicesPmi`（S&P Global 服务业 PMI，mql5）——ISM 无可用脚本源
+    （FRED 已下架 NAPM/NAPMSDI，ismworld.org 在 Akamai 后），服务业腿此前是空白。
+  - 注册表阈值与管线对齐：周频 10→**14**、事件驱动 14→**45**（此前两套实现不一致，
+    面板实际用注册表值，改管线不生效）。
+  - Yahoo 抓取加双层回退：**query2 主机** + **curl 子进程**（Yahoo 对 Node TLS 指纹返回 403）。
+    Yahoo 失败数由 13 降至 4，`move` 由 stale 转 fresh。
+  - 修掉一个**假告警**：实时行情回退用「当天」而非**交易日**作 dataDate，使周五收盘
+    看起来比回退值旧，下一轮把 Yahoo 收盘判为「比保留值旧」并标记 `failed`（值却是好的）。
+    已改为读取行情源自带时间戳（腾讯字段 30、新浪 hf_* 字段 12），并加「低优先级回退不得
+    压过主源」规则。`failed` 由 3 降至 **0**。
+  - 实测 dataHealth **fresh 50 / stale 5 / missing 2 / failed 0 / manual 1（58 项）**；
+    `npm test` 33/33。剩余非 fresh 均为源本身限制（ISM 无免费源、TIC 月度未发布、
+    WTI/期限溢价 FRED 发布滞后、政策定价按 1.5 天窗口）。
 - 2026-09-20：**数据层审计 P0–P1 落地**（审计报告 `macro-data-source-audit.md`）。
   - `wti`：来源标签改为无条件重写，修掉"数值来自 FRED、标签仍是 `Futu Markets screen snapshot · 2026-08-10`"的溯源失真。
   - 新增 `scripts/futu-quote.mjs` + `config/futu-symbols.json`：富途行情作为补位链路，四道校验防撞名（已知 `US.MOVE` → 个股 Corvex，禁止映射）。
@@ -37,9 +62,17 @@
 - 2026-09-15：dataHealth fresh 38/stale 10；FOMC 概率用 CME ZQ=F 自算（Yahoo 拦 curl 时走 retained 保留逻辑）；run-manifest 增加 snapshotDates/snapshotCount 字段。
 - 待办：
   - ~~`sofr3m` 是否切 `US.SR3main`~~ —— **2026-09-20 已核对，结论：不切**。富途 `US.SR3main`(DEC6) = 95.68 → 隐含 4.32%，同时点即期 Term SOFR 3M = 4.023%，**差 29.7bp**。差值来自合约时间窗不同（DEC6 定价 2026-12 起三个月前瞻 vs 即期定 2026-09 起三个月），本身是政策路径信息。切换会把前瞻利率塞进即期口径字段，禁止。
+  - ~~H.8 银行信用脉冲~~ —— **2026-09-21 已接入** `bankCredit`（FRED `TOTBKCR`）。
+  - ~~ISM 服务业缺失~~ —— **2026-09-21 已用 `usServicesPmi`（S&P Global）补位**；`ismMfg`/`ismServices` 仍标 manual，因 ISM 无免费脚本源，只能在发布日人工录入。
+  - ~~Yahoo 全面 403~~ —— **2026-09-21 已加 query2 + curl 双层回退**。
   - 富途 MCP 的 `quote_economic_calendar_search` 存在 enum 声明与运行时校验不一致（无法调用），宏观日历仍走 Investing.com/finlogix。
   - `quote_economic_calendar_hot` 仅返回当日快照、无历史，不能用于回补。
-  - 9-16 FOMC 决议后验证自算闭环；10-28/12-9 远月会议人工核验。
-  - 本批改动**已推送到远端**（2026-09-20，用户确认后执行）。本地提交栈 `20c129a`→`153c444`，
-    远端因本机 `github.com:443` 被封而经 REST Git Data API 落地为单 commit `7fb278a0`，
-    tree `75efaf65` 与本地 `153c444^{tree}` 逐字节一致。
+  - **富途持仓量棱镜（审计 P3-2）**：`futu-quote.mjs` 已解析 `position`/`position_change`
+    并落到 `openInterestRead`（价格 × 持仓四象限），UI 已在证据行与解释卡呈现。
+    但**尚未有真实富途快照跑过该路径**（需 `FUYU_QUOTE_SNAPSHOT`），待下次接入时验证。
+  - **FOMC 定价自算（审计 P3-1）**：管线已在跑 `Fed pricing self-calculated from CME ZQ futures`，
+    远月会议（10-28 / 12-9）仍建议在决议前人工核验一次。
+  - `tic`（月度，未发布）与 `issuance-guidance`（人工）保持现状，属源本身节奏。
+  - 本批（09-21）改动**尚未推送**，推送前需按硬性规则先向用户确认。
+  - 09-20 那批**已推送**：本地 `20c129a`→`153c444`，远端经 REST Git Data API 落地为
+    单 commit `7fb278a0`（tree `75efaf65` 与本地一致），后追加文档提交至 `8a670e0`。

@@ -22,9 +22,9 @@ node scripts/update-data.mjs --scope=all # 强制全量
 跑完必须核验：
 
 1. `UPDATE_RESULT=...` 输出：`updated` 为佳；`partial` 时逐条看 console.warn 的 `Xxx fallback failed` / `FRED ... unavailable` 行。
-2. `public/data/latest.json` 的 `dataHealth.counts`：fresh 应 ≥ 38（56 项总量）；对照 `dataHealth.records` 中非 fresh 项逐个判断（见第四节）。**不要为了提高 fresh 数去改阈值或补数据**——阈值代表"来源是否还有机会再发布一次"，改它只是自欺。
+2. `public/data/latest.json` 的 `dataHealth.counts`：fresh 应 ≥ 48（58 项总量，2026-09-21 基线为 50）；对照 `dataHealth.records` 中非 fresh 项逐个判断（见第四节）。**不要为了提高 fresh 数去改阈值或补数据**——阈值代表"来源是否还有机会再发布一次"，改它只是自欺。
 3. 行情部分抽查 2–3 项的 `dataDate` 是否为最近交易日。
-4. `npm test` 必须全绿（当前 32 项）。
+4. `npm test` 必须全绿（当前 33 项）。
 
 判读要点：某项 stale 但 `lastAttemptStatus=updated`，通常是**发布时效**而非采集故障（OAS/SOFR 官方 T+1/T+2，EIA 现货滞后 1–2 日）。只有 `lastAttemptStatus=failed` 才是真的采不到。
 
@@ -39,10 +39,12 @@ node scripts/update-data.mjs --scope=all # 强制全量
 | 美股/科创50/恒生科技/SOXX | Yahoo chart API | **腾讯**（usINX/usIXIC/usSOXX/sh000688/hkHSTECH）；**富途**（`US.SPY`/`US.SOXX`/`SH.000688`/`HK.800000`，需 `FUYU_QUOTE_SNAPSHOT` 交接） | 回退源只给最新价+昨收，周/月变动为空是设计行为，不得估算 |
 | 黄金/白银/铜/Brent | Yahoo | **新浪**（hf_GC/hf_SI/hf_HG÷100/hf_OIL） | hf_HG 单位为美分/磅，脚本内 ÷100 换算成美元 |
 | DXY/USDJPY/USDCNH | Yahoo | **新浪**（DINIW/fx_susdjpy/fx_susdcnh） | fx 系列字段 0 是时间戳，最新价在字段 1、昨收在字段 5 |
-| KOSPI、3M SOFR 隐合（SR3=F）、MOVE | Yahoo | 无 | 无国内免费源；失败时保留旧值并标 stale，不得伪造 |
+| KOSPI、3M SOFR 隐合（SR3=F）、MOVE | Yahoo | 无 | 无国内免费源；失败时保留旧值并标 stale，不得伪造。Yahoo 对 Node TLS 指纹返回 403，已加 **query2 主机 + curl 子进程**双层回退（2026-09-21） |
 | WTI | FRED DCOILWTICO（EIA 现货口径） | 新浪 hf_CL | EIA 现货天然滞后 1–2 日，不要为"新鲜"切换口径 |
 | **TGA 财政部一般账户** | **U.S. Treasury Fiscal Data DTS 日终余额**（日频，无 key） | FRED WTREGEN（周三周平均，周频） | 2026-09-20 由 WTREGEN 切换为官方日终，**两种口径不可互换**：切换时写入 `indicators.tga.seriesBreak` 记录断点，跨断点比较余额水平需注意基准不同 |
 | SOFR/EFFR/IORB、OAS×4、期限溢价、DGS、WALCL 等 | **FRED API**（api.stlouisfed.org） | 网页 CSV；SOFR/EFFR 另有纽约联储 API | OAS 系列与 SOFR 官方发布时效为 T+1/T+2，dataDate 落后 1–2 个交易日属正常，勿误判为采集失败 |
+| **H.8 银行信贷总额**（`bankCredit`） | **FRED `TOTBKCR`**（周频，2026-09-21 新增） | — | 流动性传导出口：与准备金同看可区分「资金滞留银行体系」与「资金被投放」。H.8 周五发布、滞后 1–2 周，按周频容差判定 |
+| **美国服务业 PMI（S&P Global）**（`usServicesPmi`） | **mql5 经济日历** `markit-services-pmi`（2026-09-21 新增） | — | 与 `usMfgPmi` 同一抓取器；**是 S&P Global 口径，不是 ISM**，来源标签已写明。用来补 ISM 服务业长期缺失的那条腿 |
 | ISM 制造/服务业 PMI | 无稳定机器源（FRED 已下架分发，官网 JS 渲染+Akamai） | — | **月度人工核验**：发布日（每月第 1 个工作日左右）从 ismworld.org 官网读取，更新 latest.json 对应 metric；脚本失败时状态为 manual_verification_required，不标 failed |
 | 全球制造业 PMI | 无（S&P 新闻页 403） | — | 月度人工核验，同上 |
 | FOMC 概率 | Investing.com Fed Rate Monitor（Cloudflare 间歇拦截 Node） | curl 多重试几次，或人工浏览器读取 | curl 可达时：`curl -s --compressed -A "Mozilla/5.0 ... Chrome/126" https://www.investing.com/central-banks/fed-rate-monitor -o fed.html` 然后 `INVESTING_FED_FILE=fed.html node scripts/update-low-frequency-data.mjs`；解析器会校验概率合计=100%，不要手工编造分布 |
@@ -63,16 +65,27 @@ node scripts/update-data.mjs --scope=all # 强制全量
 4. **快照新鲜度**：`FUYU_QUOTE_SNAPSHOT` 交接的载荷若 `fetchedAt` 超过 6 小时或为未来时间，整批拒绝。
 5. 无法获取的项保持原样，**绝不用近似品种顶替**（如不得用期货反推国债收益率曲线，框架要求 bp 级精度）。
 
-### freshness 判定语义（2026-09-20 修正）
+### freshness 判定语义（2026-09-20 修正，09-21 补观察期口径）
 
 `scripts/snapshot-health.mjs` 的 `assessSnapshot` 把"数据是否过期"定义为**该来源按其发布节奏是否还有机会再更新一次**，而不是简单的天数比较：
 
-- 基准容差（`update-daily-data.mjs` 的 `freshnessDays`，注意它与 `config/data-sources.json` 的 `frequencies.freshnessDays` 是**两套实现**）：日频/交易日频 4 天、周频 14 天、月频 45 天、季频 120 天、事件驱动 45 天。
-  周频用 14 而非 10：周观测值天然落后 1–2 周，10 天对同时带发布时滞的序列太紧，14 天覆盖一个正常周期加一次漏发。
-  事件驱动用 45 而非 14：FOMC/GDPNow 按事件日更新，用 14 会把正常的会议间歇误判为过期。
-- 慢发布方通过 `publicationLagDays` 单独加宽（JOLTS 40、PCE 35、TIC 由 `update-daily-data.mjs` 内部按 60 处理），只在 `dateBasis=observation_period` 时生效。
+- 基准容差取自 `config/data-sources.json` 的 `frequencies.freshnessDays`（面板实际读这里）：
+  日频/交易日频 4 天、周频 14 天、月频 45 天、季频 120 天、事件驱动 45 天。
+  ⚠️ `update-daily-data.mjs` 内另有一份 `freshnessDays` map，但 `assessSnapshot` 在管线末尾会
+  重算并覆盖 `item.status`，**所以面板口径以注册表为准**；两处数值现已对齐（2026-09-21）。
+  周频用 14 而非 10：周观测值天然落后 1–2 周，10 天对同时带发布时滞的序列太紧。
+  事件驱动用 45 而非 14：FOMC/GDPNow/长债拍卖按事件日更新，用 14 会把正常的会议或拍卖间歇误判为过期。
+- 慢发布方通过 `publicationLagDays` 单独加宽（JOLTS 40、PCE 35、CPI 20、TIC 60）。
+- **观察期口径（2026-09-21 新增）**：`dateBasis=observation_period` 的序列（PCE、实际消费）
+  戳的是观察期**起点**（7 月 PCE 记 `2026-07-01`），不是发布日。若直接按起点计龄，整个周期
+  都被算成"滞后"，7 月 PCE 会在 8 月数据发布前被误判 stale。`assessSnapshot` 因此把这类
+  序列的戳先推进到观察期**终点**（月频 +30 天、周频 +6 天、季频 +91 天）再计龄。
 - **年龄按整日（UTC）计算，不按毫秒**。此前用 wall-clock 对日期戳相减，同一份数据在当天中午后会从 fresh 翻成 stale（4.487d > 4d），使健康面板失去可信度。UTC 日界对应北京时间 08:00。
 - `sourceLabelDrift()` 额外检查**来源标签自带的日期是否比 dataDate 落后 7 天以上**。这捕捉"数值刷新了、标签忘了改"的情形——此时所有新鲜度数字都正常，但溯源信息是错的。命中只告警不阻断。
+- **回退源不得压过主源（2026-09-21 新增）**：`makeInstrument` 的"新观测不得早于保留值"守卫，
+  在保留值来自实时回退（`国内实时行情` / `Investing.com` / `global-rates`）而新值是主源
+  （Yahoo）时不再触发。此前实时回退用**当天**作 dataDate，使周五收盘看起来更旧，下一轮把
+  Yahoo 收盘判为"比保留值旧"并标 `failed`（值却是好的）——一个假告警加上永久棘轮。
 
 
 ## 四、常见异常判读
@@ -130,6 +143,8 @@ node scripts/publish-pages.mjs   # 同步到公开仓 macro-workstation-site 触
 
 ## 六、修订记录
 
+- 2026-09-21（P2–P3 + 分析层）：**六变量分析层改造**。① 状态标题改由可得读数直接构造（`varHeadline`），过期项降级为显式「时效提示」`v.caveat`，不再把整个变量替换成「证据不足」占位；`dataAnalysis` 去掉「fresh 不足一半就跳过」的门槛，六个变量现在都有 350–470 字分析。② 修掉既有缺陷：证据对象暴露 `value`，分析层却读 `.displayValue`，多句渲染成 `… undefined …`（共 27 处）；CI 新增 `undefined` 与「证据不足」守卫，并断言六变量各有状态与 ≥120 字分析。③ `macroPulse[].conclusion` 改为列出可得读数 + 点名超窗口项。
+- 2026-09-21（P2–P3 + 数据层）：④ **观察期口径修正**：`dateBasis=observation_period` 的序列戳观察期**起点**，把整个周期算作滞后，使 7 月 PCE 在 8 月发布前被误判 stale；改为从观察期**终点**计龄。⑤ 新增 `bankCredit`（FRED `TOTBKCR`，H.8 银行信贷总额）与 `usServicesPmi`（S&P Global 服务业 PMI，mql5）。⑥ 注册表阈值与管线对齐：周频 10→14、事件驱动 14→45（此前两套实现不一致，面板实际读注册表，改管线不生效）。⑦ Yahoo 加 **query2 主机 + curl 子进程**双层回退（Yahoo 对 Node TLS 指纹返回 403）；失败数 13→4，`move` 转 fresh。⑧ 修假告警：实时行情回退用「当天」而非**交易日**作 dataDate，使周五收盘比回退值旧，下一轮把 Yahoo 收盘判为「比保留值旧」并标 `failed`；改为读行情源自带时间戳（腾讯字段 30 / 新浪 `hf_*` 字段 12），并加「低优先级回退不得压过主源」规则。⑨ 富途持仓量棱镜（`openInterestRead`，价格 × 持仓四象限）落地到数据与 UI。实测 dataHealth **fresh 50 / stale 5 / missing 2 / failed 0 / manual 1（58 项）**；`npm test` 33/33。
 - 2026-09-20（发布）：本批改动已推送到线上。公开仓 `main` `9cf7b2f`→`e66e1429`，Pages 构建 `built`，线上 `latestDate=2026-09-20`、snapshotCount=10；线上 `data/latest.json` 与 `run-manifest.json` 的 sha256 与本地构建逐字节一致。因本机封禁 `github.com`，经 REST Git Data API 发布，并据此补充第五节「本机网络限制下的发布路径」。
 - 2026-09-20：**数据层审计落地**。P0：① `wti` 来源标签改为每次运行强制重写（此前 `if (wtiData.source)` 守卫在 FRED 无 source 时跳过，导致数值已更新但标签仍写 `Futu Markets screen snapshot · 2026-08-10`）。② 新增富途映射防撞适配器 `scripts/futu-quote.mjs`（名称一致性 + 区间 + 0 值 + 合约月四道校验），`config/futu-symbols.json` 登记已验证映射。P1：③ `tga` 由 FRED WTREGEN 周平均切到 U.S. Treasury Fiscal Data DTS 日终余额（官方一手、日频、无需 key），切换写入 `seriesBreak`。④ freshness 改为按整日（UTC）计算并按真实频率设阈值，修掉"同一天中午后 fresh 翻 stale"；新增 `sourceLabelDrift()` 溯源漂移检查。⑤ `resolveInterpretation()`：sofr3m/ois1y 的回退文案跟随实际口径，修掉"显示即期利率、解释却在讲期货算法"。**⑥ `sofr3m → US.SR3main` 经同口径核对后决定不切**（实测差 29.7bp，属合约时间窗不同，非数据错误）。测试 32 项全绿。审计报告：`macro-data-source-audit.md`。
 - 2026-09-14：FRED 全线切 API（key）；行情加新浪/腾讯回退（Yahoo 403）；ISM 改月度人工核验；FRED 单序列容错；Fetch UA 与重试加固。审计报告见对话存档。

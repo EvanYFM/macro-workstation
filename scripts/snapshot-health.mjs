@@ -19,6 +19,22 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
     // as an ISO/UTC instant; the matching UTC day boundary falls at 08:00 CST,
     // so an early-morning run before that is still the previous data day.
     const stamp = item.sourceUpdatedAt || (date ? date+'T00:00:00Z' : null);
+    // Observation-period stamps are the period START (2026-07-01 for July PCE),
+    // not a release date. Charging the whole period as "lateness" made July PCE
+    // read as stale on 2026-09-21 while its August release was still days away —
+    // the panel then showed a false alarm in the normal gap between releases.
+    // Shift the stamp to the period end so age measures time since the data
+    // stopped covering the present. Defined inline because assessSnapshot is
+    // inlined into the page via toString() and cannot reference module helpers.
+    const periodEnd = (startIso) => {
+      const span = { daily:1, weekly:7, monthly:31, quarterly:92 }[frequency];
+      if (!span || !startIso) return startIso;
+      const d = new Date(Date.parse(startIso + 'T00:00:00Z'));
+      if (!Number.isFinite(d.getTime())) return startIso;
+      d.setUTCDate(d.getUTCDate() + span - 1);
+      return d.toISOString().slice(0,10);
+    };
+    const effectiveStamp = item.dateBasis === 'observation_period' && date ? periodEnd(date)+'T00:00:00Z' : stamp;
     const dayOf = (value) => {
       // Callers may pass a Date, an ISO string, or an epoch millisecond
       // number — `now` is already normalized to a number above, while the
@@ -27,7 +43,7 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
       const t = typeof value === "number" ? value : Date.parse(value);
       return Number.isFinite(t) ? Math.floor(t/86400000) : null;
     };
-    const nowDay = dayOf(now), stampDay = dayOf(stamp);
+    const nowDay = dayOf(now), stampDay = dayOf(effectiveStamp);
     const age = (nowDay !== null && stampDay !== null) ? nowDay - stampDay : Infinity;
     let limit = source?.freshnessDays ?? registry.frequencies?.[frequency]?.freshnessDays ?? 4;
     // Observation-period labels are not release dates; allow publication lag only when explicit.
@@ -58,8 +74,19 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
   const records=[...unique.values()];const counts={fresh:0,stale:0,missing:0,failed:0,manual:0};records.forEach(r=>counts[r.health]++);
   snapshot.staleCount=records.filter(r=>r.health!=='fresh').length;
   for(const group of snapshot.macroPulse||[]) {
-    const invalid=group.metrics.filter(m=>m.healthStatus!=='fresh');
-    group.conclusion=invalid.length ? `${invalid.length}项证据过期、缺失或待核验，当前${group.name}判断待确认` : group.metrics.map(m=>`${m.name} ${m.displayValue}（${m.period || m.dataDate}）`).join('；');
+    const metrics=group.metrics||[];
+    const off=metrics.filter(m=>m.healthStatus&&m.healthStatus!=='fresh');
+    // Never degrade to a "N items stale, judgement pending" placeholder: a stale
+    // reading is still the latest one we have, so report it with its date and
+    // name the off-window items as an explicit caveat instead of dropping the read.
+    const label=m=>m.name || m.id || '未命名指标';
+    const read=metrics.map(m=>`${label(m)} ${m.displayValue}（${m.period || m.dataDate || '日期未列示'}）`).join('；');
+    group.conclusion=read + (off.length
+      ? `；其中 ${off.map(label).join('、')} 已超出时效窗口，方向判断以未过期项为主`
+      : '');
+    group.freshCount=metrics.length-off.length;
+    group.staleCount=off.filter(m=>m.healthStatus==='stale').length;
+    group.missingCount=off.filter(m=>!['stale','fresh'].includes(m.healthStatus)).length;
   }
   return {evaluatedAt:new Date(now).toISOString(),counts,total:records.length,records};
 }

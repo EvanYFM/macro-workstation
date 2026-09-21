@@ -146,19 +146,23 @@ if (frequencies.has("monthly")) {
   auditResults.monthly="partial";
 }
 
-/* S&P Global (Markit) US Manufacturing PMI via the mql5 economic calendar.
+/* S&P Global (Markit) US PMI via the mql5 economic calendar.
    Node fetch times out on mql5, so fall back to a curl subprocess.
-   Row shape: <td id="actualValueDate" data-date="ms"> + actual / forecast / previous cells. */
-async function updateUsMfgPmi() {
-  let metric = macroMetric("globalMfgPmi") || macroMetric("usMfgPmi");
+   Row shape: <td id="actualValueDate" data-date="ms"> + actual / forecast / previous cells.
+   Manufacturing is the primary read; Services exists because ISM has no
+   scriptable source (FRED withdrew NAPM/NAPMSDI and ismworld.org sits behind
+   Akamai), so the services leg of the growth read would otherwise be a blank.
+   Both are always labelled S&P Global so they are never mistaken for ISM. */
+async function updateSpGlobalPmi({ slug, id, name, kind }) {
+  let metric = macroMetric(id);
   if (!metric) {
-    metric = { id: "usMfgPmi", name: "美国制造业PMI(S&P Global)" };
+    metric = { id, name };
     snapshot.macroPulse.find((g) => g.id === "growth").metrics.push(metric);
   }
-  metric.id = "usMfgPmi";
-  metric.name = "美国制造业PMI(S&P Global)";
+  metric.id = id;
+  metric.name = name;
   metric.lastAttemptAt = new Date().toISOString();
-  const url = "https://www.mql5.com/zh/economic-calendar/united-states/markit-manufacturing-pmi";
+  const url = `https://www.mql5.com/zh/economic-calendar/united-states/${slug}`;
   let html = "";
   try {
     html = await fetchText(url);
@@ -170,23 +174,28 @@ async function updateUsMfgPmi() {
   }
   const ms = Number(html.match(/id="actualValueDate"[^>]*data-date="(\d{13})"/)?.[1]);
   const actual = Number(html.match(/event-table__actual[^>]*>\s*(?:<span[^>]*>)?\s*([\d.]+)\s*(?:<\/span>)?\s*<\/td>/)?.[1]);
-  if (!Number.isFinite(ms) || !Number.isFinite(actual) || actual < 20 || actual > 80) throw new Error("mql5 US manufacturing PMI parse failed");
+  if (!Number.isFinite(ms) || !Number.isFinite(actual) || actual < 20 || actual > 80) throw new Error(`mql5 US ${kind} PMI parse failed`);
   const dataDate = new Date(ms).toISOString().slice(0, 10);
-  if (metric.dataDate && dataDate < String(metric.dataDate).slice(0, 10)) throw new Error("Older PMI observation retained");
+  if (metric.dataDate && dataDate < String(metric.dataDate).slice(0, 10)) throw new Error(`Older ${kind} PMI observation retained`);
   Object.assign(metric, {
     displayValue: actual.toFixed(1), value: actual, change: "50 为荣枯线", dataDate,
-    signal: actual > 50 ? "制造业扩张" : "制造业收缩",
-    interpretation: "S&P Global（原Markit）美国制造业PMI，50为扩张分界；与ISM制造业PMI口径互相印证，月度发布且初值/终值可能修订。",
-    source: { label: "S&P Global US Manufacturing PMI (mql5 经济日历)", url },
+    signal: actual > 50 ? `${kind}扩张` : `${kind}收缩`,
+    interpretation: `S&P Global（原Markit）美国${kind}PMI，50为扩张分界；与 ISM 是不同编制方与样本，作为该行业的独立交叉验证，月度发布且初值/终值可能修订。`,
+    source: { label: `S&P Global US ${kind} PMI (mql5 经济日历)`, url },
     lastAttemptStatus: "updated", lastSuccessAt: new Date().toISOString(),
   });
-  auditResults.usMfgPmi = "updated";
+  auditResults[id] = "updated";
 }
 
 if (frequencies.has("monthly")) {
-  checks.push(updateUsMfgPmi()
-    .then(() => "US manufacturing PMI updated from mql5")
-    .catch((error) => { auditResults.usMfgPmi = "manual"; return `US manufacturing PMI kept for manual verification: ${error.message}`; }));
+  for (const cfg of [
+    { slug: "markit-manufacturing-pmi", id: "usMfgPmi", name: "美国制造业PMI(S&P Global)", kind: "制造业" },
+    { slug: "markit-services-pmi", id: "usServicesPmi", name: "美国服务业PMI(S&P Global)", kind: "服务业" },
+  ]) {
+    checks.push(updateSpGlobalPmi(cfg)
+      .then(() => `${cfg.name} updated from mql5`)
+      .catch((error) => { auditResults[cfg.id] = "manual"; return `${cfg.name} kept for manual verification: ${error.message}`; }));
+  }
 }
 if (frequencies.has("quarterly")) {
   auditResults.quarterly="manual_verification_required";

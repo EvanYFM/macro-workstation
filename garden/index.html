@@ -193,6 +193,7 @@ main{max-width:1120px;margin:0 auto;padding:116px 48px 0}
 .da ul{margin:10px 0 0;padding-left:20px}
 .da li{font-size:14.0px;line-height:1.9;color:var(--charcoal);margin:5px 0}
 .da .da-note{margin-top:12px;font-size:12.0px;color:var(--gray)}
+.vlogic article .vcaveat{margin-top:10px;font-size:12.0px;line-height:1.75;color:var(--gray);border-left:2px solid var(--line-strong);padding-left:9px}
 .vlogic .arr{font-style:normal;color:var(--gray);text-align:center;padding-top:26px;font-size:15.0px}
 .vlogic article{padding-top:18px}
 .vlogic article .no{font-family:var(--serif);font-size:14.0px;font-weight:600;color:var(--cinnabar)}
@@ -215,6 +216,7 @@ main{max-width:1120px;margin:0 auto;padding:116px 48px 0}
 .evrow .esrc a{color:var(--gray);text-decoration:none;border-bottom:1px dotted var(--gray)}
 .evrow .esrc a:hover{color:var(--ink);border-bottom-color:var(--ink)}
 .evrow .ein{font-size:13.5px;color:var(--gray);line-height:1.75}
+.evrow .ein .oi{display:inline-block;margin-top:5px;padding-left:8px;border-left:2px solid var(--line-strong);font-size:12.5px}
 .evrow .ein .ihint{display:inline-block;width:5px;height:5px;border:1px solid var(--cinnabar);
   border-radius:50%;margin-left:6px;vertical-align:2px}
 
@@ -452,7 +454,8 @@ function ev(id, note){
   if (!it) return null;
   return { id: id, name: it.name, value: it.displayValue || it.value, change: it.change,
     date: it.dataDate, status: it.status || 'missing', health:it.healthStatus, source: it.source,
-    interpretation: note || it.interpretation || '', signal: it.signal };
+    interpretation: note || it.interpretation || '', signal: it.signal,
+    openInterestRead: it.openInterestRead };
 }
 function mEv(m){
   return { id: m.id, name: m.name, value: m.displayValue, change: m.change,
@@ -517,6 +520,7 @@ var VAR_DEFS = [
     watch: S.liquiditySummary.watch,
     evidence: sarr([ev('walcl','\u7f8e\u8054\u50a8\u57fa\u7840\u8d27\u5e01\u4f9b\u7ed9\u7684\u5468\u9891\u5e95\u5ea7\u3002'),
       ev('reserves','\u94f6\u884c\u4f53\u7cfb\u53ef\u7528\u51c6\u5907\u91d1\u3002'),
+      ev('bankCredit','H.8 \u94f6\u884c\u4fe1\u8d37\u603b\u989d\uff1b\u4e0e\u51c6\u5907\u91d1\u540c\u770b\uff0c\u53ef\u533a\u5206\u8d44\u91d1\u6ede\u7559\u94f6\u884c\u4f53\u7cfb\u8fd8\u662f\u5df2\u88ab\u6295\u653e\u3002'),
       ev('rrp','\u8d27\u5e01\u57fa\u91d1\u505c\u6cca\u5728\u7f8e\u8054\u50a8\u7684\u6d41\u52a8\u6027\u7f13\u51b2\u3002'),
       ev('sofrIorb','\u9694\u591c\u878d\u8d44\u76f8\u5bf9\u51c6\u5907\u91d1\u5229\u7387\u7684\u538b\u529b\u3002'),
       ev('proxy','\u5e7f\u4e49\u91d1\u878d\u6761\u4ef6\u76f8\u5bf9\u653f\u7b56\u5229\u7387\u7684\u677e\u7d27\u3002'),
@@ -549,16 +553,68 @@ var VAR_DEFS = [
     '<span class="hm-hide">\u7f6e\u4fe1\u5ea6 <b>' + esc(S.confidence) + '</b></span>';
 })();
 
+/* 状态标题由可得读数直接构造。过期证据只降级为显式时效提示（v.caveat），
+   不再把整个变量替换成「证据不足」占位文案——过期读数仍是我们手上最新的读数，
+   直接标注日期比清空结论更有用。 */
+function varHeadline(v){
+  var f={}; v.evidence.forEach(function(e){ f[e.id]=e; });
+  var num=function(id){ var n=parseFloat(f[id] && f[id].value); return Number.isFinite(n)?n:null; };
+  var dv=function(id){ return f[id] && f[id].value ? f[id].value : '\u2014'; };
+  if (v.id==='growth'){
+    var g=num('gdpnow'), ms=[num('ismMfg'), num('usMfgPmi')].filter(function(x){ return x!=null; });
+    var avg=ms.length ? ms.reduce(function(a,b){ return a+b; },0)/ms.length : null;
+    var dir = g==null ? '\u589e\u957f\u8bfb\u6570\u5f85\u8865'
+      : g>2.5 ? '\u589e\u957f\u52a8\u80fd\u504f\u5f3a' : g>1 ? '\u589e\u957f\u6e29\u548c\u6269\u5f20'
+      : g>0 ? '\u589e\u957f\u63a5\u8fd1\u505c\u6ede' : '\u589e\u957f\u5df2\u8f6c\u6536\u7f29';
+    return dir + (g!=null ? '\uff08GDPNow '+g.toFixed(1)+'%\uff09' : '') +
+      (avg==null ? '' : '\uff0c\u5236\u9020\u4e1a\u666f\u6c14'+(avg>50?'\u5904\u4e8e\u6269\u5f20\u533a':'\u4ecd\u5728\u6536\u7f29\u533a')+'\uff08PMI \u5747\u503c '+avg.toFixed(1)+'\uff09');
+  }
+  if (v.id==='inflation'){
+    var c=num('cpi'), p=num('pce');
+    var lvl = c==null ? '\u901a\u80c0\u8bfb\u6570\u5f85\u8865'
+      : c>3.2 ? '\u901a\u80c0\u4ecd\u9ad8\u4e8e\u76ee\u6807' : c>2.5 ? '\u901a\u80c0\u9ad8\u4e8e\u76ee\u6807\u4f46\u8fb9\u9645\u56de\u843d'
+      : c>2 ? '\u901a\u80c0\u63a5\u8fd1\u76ee\u6807' : '\u901a\u80c0\u5df2\u56de\u843d\u81f3\u76ee\u6807\u9644\u8fd1';
+    var pr=[]; if(c!=null) pr.push('CPI '+c.toFixed(1)+'%'); if(p!=null) pr.push('PCE '+p.toFixed(1)+'%');
+    return lvl + (pr.length ? '\uff08'+pr.join(' / ')+'\uff09' : '') + (f['cpiNowcast'] ? '\uff0cNowcast \u63d0\u4f9b\u53d1\u5e03\u524d\u65b9\u5411' : '');
+  }
+  if (v.id==='monetary'){
+    var u2=f['ust2'], pct=u2 ? parseFloat(u2.change) : NaN;
+    var dir = !Number.isFinite(pct) ? '\u653f\u7b56\u8def\u5f84\u5f85\u5b9a\u4ef7\u9a8c\u8bc1'
+      : pct>0 ? '\u653f\u7b56\u9884\u671f\u8fb9\u9645\u6536\u7d27' : pct<0 ? '\u653f\u7b56\u9884\u671f\u8fb9\u9645\u8f6c\u677e' : '\u653f\u7b56\u9884\u671f\u57fa\u672c\u6301\u5e73';
+    return '2Y '+dv('ust2')+(u2&&u2.change?'\uff08'+u2.change+'\uff09':'')+'\uff0c'+dir;
+  }
+  if (v.id==='fiscal'){
+    var t='\u957f\u7aef\u4f9b\u7ed9\u4e0e\u627f\u63a5\u9700\u6301\u7eed\u9a8c\u8bc1';
+    if (f['ust10']) t='10Y '+dv('ust10')+(f['ust30']?'\u300130Y '+dv('ust30'):'')+'\uff0c'+t;
+    if (f['tga']) t=t+'\uff08TGA '+dv('tga')+'\uff09';
+    return t;
+  }
+  if (v.id==='liquidity') return S.liquiditySummary.state;
+  if (v.id==='dollar'){
+    var dx=f['dxy'], p2=dx ? parseFloat(dx.change) : NaN;
+    var d = !Number.isFinite(p2) ? '\u7f8e\u5143\u65b9\u5411\u5f85\u8bfb\u6570'
+      : p2>0 ? '\u7f8e\u5143\u8d70\u5f3a\u6536\u7d27\u79bb\u5cb8\u6761\u4ef6' : p2<0 ? '\u7f8e\u5143\u504f\u5f31\u7f13\u89e3\u5916\u90e8\u7ea6\u675f' : '\u7f8e\u5143\u57fa\u672c\u6301\u5e73';
+    return 'DXY '+dv('dxy')+(dx&&dx.change?'\uff08'+dx.change+'\uff09':'')+'\uff0c'+d;
+  }
+  return v.state;
+}
 VAR_DEFS.forEach(function(v){
-  /* Only observations older than 2 weeks (or missing entirely) invalidate the
-     state; fresher-than-that data still supports a readable summary. */
-  var bad=v.evidence.filter(function(e){return e.status!=='fresh'||e.health==='failed'||e.health==='manual';});
-  var hard=bad.filter(function(e){
+  var off=v.evidence.filter(function(e){ return e.status!=='fresh'||e.health==='failed'||e.health==='manual'; });
+  v.offCount=off.length;
+  v.freshCount=v.evidence.length-off.length;
+  v.state=varHeadline(v);
+  /* 超过 2 周的观察在时效提示里点名，并说明方向以哪些项为主。 */
+  var hard=off.filter(function(e){
     var d=Date.parse(e.date||'');
     return !Number.isFinite(d) || (Date.now()-d)>14*86400000;
   });
-  if (hard.length){v.state='证据不足：'+hard.length+'项过期或缺失';v.summary='保留原观察供参考，等待新数据确认当前状态。';}
-  if(v.id==='monetary' && !bad.length)v.state='短端利率变化需与会议定价共同验证';
+  if (off.length){
+    v.caveat='\u65f6\u6548\u63d0\u793a\uff1a' + off.map(function(e){
+      return e.name + '\uff08' + (e.period||e.date||'\u672a\u63a5\u5165') + '\uff09';
+    }).join('\u3001') + '\u5df2\u8d85\u51fa\u89c2\u5bdf\u7a97\u53e3' +
+      (hard.length ? '\uff0c\u5176\u4e2d ' + hard.length + ' \u9879\u8d85\u8fc7 2 \u5468' : '') +
+      '\uff1b\u4e0a\u65b9\u7ed3\u8bba\u4ee5\u672a\u8fc7\u671f\u8bfb\u6570\u4e3a\u4e3b\uff0c\u8fc7\u671f\u9879\u4fdd\u7559\u6700\u65b0\u53ef\u5f97\u503c\u4f9b\u53c2\u8003\u3002';
+  }
 });
 /* ---------- 标签页 ---------- */
 var TABS = [{id:'overview', label:'\u516d\u53d8\u91cf\u603b\u89c8'}]
@@ -698,7 +754,8 @@ function renderVariable(v){
 
   h += '<section class="rv d1">';
   h += '<div class="vlogic">' +
-    '<article><span class="no">01</span><span class="tt">\u72b6\u6001</span><p>' + esc(v.summary) + '</p></article><i class="arr">\u2192</i>' +
+    '<article><span class="no">01</span><span class="tt">\u72b6\u6001</span><p>' + esc(v.summary) + '</p>' +
+      (v.caveat ? '<p class="vcaveat">' + esc(v.caveat) + '</p>' : '') + '</article><i class="arr">\u2192</i>' +
     '<article><span class="no">02</span><span class="tt">\u4f20\u5bfc</span><p>' + esc(v.transmission) + '</p></article><i class="arr">\u2192</i>' +
     '<article><span class="no">03</span><span class="tt">\u4e0b\u4e00\u9a8c\u8bc1</span><p>' + esc(v.watch) + '</p></article>' +
     '</div></section>';
@@ -799,8 +856,10 @@ function renderVariable(v){
 }
 /* 变量页数据分析：按变量把最新数据拼成简短叙述，只引用 fresh 数据。 */
 function dataAnalysis(v){
-  var fresh = v.evidence.filter(function(e){ return e.status === 'fresh' && e.value != null && e.value !== '\u672a\u8bfb\u53d6'; });
-  if (!fresh.length || fresh.length * 2 < v.evidence.length) return '';
+  /* 只要有可得读数就给出解释。过期项在末尾时效提示里点名，不再整块跳过——
+     「数据偏旧」是可披露的口径问题，不是放弃解释的理由。 */
+  var usable = v.evidence.filter(function(e){ return e.value != null && e.value !== '' && e.value !== '\u672a\u8bfb\u53d6'; });
+  if (!usable.length) return '';
   var f = {}; v.evidence.forEach(function(e){ f[e.id] = e; });
   var num = function(id){ var n = parseFloat(f[id] && f[id].value); return Number.isFinite(n) ? n : null; };
   var dt = function(id){ return f[id] ? (f[id].period || f[id].date || '') : ''; };
@@ -810,45 +869,78 @@ function dataAnalysis(v){
     if (g != null) s.push('亚特兰大联储 GDPNow 预估 ' + g.toFixed(1) + '%（' + dt('gdpnow') + '），' + (g > 2 ? '指向增长偏强，收紧门槛较高' : g > 0 ? '增长温和，需硬数据确认' : '已进入收缩区间，需警惕衰退交易'));
     if (m != null) s.push('ISM 制造业 PMI ' + m.toFixed(1) + '（' + dt('ismMfg') + '），' + (m > 50 ? '制造业处于扩张区' : '制造业仍在收缩区'));
     if (um != null) s.push('美国制造业 PMI（S&P Global）' + um.toFixed(1) + '（' + dt('usMfgPmi') + '），与 ISM 口径互相印证方向');
-    if (f['initialClaims4w']) s.push('初请失业金 4 周均值 ' + f['initialClaims4w'].displayValue + '，劳动力需求需与非农、JOLTS 交叉确认');
+    if (f['initialClaims4w']) s.push('初请失业金 4 周均值 ' + f['initialClaims4w'].value + '，劳动力需求需与非农、JOLTS 交叉确认');
+    var gSyn=[];
+    if (g!=null) gSyn.push(g>2.5?'GDPNow 指向增长偏强':g>0?'GDPNow 指向温和扩张':'GDPNow 指向收缩');
+    if (m!=null) gSyn.push(m>50?'ISM 制造业落在扩张区':'ISM 制造业仍在收缩区');
+    if (gSyn.length) s.push('综合：' + gSyn.join('，') + '。' +
+      (g!=null && m!=null && (g>2.5) !== (m>50)
+        ? '软数据（模型预估）与硬数据（制造业景气）方向不一致，属于典型分化期，宜等非农、零售销售等硬数据确认再定方向。'
+        : '两者方向一致，增长叙事相对清晰，但仍需就业侧确认需求端是否同步。'));
+    s.push('就业侧（非农、失业率、JOLTS、初请）与需求侧（GDPNow、PMI）共同构成增长判断；单看模型预估容易高估动能，单看景气调查容易低估惯性。');
   } else if (v.id === 'inflation'){
     var cpi = f['cpi'], pce = f['pce'], cn = f['cpiNowcast'], be = num('breakeven10');
-    if (cn) s.push('克利夫兰联储 Nowcast 预估 9 月 CPI 环比 ' + cn.displayValue + '、同比 ' + (cn.change || '').replace('12个月 ', '') + '，官方 9 月值发布前以此跟踪方向');
+    if (cn) s.push('克利夫兰联储 Nowcast 预估 9 月 CPI 环比 ' + cn.value + '、同比 ' + (cn.change || '').replace('12个月 ', '') + '，官方 9 月值发布前以此跟踪方向');
     if (cpi) s.push('官方 CPI/核心 CPI ' + cpi.value + '（' + dt('cpi') + '），' + (parseFloat(cpi.value) > 3 ? '同比仍在 3% 上方，压降通胀尚未完成' : '同比已到 3% 附近或以下'));
     if (pce) s.push('PCE/核心 PCE ' + pce.value + '（' + dt('pce') + '），美联储口径的核心通胀需结合 nowcast 看边际方向');
     if (be != null) s.push('10Y Breakeven ' + be.toFixed(2) + '%，' + (be > 2.3 ? '市场长期通胀补偿偏高' : '市场长期通胀补偿温和'));
+    var cNum = cpi ? parseFloat(cpi.value) : NaN, pNum = pce ? parseFloat(pce.value) : NaN;
+    if (Number.isFinite(cNum) && Number.isFinite(pNum)) s.push('综合：CPI ' + cNum.toFixed(1) + '% 与 PCE ' + pNum.toFixed(1) + '% 的差距反映篮子和权重差异，美联储更看重 PCE；' +
+      (cNum > pNum ? 'CPI 高于 PCE 属常见结构（住房权重更高），不必然指向通胀反弹。' : 'PCE 不低于 CPI，需警惕服务价格黏性。'));
+    if (cn) s.push('方向判断以 Nowcast 的环比边际变化为准，同比读数受基数影响大，不宜直接线性外推。');
   } else if (v.id === 'monetary'){
     var u2 = f['ust2'], s3 = f['sofr3m'], tp = f['tips10'], fm = (S.fedMeetings || [])[0];
-    if (u2) s.push('美国 2Y 国债利率 ' + u2.displayValue + '（' + (u2.change || '') + '，' + dt('ust2') + '），短端 ' + ((parseFloat(u2.change) > 0) ? '上行反映紧缩预期升温' : '回落反映宽松预期升温'));
-    if (s3) s.push('三个月 SOFR ' + s3.displayValue + '（' + dt('sofr3m') + '），资金利率锚定政策路径');
+    if (u2) s.push('美国 2Y 国债利率 ' + u2.value + '（' + (u2.change || '') + '，' + dt('ust2') + '），短端 ' + ((parseFloat(u2.change) > 0) ? '上行反映紧缩预期升温' : '回落反映宽松预期升温'));
+    if (s3) s.push('三个月 SOFR ' + s3.value + '（' + dt('sofr3m') + '），资金利率锚定政策路径');
     var o1 = f['ois1y'];
-    if (o1) s.push('1Y 利率掉期 ' + o1.displayValue + '（' + dt('ois1y') + '），未来一年政策路径的定价中枢，与 2Y 的差主要就是期限溢价');
-    if (tp) s.push('10Y TIPS 实际利率 ' + tp.displayValue + '（' + dt('tips10') + '），实际贴现率是长久期资产的共同约束');
+    if (o1) s.push('1Y 利率掉期 ' + o1.value + '（' + dt('ois1y') + '），未来一年政策路径的定价中枢，与 2Y 的差主要就是期限溢价');
+    if (tp) s.push('10Y TIPS 实际利率 ' + tp.value + '（' + dt('tips10') + '），实际贴现率是长久期资产的共同约束');
     if (fm) s.push('下次会议 ' + fm.meetingDate + ' 市场定价 ' + fm.displayProbability + ' 为最可能区间，定价波动本身就是政策不确定性');
+    if (u2 && s3) s.push('综合：2Y ' + u2.value + ' 与 3M SOFR ' + s3.value + ' 的利差反映市场对政策路径与期限溢价的分解；' +
+      (parseFloat(u2.value) > parseFloat(s3.value) ? '2Y 高于 3M，曲线近端已计入后续加息，政策收紧预期尚未逆转。' : '2Y 不高于 3M，近端对进一步收紧的定价有限。'));
+    if (tp) s.push('实际利率（TIPS）是政策与增长共同作用的结果，单看名义利率会混淆通胀预期与实际约束。');
   } else if (v.id === 'fiscal'){
     var au = f['auction-absorption'], tg = f['tga'], u10 = f['ust10'];
-    if (au) s.push('长债拍卖承接 ' + au.displayValue + '（' + dt('auction-absorption') + '），间接投标比例是承接质量的核心观察');
-    if (tg) s.push('TGA ' + tg.displayValue + '（' + dt('tga') + '），财政账户变化直接影响短期净流动性');
-    if (u10) s.push('10Y 利率 ' + u10.displayValue + '，长端方向需区分期限溢价与增长/通胀驱动');
+    if (au) s.push('长债拍卖承接 ' + au.value + '（' + dt('auction-absorption') + '），间接投标比例是承接质量的核心观察');
+    if (tg) s.push('TGA ' + tg.value + '（' + dt('tga') + '），财政账户变化直接影响短期净流动性');
+    if (u10) s.push('10Y 利率 ' + u10.value + '，长端方向需区分期限溢价与增长/通胀驱动');
     s.push('TIC 与发行指引为低频持仓线索，发布后补充核验');
+    if (u10 && tg) s.push('综合：10Y ' + u10.value + ' 与 TGA ' + tg.value + ' 同时观察，可区分「财政抽水推高利率」与「增长/通胀推高利率」；' +
+      'TGA 余额下降对应资金回流银行体系，通常缓解短端压力，但长端更受发行结构与期限溢价支配。');
+    if (au) s.push('拍卖承接质量（间接投标占比、尾部利差）比票面利率本身更能反映长端供需缺口；' +
+      '若承接转弱同时期限溢价上行，长端利率的压力更多来自供给而非增长。');
   } else if (v.id === 'liquidity'){
     var si = f['sofrIorb'], hy = f['hy'], rr = f['reserves'], vx = f['vix'], mv = f['move'];
-    if (si) s.push('SOFR-IORB ' + si.displayValue + '（' + dt('sofrIorb') + '），' + (parseFloat(si.value) > 0 ? '融资价格偏紧，需连续观察' : '融资价格顺畅'));
-    if (rr) s.push('银行准备金 ' + rr.displayValue + '（' + dt('reserves') + '），决定流动性底座');
-    if (hy) s.push('HY OAS ' + hy.displayValue + '（' + dt('hy') + '），信用利差走阔需与 CCC-BBB 分层同步确认');
-    if (vx && mv) s.push('VIX ' + vx.displayValue + '、MOVE ' + mv.displayValue + '，权益与债券波动尚未共振升级前不定义为系统性压力');
+    if (si) s.push('SOFR-IORB ' + si.value + '（' + dt('sofrIorb') + '），' + (parseFloat(si.value) > 0 ? '融资价格偏紧，需连续观察' : '融资价格顺畅'));
+    if (rr) s.push('银行准备金 ' + rr.value + '（' + dt('reserves') + '），决定流动性底座');
+    if (hy) s.push('HY OAS ' + hy.value + '（' + dt('hy') + '），信用利差走阔需与 CCC-BBB 分层同步确认');
+    var bc = f['bankCredit'];
+    if (bc && rr) s.push('银行信贷 ' + bc.value + '（' + dt('bankCredit') + '）与准备金 ' + rr.value + ' 同看：信贷同步扩张说明准备金在被投放，信贷停滞而准备金上升则说明资金滞留在银行体系内、未进入实体，两种情形对风险资产的含义完全不同。');
+    if (vx && mv) s.push('VIX ' + vx.value + '、MOVE ' + mv.value + '，权益与债券波动尚未共振升级前不定义为系统性压力');
+    var cc = f['cccOas'], bb = f['bbbOas'];
+    if (cc && bb) s.push('综合：CCC OAS ' + cc.value + ' 与 BBB OAS ' + bb.value + ' 需同步观察；' +
+      '仅低评级利差走阔属信用分层，投资级同步走阔才更接近广泛信用收缩，两者的差值是判断「局部」还是「系统性」的关键分界。');
+    if (rr && si) s.push('流动性底座（准备金、TGA、ON RRP）决定资金数量的松紧，SOFR-IORB 反映资金价格；数量宽松而价格偏紧通常说明分配环节有问题，而非总量不足。');
   } else if (v.id === 'dollar'){
     var dx = f['dxy'], jy = f['usdjpy'], cn2 = f['usdcnh'];
-    if (dx) s.push('DXY ' + dx.displayValue + '（' + (dx.change || '') + '，' + dt('dxy') + '），' + (parseFloat(dx.change) > 0 ? '美元走强收紧离岸美元条件' : '美元偏弱缓解新兴市场压力'));
-    if (jy) s.push('USDJPY ' + jy.displayValue + '，美日利差与套息交易动向需同步观察');
-    if (cn2) s.push('USDCNH ' + cn2.displayValue + '，离岸人民币压力是对中国资产的直接约束');
+    if (dx) s.push('DXY ' + dx.value + '（' + (dx.change || '') + '，' + dt('dxy') + '），' + (parseFloat(dx.change) > 0 ? '美元走强收紧离岸美元条件' : '美元偏弱缓解新兴市场压力'));
+    if (jy) s.push('USDJPY ' + jy.value + '，美日利差与套息交易动向需同步观察');
+    if (cn2) s.push('USDCNH ' + cn2.value + '，离岸人民币压力是对中国资产的直接约束');
     s.push('跨币种基差未接入，美元融资溢价缺口需另行核验');
+    if (dx && jy) s.push('综合：DXY ' + dx.value + ' 与 USDJPY ' + jy.value + ' 同向走强，说明美元强势由利差驱动、套息交易仍在运行；' +
+      '若两者背离（美元指数走强而日元也走强），通常意味着风险偏好恶化、避险资金回流，性质完全不同。');
+    if (cn2) s.push('USDCNH 是离岸风险偏好的高频温度计，其波动幅度往往大于在岸；对中国资产而言，离岸人民币压力比美元指数本身更直接。');
   }
   if (!s.length) return '';
   var h = '<div class="da">';
   h += '<p class="da-lead">' + esc(s[0]) + '</p>';
   if (s.length > 1) h += '<ul>' + s.slice(1).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
-  h += '<p class="da-note">仅汇总最新可得数据，过期观察不参与判断；数据解释不构成交易指令。</p>';
+  var off = v.evidence.filter(function(e){ return e.status !== 'fresh'; });
+  h += '<p class="da-note">' + (off.length
+    ? '时效提示：' + off.map(function(e){ return e.name + '\uff08' + (e.period || e.date || '\u672a\u63a5\u5165') + '\uff09'; }).join('\u3001') +
+      ' \u5df2\u8d85\u51fa\u89c2\u5bdf\u7a97\u53e3\uff0c\u4e0a\u8ff0\u89e3\u91ca\u4ee5\u5176\u4f59\u6700\u65b0\u8bfb\u6570\u4e3a\u4e3b\uff1b\u8fc7\u671f\u9879\u4ecd\u4e3a\u5f53\u524d\u6700\u65b0\u53ef\u5f97\u503c\u3002'
+    : '\u5168\u90e8\u8bfb\u6570\u5747\u5728\u65f6\u6548\u7a97\u53e3\u5185\u3002') +
+    '\u6570\u636e\u89e3\u91ca\u4e0d\u6784\u6210\u4ea4\u6613\u6307\u4ee4\u3002</p>';
   h += '</div>';
   return h;
 }
@@ -857,12 +949,18 @@ function evRow(e, ins){  var stTxt = e.status === 'stale' ? '\u6ede\u540e' : (e.
   if(e.health==='manual')stTxt='待核验'; if(e.health==='failed')stTxt='更新失败';
   var stCls = e.status === 'stale' ? 'stale' : (e.status === 'missing' ? 'missing' : '');
   var cls = changeClass(e.change);
-  var h = '<div class="evrow' + (ins ? ' has-insight' : '') + '" data-insight="' + (ins ? e.id : '') + '">' +
+  var oi = e.openInterestRead;
+  // Futures carry open interest, which separates new positioning from position
+  // closing — a distinction price alone cannot make. Rendered inline because it
+  // changes how the price move should be read, not just as extra detail.
+  var h = '<div class="evrow' + (ins || oi ? ' has-insight' : '') + '" data-insight="' + (ins || oi ? e.id : '') + '">' +
     '<span class="enm">' + esc(e.name) + '<span class="st ' + stCls + '">' + stTxt + '</span></span>' +
     '<span class="evv">' + esc(e.value) + (e.change && e.change !== '--' ? '<span class="chg ' + cls + '">' + esc(e.change) + '</span>' : '') + '</span>' +
     '<span class="esrc">' + esc(e.date || '\u2014') +
     (e.source ? '<br><a href="' + esc(e.source.url) + '" target="_blank" rel="noreferrer">' + esc(e.source.label) + '</a>' : '') + '</span>' +
-    '<span class="ein">' + esc(e.interpretation) + (ins ? '<i class="ihint" title="\u6307\u6807\u89e3\u91ca\u5361"></i>' : '') + '</span></div>';
+    '<span class="ein">' + esc(e.interpretation) +
+    (oi ? '<br><span class="oi">' + esc(oi.text) + '</span>' : '') +
+    (ins || oi ? '<i class="ihint" title="\u6307\u6807\u89e3\u91ca\u5361"></i>' : '') + '</span></div>';
   return h;
 }
 function bar(label, val, cls){
@@ -1051,8 +1149,11 @@ var INS_LABELS = [
 ];
 function openInsight(id, rowEl){
   var r = S.insights.filter(function(x){ return x.indicatorId === id; })[0];
-  if (!r) return;
   var it = IDX[id] || {};
+  var oi = it.openInterestRead;
+  // Futures rows open the card for the open-interest read even when the id has
+  // no curated insight, so the prism is reachable wherever it is shown.
+  if (!r && !oi) return;
   var name = it.name || id, val = (it.displayValue || '') + (it.change ? ' \u00b7 ' + it.change : '');
   var h = '<div class="dhead"><div><span class="tt">\u6307\u6807\u89e3\u91ca\u5361</span><span class="en">Indicator Note</span></div>' +
     '<button class="dclose" aria-label="\u5173\u95ed\u6307\u6807\u89e3\u91ca\u5361">\u5173\u95ed \u00d7</button></div>' +
@@ -1060,6 +1161,7 @@ function openInsight(id, rowEl){
   INS_LABELS.forEach(function(p){
     if (r[p[0]]) h += '<dt>' + p[1] + '</dt><dd>' + esc(r[p[0]]) + '</dd>';
   });
+  if (oi) h += '<dt>\u6301\u4ed3\u91cf\u89c6\u89d2</dt><dd>' + esc(oi.text) + '</dd>';
   h += '</dl>';
   drawer.innerHTML = h;
   drawer.querySelector('.dclose').addEventListener('click', function(e){ e.stopPropagation(); closeDrawer(); });

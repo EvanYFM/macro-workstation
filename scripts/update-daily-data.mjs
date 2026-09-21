@@ -78,15 +78,37 @@ function price(value, digits = 2, prefix = "") {
 }
 
 async function yahooBatch(symbols) {
-  return new Map(await Promise.all(symbols.map(async symbol=>{
+  // Yahoo rejects Node's TLS fingerprint (403) while allowing curl, the same way
+  // investing.com does, so a curl subprocess is the third attempt. Host fallback
+  // is separate: Yahoo rate-limits per host and one run hit 429 on query1 for
+  // every symbol while query2 answered normally. ^MOVE has no working secondary
+  // source, so without both layers it silently keeps a stale value.
+  const hosts = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"];
+  const headers = { "user-agent": BROWSER_UA, "accept": "application/json" };
+  async function chartText(symbol, host) {
+    const url = 'https://' + host + '/v8/finance/chart/' + encodeURIComponent(symbol) + '?range=3mo&interval=1d';
     try {
-      const response=await fetchWithRetry('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?range=3mo&interval=1d',{ headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36", "accept": "application/json" } },3);
-      const data=(await response.json()).chart.result?.[0];
-      if(!data?.timestamp?.length)throw new Error('No quote rows');
-      const rows=data.timestamp.map((t,i)=>({date:new Date(t*1000).toISOString().slice(0,10),value:data.indicators.quote[0].close[i]})).filter(r=>Number.isFinite(r.value));
-      if(rows.length<2)throw new Error('Insufficient quote history');
-      return [symbol,{...rows.at(-1),previous:rows.at(-2).value,rows,contractSymbol:data.meta.symbol}];
-    }catch(error){console.warn(symbol+': '+error.message);return [symbol,null];}
+      return await (await fetchWithRetry(url, { headers }, 2)).text();
+    } catch (error) {
+      const { execFile } = await import("node:child_process");
+      const { promisify } = await import("node:util");
+      const result = await promisify(execFile)("curl", ["-s", "--compressed", "-A", BROWSER_UA, "-H", "accept: application/json", url], { timeout: 45_000, maxBuffer: 20_000_000 });
+      return result.stdout;
+    }
+  }
+  return new Map(await Promise.all(symbols.map(async symbol=>{
+    let lastError;
+    for (const host of hosts) {
+      try {
+        const data=JSON.parse(await chartText(symbol, host)).chart?.result?.[0];
+        if(!data?.timestamp?.length)throw new Error('No quote rows');
+        const rows=data.timestamp.map((t,i)=>({date:new Date(t*1000).toISOString().slice(0,10),value:data.indicators.quote[0].close[i]})).filter(r=>Number.isFinite(r.value));
+        if(rows.length<2)throw new Error('Insufficient quote history');
+        return [symbol,{...rows.at(-1),previous:rows.at(-2).value,rows,contractSymbol:data.meta.symbol}];
+      } catch(error){ lastError=error; }
+    }
+    console.warn(symbol+': '+lastError.message);
+    return [symbol,null];
   })));
 }
 
@@ -345,6 +367,31 @@ function moveLabels({ pctChange5d, pctChange20d, unit }) {
   };
 }
 
+/**
+ * Open-interest prism (audit P3-2). Price direction alone cannot separate new
+ * positioning from position closing — both move the price. Combining price and
+ * open interest yields four distinct regimes. Only futures carry position data
+ * (Futu `future_ex_data.position`), so this returns null for everything else
+ * rather than guessing a direction from price alone.
+ */
+function openInterestRead(value, previous, data) {
+  const oi = data?.openInterest, oiChg = data?.openInterestChange;
+  if (!Number.isFinite(oi) || !Number.isFinite(oiChg) || !Number.isFinite(previous)) return null;
+  const flat = oiChg === 0;
+  const priceUp = value > previous;
+  const regime = flat ? '持仓基本持平，价格变动由存量头寸推动，不构成新增资金证据'
+    : priceUp && oiChg > 0 ? '价格与持仓同增，属新增资金推动，趋势可信度较高'
+    : priceUp && oiChg < 0 ? '价格上涨但持仓减少，多为空头回补，缺乏新增买盘，趋势持续性弱'
+    : !priceUp && oiChg > 0 ? '价格下跌且持仓增加，属新增空头建仓，下行压力有资金支持'
+    : '价格下跌且持仓减少，多为多头平仓离场，而非新空进场';
+  return {
+    openInterest: oi,
+    openInterestChange: oiChg,
+    regime,
+    text: `${regime}（持仓 ${oi.toLocaleString("en-US")}，变动 ${oiChg > 0 ? "+" : ""}${oiChg.toLocaleString("en-US")}）`,
+  };
+}
+
 function makeInstrument(config, data) {
   const [id, name, symbol, group, digits, interpretation] = config;
   if (!data) {
@@ -353,7 +400,16 @@ function makeInstrument(config, data) {
     return { id, name, symbol, value: null, displayValue: "未读取", previous: null, change: "—", pctChange: null, change5d: "—", change20d: "—", pctChange5d: null, pctChange20d: null, dataDate: "未读取", status: "missing", source: sources.yahoo(symbol), interpretation };
   }
   const prior=oldInstrument(id);
-  if(prior?.dataDate && data.date < prior.dataDate.slice(0,10))return {...prior,lastAttemptAt:new Date().toISOString(),lastAttemptStatus:'failed',lastError:'Source observation older than retained value'};
+  // A lower-priority fallback quote must not block the primary source for the
+  // same session. Realtime feeds used to be stamped with the wall-clock date,
+  // which made Friday's close look older than a "today"-stamped fallback and
+  // locked the instrument into lastAttemptStatus=failed while still showing the
+  // fallback's value — a false health alarm on data that was present and
+  // current. The stamping bug is fixed at the source; this keeps an already
+  // retained fallback value from perpetuating it.
+  const priorFromFallback = /国内实时行情|Investing\.com|global-rates/.test(prior?.source?.label ?? '');
+  const incomingIsPrimary = !data.source || /^Yahoo Finance/.test(data.source.label ?? '');
+  if(prior?.dataDate && data.date < prior.dataDate.slice(0,10) && !(priorFromFallback && incomingIsPrimary))return {...prior,lastAttemptAt:new Date().toISOString(),lastAttemptStatus:'failed',lastError:'Source observation older than retained value'};
   const implied = id === "sofr3m" && !data.directRate;
   const value = implied ? 100 - data.value : data.value;
   const previous = implied && Number.isFinite(data.previous) ? 100 - data.previous : data.previous;
@@ -367,7 +423,7 @@ function makeInstrument(config, data) {
   const unit = implied || id === "sofr3m" || id === "ois1y" ? "bp" : "%";
   const { pctChange5d, pctChange20d } = horizonMoves({ rows: series, unit });
   const { change5d, change20d } = moveLabels({ pctChange5d, pctChange20d, unit });
-  return { id, name, symbol, quoteBasis: data.directRate ? (id === "ois1y" ? "回退口径：12M Term SOFR（与 1Y OIS 掉期固定端存在基差，仅供参考）" : "即期 CME Term SOFR 口径（SR3=F 期货隐含报价不可用时的回退，与期货隐含含义不同）") : symbol.endsWith("=F") ? "连续期货；合约月份未核验，换月可能影响比较" : undefined, lastAttemptAt:new Date().toISOString(),lastSuccessAt:new Date().toISOString(),lastAttemptStatus:"updated",value, displayValue: id === "sofr3m" || id === "ois1y" ? `${value.toFixed(digits)}%` : price(value, digits, unitPrefix), previous, change: implied || id === "sofr3m" || id === "ois1y" ? signed((value-previous)*100,1,"bp") : signed(pctChange), pctChange, change5d, change20d, pctChange5d, pctChange20d, dataDate: data.date, status: "fresh", source: data.source ?? sources.yahoo(symbol), interpretation: resolveInterpretation(id, interpretation, data) };
+  return { id, name, symbol, quoteBasis: data.directRate ? (id === "ois1y" ? "回退口径：12M Term SOFR（与 1Y OIS 掉期固定端存在基差，仅供参考）" : "即期 CME Term SOFR 口径（SR3=F 期货隐含报价不可用时的回退，与期货隐含含义不同）") : symbol.endsWith("=F") ? "连续期货；合约月份未核验，换月可能影响比较" : undefined, lastAttemptAt:new Date().toISOString(),lastSuccessAt:new Date().toISOString(),lastAttemptStatus:"updated",value, displayValue: id === "sofr3m" || id === "ois1y" ? `${value.toFixed(digits)}%` : price(value, digits, unitPrefix), previous, change: implied || id === "sofr3m" || id === "ois1y" ? signed((value-previous)*100,1,"bp") : signed(pctChange), pctChange, change5d, change20d, pctChange5d, pctChange20d, dataDate: data.date, status: "fresh", source: data.source ?? sources.yahoo(symbol), interpretation: resolveInterpretation(id, interpretation, data), openInterestRead: openInterestRead(value, previous, data) };
 }
 
 let yahooBySymbol;
@@ -386,25 +442,33 @@ try {
  */
 async function cnQuote(code, { market = "sina", scale = 1 } = {}) {
   const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
-  const date = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" }).slice(0, 10);
+  // Realtime feeds stamp the quote with the SESSION date, not the wall-clock
+  // date. Using today's date made a realtime fallback look newer than Yahoo's
+  // last close (2026-09-21 vs 2026-09-18), so the next run's "observation older
+  // than retained value" guard rejected the Yahoo close and marked the
+  // instrument failed while keeping the realtime value — a ratchet that also
+  // raised a false health alarm on data that was present and current.
+  const today = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" }).slice(0, 10);
+  const asDate = (text) => /(\d{4}-\d{2}-\d{2})/.exec(String(text ?? ""))?.[1] ?? null;
   if (market === "sina") {
     // Sina realtime: GBK body. Overseas futures (hf_*): field 0=latest,
-    // 7=prior settle. FX/global indices (fx_s*, DINIW): field 1=latest, 5=prior close.
+    // 7=prior settle, 12=session date. FX/global indices (fx_s*, DINIW):
+    // field 1=latest, 5=prior close, no date field.
     const url = `https://hq.sinajs.cn/list=${encodeURIComponent(code)}`;
     const buffer = await (await fetchWithRetry(url, { headers: { "user-agent": UA, "referer": "https://finance.sina.com.cn/" } }, 2)).arrayBuffer();
     const fields = new TextDecoder("gbk").decode(buffer).match(/="([^"]*)"/)?.[1]?.split(",") ?? [];
     const isFx = code.startsWith("fx_") || code.startsWith("DINI");
-    // fx_s*/DINI*: 0=time, 1=latest, 5=prior close. hf_*: 0=latest, 7=prior settle.
     const latest = Number(fields[isFx ? 1 : 0]), prior = Number(fields[isFx ? 5 : 7]);
     if (!Number.isFinite(latest) || !Number.isFinite(prior)) throw new Error(`Sina ${code} quote incomplete`);
-    return { date, value: latest / scale, previous: prior / scale, rows: [] };
+    return { date: asDate(fields[12]) ?? today, value: latest / scale, previous: prior / scale, rows: [] };
   }
-  // Tencent: GBK body, "~"-separated fields: 3=latest, 4=prior close.
+  // Tencent: GBK body, "~"-separated fields: 3=latest, 4=prior close,
+  // 30="YYYY-MM-DD HH:MM:SS" session stamp.
   const url = `https://qt.gtimg.cn/q=${encodeURIComponent(code)}`;
   const buffer = await (await fetchWithRetry(url, { headers: { "user-agent": UA, "referer": "https://gu.qq.com/" } }, 2)).arrayBuffer();
   const fields = new TextDecoder("gbk").decode(buffer).match(/="([^"]*)"/)?.[1]?.split("~") ?? [];
   if (!Number.isFinite(Number(fields[3])) || !Number.isFinite(Number(fields[4]))) throw new Error(`Tencent ${code} quote incomplete`);
-  return { date, value: Number(fields[3]) / scale, previous: Number(fields[4]) / scale, rows: [] };
+  return { date: asDate(fields[30]) ?? today, value: Number(fields[3]) / scale, previous: Number(fields[4]) / scale, rows: [] };
 }
 
 // Diagnose short histories: weekly (5 sessions) and monthly (20 sessions)
@@ -514,7 +578,7 @@ try {
 const fredIds = [
   "DGS2", "DGS10", "DGS30", "DFII10", "T10YIE", "SOFR", "IORB", "EFFR",
   "RRPONTSYD", "VIXCLS", "BAMLH0A0HYM2", "BAMLH0A3HYC", "BAMLC0A4CBBB", "DCOILWTICO",
-  "WALCL", "WRESBAL", "WTREGEN", "THREEFYTP10",
+  "WALCL", "WRESBAL", "WTREGEN", "THREEFYTP10", "TOTBKCR",
 ];
 // Per-series tolerance: one unreachable series must not wipe out the whole
 // FRED batch (the old all-or-nothing Promise.all turned a single timeout into
@@ -730,6 +794,23 @@ try {
   updateIndicator("walcl", { value:walclRow.value/1_000_000, previous:walclRow.previous/1_000_000, date:walclRow.date }, `$${(walclRow.value/1_000_000).toFixed(3)}tn`, signed((walclRow.value-walclRow.previous)/1_000,0,"bn"));
   updateIndicator("reserves", { value:reservesRow.value/1_000_000, previous:reservesRow.previous/1_000_000, date:reservesRow.date }, `$${(reservesRow.value/1_000_000).toFixed(3)}tn`, signed((reservesRow.value-reservesRow.previous)/1_000,0,"bn"));
 } catch (error) { ["walcl","reserves"].forEach((id)=>indicatorMap.get(id).lastAttemptStatus="failed"); console.warn(error.message); }
+// H.8 total bank credit (TOTBKCR, weekly, $bn). Reserves are the base layer; bank
+// credit is where those reserves turn into actual lending. Reading them together
+// separates "liquidity parked in the banking system" from "liquidity being
+// intermediated", which the reserves/TGA/RRP block alone cannot distinguish.
+try {
+  const bank = fget("TOTBKCR");
+  let item = indicatorMap.get("bankCredit");
+  if (!item) {
+    item = { id:"bankCredit", name:"银行信贷总额", symbol:"H.8 Total Bank Credit", frequency:"周频" };
+    snapshot.indicators.push(item);
+    indicatorMap.set("bankCredit", item);
+  }
+  updateIndicator("bankCredit", { value:bank.value/1_000, previous:bank.previous/1_000, date:bank.date },
+    `$${(bank.value/1_000).toFixed(2)}tn`, signed((bank.value-bank.previous)/1_000,0,"bn"));
+  item.interpretation = "H.8 全部商业银行信贷总额（周频）。准备金是流动性底座，银行信贷是传导出口：信贷同步扩张说明资金在被投放，信贷停滞而准备金上升则说明资金滞留在银行体系内。";
+  item.source = sources.fred("TOTBKCR");
+} catch (error) { console.warn(`bank credit unavailable: ${error.message}`); }
 // TGA: official Treasury daily DTS closes. FRED WTREGEN (weekly average) is
 // the fallback so the indicator still updates if Fiscal Data is unreachable.
 try {

@@ -56,13 +56,33 @@ test('a stale source label cannot outlive the value it describes',()=>{
 
 test('health covers all categories, ages at read time, preserves failed status and deduplicates',()=>{
   const s={indicators:[{id:'x',value:1,dataDate:'2026-09-11'}],marketGroups:[{instruments:[{id:'x',value:1,dataDate:'2026-09-11'}]}],macroPulse:[{name:'增长',metrics:[{id:'pmi',displayValue:'50',dataDate:'2026-06-01',lastAttemptStatus:'manual_verification_required'}]}],treasuryObservations:[{id:'qra',displayValue:'—'}],fedMeetings:[{decisionDate:'2026-09-16',dataDate:'2026-09-12T04:35:00Z'}]};
-  const h=assessSnapshot(s,{sources:[]},'2026-09-14T12:00:00Z');assert.equal(h.total,4);assert.equal(h.counts.missing,1);assert.equal(h.counts.stale,2);assert.match(s.macroPulse[0].conclusion,/待确认/);
+  const h=assessSnapshot(s,{sources:[]},'2026-09-14T12:00:00Z');assert.equal(h.total,4);assert.equal(h.counts.missing,1);assert.equal(h.counts.stale,2);
+  // A stale reading is still the latest one available, so the group must report
+  // it with its date and name the off-window item — not collapse into a
+  // "judgement pending" placeholder that discards the reading entirely.
+  assert.match(s.macroPulse[0].conclusion,/pmi 50/);
+  assert.match(s.macroPulse[0].conclusion,/已超出时效窗口/);
+  assert.doesNotMatch(s.macroPulse[0].conclusion,/待确认|undefined/);
+  assert.equal(s.macroPulse[0].staleCount,1);
+  assert.equal(s.macroPulse[0].freshCount,0);
   assert.equal(assessSnapshot(s,{sources:[]},'2026-10-14').counts.fresh,0);
   s.indicators[0].lastAttemptStatus='failed';assert.equal(assessSnapshot(s,{sources:[]},'2026-09-14').counts.failed,1);
 });
 test('triggered old rule is visible but explicitly needs review',()=>{
   const s={indicators:[{id:'tips',value:2.43,displayValue:'2.43%',dataDate:'2026-09-08',healthStatus:'stale'}],validationRules:[{indicatorId:'tips',operator:'gt',threshold:2.4,validUntil:null}]};
   assert.equal(evaluateRules(s)[0].triggered,true);assert.equal(evaluateRules(s)[0].needsReview,true);
+});
+test('observation-period stamps are aged from the period end, not the period start',()=>{
+  // PCE is stamped with the observation period's START (2026-07-01 for July), so
+  // charging the whole period as lateness flagged July PCE stale on 2026-09-21
+  // while its August release was still days away. Age must run from the period end.
+  const reg={sources:[{id:'macro.pce',target:'macroPulse.inflation.pce',frequency:'monthly',publicationLagDays:35}],frequencies:{monthly:{freshnessDays:45}}};
+  const s={macroPulse:[{name:'通胀',metrics:[{id:'pce',name:'PCE',displayValue:'3.7%',dataDate:'2026-07-01',dateBasis:'observation_period',frequencyKey:'monthly'}]}]};
+  const h=assessSnapshot(s,reg,'2026-09-21T02:00:00Z');
+  assert.equal(h.records[0].status,'fresh');
+  // Past a full extra period plus the release lag it must still go stale, so the
+  // wider window does not hide a genuinely missed release.
+  assert.equal(assessSnapshot(s,reg,'2026-12-01T02:00:00Z').records[0].status,'stale');
 });
 test('SOFR description follows the basis actually used',()=>{
   // sofr3m can be filled either from the future price (implied = 100 - price)
