@@ -54,6 +54,24 @@ node scripts/update-data.mjs --scope=all # 强制全量
 | VIX | CBOE 历史 CSV | FRED VIXCLS | 自动 |
 | Proxy-EFFR | FRBSF CSV | — | 自动 |
 
+### MCP 连接器直连（2026-09-21 新增，自动化链路首选）
+
+WorkBuddy 会话内可直接调金融机构连接器取数，绕开脚本抓取被 403/拦截的问题。**已验证的 Wind EDB 指标代码索引**（更新 latest.json 时直接用）：
+
+| 指标 | Wind EDB 代码 | 官方源 | 备注 |
+| --- | --- | --- | --- |
+| 美债 10Y | `G0000891` | 美国财政部 | 收益率 % |
+| HY OAS | `G1139859` | ICE BofA | 期权调整利差 bp |
+| MOVE | `C7536898` | ICE | 债市波动率 |
+| SOFR（即期） | `M0341926` | 纽约联储 | 与 SR3=F 期货隐含口径不可互比 |
+| KOSPI | `G0348001` | 韩国央行 | 指数点位 |
+| WTI | `M0000005` | ICE 连续结算 | 2026-09-21 已用此源更新（$100.30 @ 9-18） |
+
+- 东财妙想 MCP（`mx_macro_data` 等）与同花顺 iFinD EDB 亦可作宏观序列的备选直连源。
+- **坑：多代码批量提数时部分序列只回 meta 不回 value** → 改用 `beginDate/endDate` 单取，或「搜索并提数」模式逐个取。
+- **ACM 期限溢价无连接器源**（Wind EDB 搜索无结果），保持纽约联储官方源等待发布。
+- 连接器只能在 WorkBuddy 会话/自动化内调用，Node 脚本与 CI 无法直接调 MCP → 每日数据更新已建 WorkBuddy 自动化（每天 18:00）直连取数；脚本管线保留作回退。
+
 ### 富途（Futu）行情接入（2026-09-20 新增，可选链路）
 
 富途 MCP 只作为**行情补位**，位于 Yahoo/腾讯/新浪之后，不替代已稳定的主源。规则：
@@ -143,6 +161,7 @@ node scripts/publish-pages.mjs   # 同步到公开仓 macro-workstation-site 触
 
 ## 六、修订记录
 
+- 2026-09-21（晚间数据修正）：FOMC 10-28 恢复官方 FedWatch 值（46.9% 不变 / 53.1% 加息至 4.00-4.25）、12-9 同步标 `manual`——**根因是决议后 ZQ 主力合约滚动至 12 月（隐含 4.15%）被错误映射到 10 月会议**，自算输出 4.25-4.5 @ 100% 与官方矛盾，`fedPricingStatus=manual_verified`，自算修复前两会议保持 manual。WTI 改用 Wind EDB `M0000005`（ICE 连续结算）$100.30 @ 09-18 fresh。asOf 2026-09-21T18:15+08:00。**运维事故**：发布组合命令被 SIGTERM 中断 + 沙箱拦截 git .git 写操作，两仓 refs/logs 损坏；私有仓按「备份工作区 → mv .git → init → fetch → reset --hard → 恢复数据」重建恢复，公开仓同法重建后重新镜像。教训：**本机沙箱下所有 git 写操作（commit/update-ref/fetch 落盘/rebase）必须走非沙箱模式，且 git 写命令禁与 rm/find 组合在同一条命令里**。
 - 2026-09-21（P2–P3 + 分析层）：**六变量分析层改造**。① 状态标题改由可得读数直接构造（`varHeadline`），过期项降级为显式「时效提示」`v.caveat`，不再把整个变量替换成「证据不足」占位；`dataAnalysis` 去掉「fresh 不足一半就跳过」的门槛，六个变量现在都有 350–470 字分析。② 修掉既有缺陷：证据对象暴露 `value`，分析层却读 `.displayValue`，多句渲染成 `… undefined …`（共 27 处）；CI 新增 `undefined` 与「证据不足」守卫，并断言六变量各有状态与 ≥120 字分析。③ `macroPulse[].conclusion` 改为列出可得读数 + 点名超窗口项。
 - 2026-09-21（P2–P3 + 数据层）：④ **观察期口径修正**：`dateBasis=observation_period` 的序列戳观察期**起点**，把整个周期算作滞后，使 7 月 PCE 在 8 月发布前被误判 stale；改为从观察期**终点**计龄。⑤ 新增 `bankCredit`（FRED `TOTBKCR`，H.8 银行信贷总额）与 `usServicesPmi`（S&P Global 服务业 PMI，mql5）。⑥ 注册表阈值与管线对齐：周频 10→14、事件驱动 14→45（此前两套实现不一致，面板实际读注册表，改管线不生效）。⑦ Yahoo 加 **query2 主机 + curl 子进程**双层回退（Yahoo 对 Node TLS 指纹返回 403）；失败数 13→4，`move` 转 fresh。⑧ 修假告警：实时行情回退用「当天」而非**交易日**作 dataDate，使周五收盘比回退值旧，下一轮把 Yahoo 收盘判为「比保留值旧」并标 `failed`；改为读行情源自带时间戳（腾讯字段 30 / 新浪 `hf_*` 字段 12），并加「低优先级回退不得压过主源」规则。⑨ 富途持仓量棱镜（`openInterestRead`，价格 × 持仓四象限）落地到数据与 UI。实测 dataHealth **fresh 50 / stale 5 / missing 2 / failed 0 / manual 1（58 项）**；`npm test` 33/33。
 - 2026-09-20（发布）：本批改动已推送到线上。公开仓 `main` `9cf7b2f`→`e66e1429`，Pages 构建 `built`，线上 `latestDate=2026-09-20`、snapshotCount=10；线上 `data/latest.json` 与 `run-manifest.json` 的 sha256 与本地构建逐字节一致。因本机封禁 `github.com`，经 REST Git Data API 发布，并据此补充第五节「本机网络限制下的发布路径」。

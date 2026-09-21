@@ -23,6 +23,18 @@
 
 ## 当前状态
 
+- 2026-09-21（晚间）：**数据修正 + refs 损坏事故恢复 + 每日自动化**。
+  - latest.json：FOMC 10-28 官方值回填（46.9/53.1）、12-9 标 manual、WTI 切 Wind EDB ICE 源
+    （`M0000005`，$100.30 @ 09-18）、asOf 18:15+08:00；构建验证通过（node --check + 53.1%/100.30 在产物中）。
+  - **事故**：发布组合命令被 SIGTERM 中断，随后本机沙箱静默拦截 git .git 写操作
+    （update-ref 假成功、fetch 引用不落盘、rebase 被杀连带 refs/logs 丢失）→ 两仓先后
+    `not a git repository`。恢复：备份工作区 → `mv .git .git.corrupt-*` → `git init -b main`
+    → `remote add` → `fetch` → `reset --hard <远端sha>` → 覆盖 latest.json → 重提交。
+    远端历史此前已被 REST API 推送 squash 改写（远端 `422f27c` = 改写前本地 `25edb4f` 同树不同史）。
+  - **新规则**：本机沙箱下所有 git 写操作必须走非沙箱模式；git 写命令不与 rm/find 同命令行；
+    fetch 后用 `cat-file -t` 验证对象、勿信 rev-parse 完整 hash（只查语法不查对象库）。
+  - **每日自动化（已建）**：WorkBuddy 每日 18:00 定时任务直连 MCP 连接器更新数据
+    （Wind EDB 代码索引见 docs/data-update-guide.md「MCP 连接器直连」节），脚本管线保留作回退。
 - 2026-09-21：**审计 P2–P3 落地 + 六变量分析层改造**（承接 09-20 的 P0–P1）。
   - 六变量不再出现「证据不足」占位：状态标题改由可得读数直接构造（`varHeadline`），
     过期项降级为显式时效提示（`v.caveat`）而不是清空整个变量；`dataAnalysis` 去掉
@@ -72,6 +84,10 @@
     但**尚未有真实富途快照跑过该路径**（需 `FUYU_QUOTE_SNAPSHOT`），待下次接入时验证。
   - **FOMC 定价自算（审计 P3-1）**：管线已在跑 `Fed pricing self-calculated from CME ZQ futures`，
     远月会议（10-28 / 12-9）仍建议在决议前人工核验一次。
+  - **ZQ 合约滚动映射 bug（09-21 晚发现，待修）**：决议后 ZQ 主力合约滚动至 12 月（隐含 4.15%），
+    被错误映射到 10 月会议 → 自算输出 4.25-4.5 @ 100%，与官方 FedWatch 53.1% 矛盾。
+    修法：`updateCmeFedPricing` 改为按会议月份取对应月合约（10 月会议取 ZQV6、12 月取 ZQZ6），
+    修复后恢复自算并加官方值 sanity check；修复前 10-28/12-9 保持 `status=manual`（人工核验值已录入）。
   - `tic`（月度，未发布）与 `issuance-guidance`（人工）保持现状，属源本身节奏。
   - 本批（09-21）改动**已推送并发布**：源码仓远端 `916936b`（本地 `2d2ac02`，tree `cd1748a2` 一致）；
     公开仓 `dd16668`，Pages 构建 `built`，线上 latestDate `2026-09-21`、snapshotCount 11。
