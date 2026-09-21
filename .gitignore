@@ -53,3 +53,6 @@ next-env.d.ts
 
 # 调试残留
 tmp-*
+
+.git.corrupt-*/
+.recover-backup-*/
