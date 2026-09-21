@@ -73,6 +73,10 @@
   - **FOMC 定价自算（审计 P3-1）**：管线已在跑 `Fed pricing self-calculated from CME ZQ futures`，
     远月会议（10-28 / 12-9）仍建议在决议前人工核验一次。
   - `tic`（月度，未发布）与 `issuance-guidance`（人工）保持现状，属源本身节奏。
-  - 本批（09-21）改动**尚未推送**，推送前需按硬性规则先向用户确认。
+  - 本批（09-21）改动**已推送并发布**：源码仓远端 `916936b`（本地 `2d2ac02`，tree `cd1748a2` 一致）；
+    公开仓 `dd16668`，Pages 构建 `built`，线上 latestDate `2026-09-21`、snapshotCount 11。
+  - 注意：本机 `http://127.0.0.1:5407` 代理已失效，改为直连 `api.github.com`。
+    推送脚本必须把「文件列表基线（本地 commit）」与「父提交（远端 HEAD）」拆成两个参数，
+    因为远端历史已被前几次 API 推送 squash 改写。
   - 09-20 那批**已推送**：本地 `20c129a`→`153c444`，远端经 REST Git Data API 落地为
     单 commit `7fb278a0`（tree `75efaf65` 与本地一致），后追加文档提交至 `8a670e0`。
