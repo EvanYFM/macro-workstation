@@ -23,6 +23,20 @@
 
 ## 当前状态
 
+- 2026-09-22（每日自动化）：**自算覆盖官方值事故复发 → 管线守卫落地**。
+  - 09-22 18:00 自动化运行中，`updateCmeFedPricing` 再次把 ZQ 自算值（4.25–4.5 @ 100%）
+    写入 10-28 会议、覆盖官方核验值——即 09-21 登记的合约滚动映射 bug 复发。
+  - 处置：latest.json 回退官方值（46.9 / 53.1，status=manual）；dataHealth 记录源标签同步；
+    09-21 / 09-22 两个 history 归档修正为当日最终发布状态（09-15 归档为当时真实状态，保留）。
+  - **守卫**：`updateCmeFedPricing` 现检测近端会议 `source.label` 含「核验」或
+    `healthStatus=manual` 时跳过自算、置 `fedPricingStatus=manual_verified`——按月合约映射
+    修复（10 月会议取 ZQV6、12 月取 ZQZ6）落地并清除核验标记后自算才恢复。
+  - 实测 dataHealth **fresh 52 / stale 3 / missing 2 / failed 0 / manual 1（58 项）**；`npm test` 33/33。
+  - 已发布：私有仓 `935faf8`，公开仓 `c4eb4f7`（本地与远端 tree `4ebfd69e` 一致），
+    site-check CI + Pages 构建均 success，线上 asOf 2026-09-22、snapshotCount 12。
+  - 注：本次自动化会话中 Wind EDB / 东财妙想 MCP 连接器均未挂载（工具检索无结果），
+    全量走脚本管线成功；连接器直连链路待下次会话验证可用性。
+
 - 2026-09-21（晚间）：**数据修正 + refs 损坏事故恢复 + 每日自动化**。
   - latest.json：FOMC 10-28 官方值回填（46.9/53.1）、12-9 标 manual、WTI 切 Wind EDB ICE 源
     （`M0000005`，$100.30 @ 09-18）、asOf 18:15+08:00；构建验证通过（node --check + 53.1%/100.30 在产物中）。
