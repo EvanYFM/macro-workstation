@@ -83,6 +83,18 @@ async function updateCmeFedPricing() {
   const meetings = (snapshot.fedMeetings ?? []).filter((m) => m.decisionDate >= new Date().toISOString().slice(0, 10)).sort((a, b) => a.decisionDate.localeCompare(b.decisionDate));
   const next = meetings[0];
   if (!next) throw new Error("No upcoming FOMC meeting in snapshot");
+  // AGENTS.md 待办：ZQ 主力合约滚动错位（应按会议月份取 ZQV6/ZQZ6）修复前，
+  // 人工核验的官方 FedWatch 值禁止被自算覆盖——检测到核验来源直接跳过自算。
+  if (next.source?.label?.includes("核验") || next.healthStatus === "manual") {
+    snapshot.fedPricingStatus = {
+      provider: next.source?.label ?? CME_FED_SOURCE.label,
+      status: "manual_verified",
+      checkedAt: new Date().toISOString(),
+      message: "近端会议为人工核验官方 FedWatch 值；自算按月合约映射修复前不覆盖（AGENTS.md 待办）。",
+    };
+    auditResults.fedMeetings = "manual";
+    return;
+  }
   const d = new Date(next.decisionDate + "T12:00:00Z");
   const monthDays = new Date(d.getUTCFullYear(), d.getUTCMonth() + 1, 0).getUTCDate();
   const daysToMeeting = Math.round((d - new Date()) / 86_400_000);
