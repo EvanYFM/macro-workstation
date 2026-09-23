@@ -102,6 +102,10 @@ const siteCheck = path.join(pagesDir, ".github", "workflows", "site-check.yml");
 assert(existsSync(siteCheck), "deploy-repo site-check.yml not emitted");
 const yml = readFileSync(siteCheck, "utf8");
 assert(yml.includes("name: site-check") && yml.includes("Verify published site"), "site-check.yml looks wrong");
+const deployYml = path.join(pagesDir, ".github", "workflows", "deploy.yml");
+assert(existsSync(deployYml), "deploy-repo deploy.yml not emitted");
+const deployYmlText = readFileSync(deployYml, "utf8");
+assert(/deploy:\s*\n\s*needs:\s*build/.test(deployYmlText), "deploy.yml lost its needs:build gate");
 
 console.log(`[ci-check-pages] OK · data ${manifest.latestDate} · ui=${manifest.ui} · history ${hist.length} 份`);
 

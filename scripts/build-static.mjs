@@ -247,6 +247,13 @@ async function main() {
     await readFile(path.join(gardenDir, "site-check.yml"), "utf8"),
     "utf8",
   );
+  // Same assertions, wired as a pre-publish gate (deploy: needs: build) so a
+  // failing check blocks the Pages deployment instead of only reporting after it.
+  await writeFile(
+    path.join(pagesDir, ".github", "workflows", "deploy.yml"),
+    await readFile(path.join(gardenDir, "deploy.yml"), "utf8"),
+    "utf8",
+  );
 
   await assertAssetsExist(indexHtml, pagesDir);
   const absoluteRefs = findAbsoluteRefs(indexHtml);
