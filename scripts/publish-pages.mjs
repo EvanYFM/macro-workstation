@@ -76,9 +76,13 @@ async function main() {
   if(await exists(path.join(publicDir,"run-manifest.json"))){
     assertHistory(JSON.parse(await readFile(path.join(publicDir,"run-manifest.json"),"utf8")),JSON.parse(await readFile(path.join(pagesDir,"run-manifest.json"),"utf8")));
   }
-  // 2. Mirror: remove everything except .git, then copy the fresh build.
+  // 2. Mirror: remove everything except repo housekeeping files, then copy the fresh build.
+  //    .gitignore must be preserved: it is not part of dist/pages, so the mirror would delete
+  //    it every run — and validatePublicTree would then reject the next run for a missing
+  //    allowlist entry (2026-09-23: this broke `npm run publish` end to end).
+  const preserve = new Set([".git", ".gitignore"]);
   for (const entry of await readdir(publicDir)) {
-    if (entry === ".git") continue;
+    if (preserve.has(entry)) continue;
     await rm(path.join(publicDir, entry), { recursive: true, force: true });
   }
   await cp(pagesDir, publicDir, { recursive: true, verbatimSymlinks: false });
