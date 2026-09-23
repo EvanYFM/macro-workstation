@@ -93,15 +93,55 @@ $ node scripts/publish-pages.mjs --no-push
 
 ---
 
-# P0-2 站点仓加发布门禁
+# P0-2 让已写好的发布门禁真正生效
 
-**问题**：`macro-workstation-site`（GitHub `c4eb4f7`）只有 `site-check.yml`，无 deploy workflow、无 `needs:` 依赖 → GitHub Pages 直服 `main`，**push 即上线，校验失败不拦任何事**。
+**问题（实测，比"缺门禁"更严重）**：
 
-**修法**：把 Pages 来源从「分支」改为「GitHub Actions」，用 `deploy: needs: build` 把关。4 步在源码仓 + 1 步手动设置。
+| 仓库 | Pages 方式 | deploy.yml | 最近运行结论 |
+|---|---|---|---|
+| `macro-workstation-site` | `legacy` / `main/` | **不存在** | — |
+| `futures-workstation` | `legacy` / `main/` | 有，`needs: build` | **completed / skipped** |
+| `digital-garden` | `legacy` / `main/` | 有，`needs: build` | **completed / skipped** |
 
-> ⚠️ **顺序很重要，不能颠倒**：必须先把 `deploy.yml` 推上去并**成功跑过一次 build**，才能切换 Pages 来源。否则切换后没有任何成功产物，**站点会 404**。
+三个仓的 `PAGES_DEPLOY_ENABLED` 仓库变量**都不存在**。而两个 `deploy.yml` 的 build job 都带：
 
-### 步骤 1 · 新增模板 `garden/deploy.yml`
+```yaml
+  build:
+    if: vars.PAGES_DEPLOY_ENABLED == 'true'
+```
+
+变量不存在 → 条件为假 → build 被跳过 → `deploy: needs: build` 也被跳过 → **整个 workflow 每次都是 `completed/skipped`**。
+
+**结论：`futures-workstation` 和 `digital-garden` 的发布门禁是写了但从未生效的死代码，保护力为零。** 三个站点的 Pages 都是 `legacy` 分支直发 —— `push` 即上线。
+
+> 这比"没有门禁"更危险：**它看起来有门禁**。任何人事后翻 `.github/workflows/` 都会以为发布已被把关。
+
+**修法分两种情况**：
+
+| 仓库 | 动作 |
+|---|---|
+| `futures-workstation`、`digital-garden` | **激活即可** —— `deploy.yml` 已正确，只需设置变量 + 切换 Pages 来源 |
+| `macro-workstation-site` | **补一个 `deploy.yml`**（照抄 `digital-garden` 的，含 build / deploy 两 job）+ 设置变量 + 切换 Pages 来源 |
+
+### 步骤 1 · 设置 `PAGES_DEPLOY_ENABLED`（三个仓都要）
+
+```bash
+for r in macro-workstation-site futures-workstation digital-garden; do
+  gh variable set PAGES_DEPLOY_ENABLED --body true --repo "EvanYFM/$r"
+done
+```
+
+验证：
+
+```bash
+gh api repos/EvanYFM/digital-garden/actions/variables --jq '.variables[] | .name + "=" + .value'
+```
+
+> 这个变量被设计成"总开关"，好处是出问题时可以立刻置 `false` 停掉 Actions 部署。**代价是它默认关着，而没人记得打开 —— 这就是这批门禁集体失效的原因。** 建议在设置它的同一步，把"变量已设为 true"写进 `AGENTS.md`，否则下次重建仓库会重演。
+
+### 步骤 2 · `macro-workstation-site` 补 `deploy.yml`
+
+照抄 `digital-garden/.github/workflows/deploy.yml` 的结构（已验证可用），把校验步骤换成 macro 站点的断言 —— 即源码仓 `garden/site-check.yml` 里那套。为此在源码仓新增模板 `garden/deploy.yml`：
 
 ```yaml
 name: verified-pages
@@ -120,15 +160,16 @@ concurrency:
 
 jobs:
   build:
+    if: vars.PAGES_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: "22"
+          node-version: '22'
 
       # 与 site-check.yml 同源的断言，在发布前执行 —— 本补丁的核心
-      - name: Verify before publishing
+      - name: Validate before publishing
         run: |
           node <<'EOF'
           const { readFileSync, existsSync, readdirSync } = require('fs');
@@ -162,7 +203,6 @@ jobs:
         with:
           path: .
 
-  # 关键：发布依赖校验结果。校验失败 → 不上线。
   deploy:
     needs: build
     runs-on: ubuntu-latest
@@ -182,7 +222,7 @@ jobs:
 - `!html.includes('__HEALTH__')` — 该占位符在构建产物中实测出现 **0 次**（`build-static.mjs` 已替换），安全
 - `manifest.checkedAt === latest.asOf` — 实测两者均为 `2026-09-22T18:03:14+08:00`，相等。且**这本就是站点仓现有 `site-check.yml` 在用的断言**，非新造
 
-### 步骤 2 · `build-static.mjs` 生成该文件
+### 步骤 3 · `build-static.mjs` 生成该文件
 
 在 `scripts/build-static.mjs` 第 242-248 行那段（`// Deploy-repo guard`）之后追加：
 
@@ -193,7 +233,7 @@ jobs:
   );
 ```
 
-### 步骤 3 · 放行白名单（`publish-guards.mjs:9`）
+### 步骤 4 · 放行白名单（`publish-guards.mjs:9`）
 
 不带上这一步，publish 会被自己的守护拒绝。把 `\.github\/workflows\/site-check\.yml|` 改为：
 
@@ -201,7 +241,7 @@ jobs:
 \.github\/workflows\/(?:site-check|deploy)\.yml|
 ```
 
-### 步骤 4 · `ci-check-pages.mjs` 补断言
+### 步骤 5 · `ci-check-pages.mjs` 补断言
 
 在现有断言（第 101-104 行）之后追加：
 
@@ -214,11 +254,11 @@ assert(/deploy:\s*\n\s*needs:\s*build/.test(dy), "deploy.yml lost its needs:buil
 
 这条断言本身就是围栏：防止后续有人删掉 `needs: build` 让门禁悄悄失效。
 
-### 步骤 5 ·（手动）切换 Pages 来源
+### 步骤 6 ·（手动）切换 Pages 来源
 
 见文末「Pages 来源切换：具体怎么点」。
 
----
+> ⚠️ **顺序不可颠倒**：先设置变量、推 `deploy.yml`、**确认 `verified-pages` 成功跑过一次**，最后才切 Pages 来源。否则切换后没有成功产物，**站点会 404**。
 
 # P0-3 `pre-push` 钩子（仅覆盖源码仓）
 
@@ -389,10 +429,17 @@ trading-system（私有源，唯一真相源）  →  futures-workstation（公�
 
 这是 P0-2 的第 5 步，也是唯一必须手动完成的一步。
 
-### 前置条件（务必先满足）
+### 前置条件（务必先满足，缺一个都会 404）
 
-`deploy.yml` 已推送，且 **Actions 标签页里能看到 `verified-pages` 成功跑过一次 build job**。
+| # | 条件 | 怎么确认 |
+|---|---|---|
+| 1 | `PAGES_DEPLOY_ENABLED` 变量已设为 `true` | `gh api repos/EvanYFM/<repo>/actions/variables --jq '.variables[].name'` |
+| 2 | `deploy.yml` 已推送 | 仓库 `.github/workflows/` 里能看到它 |
+| 3 | **`verified-pages` 已成功跑过一次，且 build 不是 skipped** | Actions 标签页里最近一次运行是**绿色 ✓**（若显示灰色 skipped，说明变量没生效，回到条件 1） |
+
 **顺序颠倒会让站点 404** —— 切到 Actions 后若没有成功产物，Pages 没有可服务的内容。
+
+> 条件 3 特别容易漏：变量没设置时 workflow 会"成功"以 `skipped` 结束，看起来像跑过了。**必须点进去确认 build job 是 success 而不是 skipped。**
 
 ### 操作步骤
 
@@ -430,8 +477,9 @@ Settings → Pages → Source 改回 **Deploy from a branch** → 选 `main` / `
 |---|---|---|---|
 | 1 | P0-1 修复 `publish-pages.mjs` | `node scripts/publish-pages.mjs --no-push` 全链通过 | ✅ **已完成并验证** |
 | 2 | `docs/data-update-guide.md` 第五节降级 REST 路径 | 默认改回 `npm run publish` | ⬜ 待确认 |
-| 3 | P0-2 站点仓 deploy 门禁（步骤 1-4） | `ci-check-pages` 出现 deploy.yml 断言 | ⬜ |
-| 4 | P0-2 步骤 5 切换 Pages 来源 | 故意造失败 → deploy job 被跳过、线上未变 | ⬜ |
+| 3 | P0-2 步骤 1 设置 `PAGES_DEPLOY_ENABLED=true`（三仓） | `gh api` 能读到该变量，且 `verified-pages` 下次运行 build 是 success 而非 skipped | ⬜ |
+| 4 | P0-2 步骤 2-5 为 `macro-workstation-site` 补 `deploy.yml` | `ci-check-pages` 出现 deploy.yml 断言 | ⬜ |
+| 5 | P0-2 步骤 6 切换 Pages 来源（三仓） | 故意造失败 → deploy job 被跳过、线上未变 | ⬜ |
 | 5 | P0-3 pre-push 钩子 | 故意提交语法错误 → push 被拦 | ⬜ |
 | 6 | P1-1 测试列表同源 | CI 输出出现 5 个测试文件 | ⬜ |
 | 7 | P1-2 lint + type | CI 出现 Lint / tsc 步骤 | ⬜ |
