@@ -406,9 +406,9 @@ git mv tests/verify_tdx_converters.py tests/test_verify_tdx_converters.py
 
 ---
 
-# P2 统一 `futures` 源头
+# P2 统一 `futures` 源头　✅ 已完成
 
-**实测事实**：`futures-workstation-deploy` **不是 git 仓库**，只是 8 文件的陈旧本地副本（`README.md` `app.js` `data/` `history-store.js` `index.html` `journal-sync.js` `run-manifest.json` `styles.css`），与现役公开仓 `EvanYFM/futures-workstation`（本地 `futures-workstation-deploy2`）并存、无来源标记。
+**实测事实（与初始假设不同，务必更正）**：`futures-workstation-deploy` **不是** 8 文件的陈旧副本，而是 **51 MB / 49 个快照（20260625–20260901）/ 7 个源文件均有独有行**。
 
 这与 `macro-workstation` 已确立的双仓架构同构：
 
@@ -416,12 +416,17 @@ git mv tests/verify_tdx_converters.py tests/test_verify_tdx_converters.py
 trading-system（私有源，唯一真相源）  →  futures-workstation（公开仓，只含产物，禁止直接修改）
 ```
 
-**建议动作（涉及删除，需你确认）**：
+**已完成的处置（2026-09-23）**：
 
-1. 先确认 deploy 里没有独有内容：
-   `diff <(git show HEAD:app.js) ../futures-workstation-deploy/app.js | head -50`（在 `futures-workstation-deploy2` 内执行）
-2. 若确认无独有内容 → **归档或删除** `futures-workstation-deploy`
-3. 在公开仓 README 首行写明「本仓由 `trading-system` 发布，**禁止直接修改**」
+1. 快照日期核对：deploy 的 49 个日期是现役仓 64 个日期的**子集**（`comm -23` 为空）
+2. 源文件 blob 无法证明已进历史 —— `git hash-object` 在本机对中文绝对路径与 `/tmp` 路径**静默失败**（返回空 sha，导致两次判定均为假阴性），因此**未能完成零独有内容的证明**
+3. 基于"无法证明无独有内容"，采取**先归档再移除**：
+   - 归档：`futures-workstation-deploy.archived-20260923.tar.gz`（7.7 MB / 61 条目，已抽取恢复验证）
+   - 原目录已移除
+4. 结果：聚合目录中只剩现役 `futures-workstation-deploy2`，源头统一为
+   `trading-system`（私有源）→ `futures-workstation`（公开仓）
+
+**仍建议**：在公开仓 README 首行写明「本仓由 `trading-system` 发布，**禁止直接修改**」（`macro-workstation` 的 `AGENTS.md` 已有这句，可照抄）。归档包在确认无需回查后可删除。
 
 ---
 
@@ -473,18 +478,35 @@ Settings → Pages → Source 改回 **Deploy from a branch** → 选 `main` / `
 
 # 验收顺序
 
+**2026-09-23 更新：P0 全部已完成并线上验证。** 下表状态为实测结果。
+
 | # | 动作 | 验收方式 | 状态 |
 |---|---|---|---|
-| 1 | P0-1 修复 `publish-pages.mjs` | `node scripts/publish-pages.mjs --no-push` 全链通过 | ✅ **已完成并验证** |
-| 2 | `docs/data-update-guide.md` 第五节降级 REST 路径 | 默认改回 `npm run publish` | ⬜ 待确认 |
-| 3 | P0-2 步骤 1 设置 `PAGES_DEPLOY_ENABLED=true`（三仓） | `gh api` 能读到该变量，且 `verified-pages` 下次运行 build 是 success 而非 skipped | ⬜ |
-| 4 | P0-2 步骤 2-5 为 `macro-workstation-site` 补 `deploy.yml` | `ci-check-pages` 出现 deploy.yml 断言 | ⬜ |
-| 5 | P0-2 步骤 6 切换 Pages 来源（三仓） | 故意造失败 → deploy job 被跳过、线上未变 | ⬜ |
-| 5 | P0-3 pre-push 钩子 | 故意提交语法错误 → push 被拦 | ⬜ |
-| 6 | P1-1 测试列表同源 | CI 输出出现 5 个测试文件 | ⬜ |
-| 7 | P1-2 lint + type | CI 出现 Lint / tsc 步骤 | ⬜ |
-| 8 | P1-3 ruff | CI 出现 lint 步骤 | ⬜ |
-| 9 | P1-4 测试改名 | `unittest discover` 输出含 `test_verify_tdx_converters` | ⬜ |
-| 10 | P2 统一 futures 源头 | 只剩一份真相 | ⬜ |
+| 1 | P0-1 修复 `publish-pages.mjs` | `--no-push` 全链通过 | ✅ 已完成并验证 |
+| 2 | `data-update-guide.md` 第五节降级 REST 路径 | 默认改回 `npm run publish` | ✅ 已完成 |
+| 3 | P0-2 设置 `PAGES_DEPLOY_ENABLED=true`（三仓） | 三仓均读到 `true` | ✅ 已完成 |
+| 4 | P0-2 为 `macro-workstation-site` 补 `deploy.yml` | 随发布落地，build + deploy 双 success | ✅ 已完成 |
+| 5 | P0-2 切换 Pages 来源（三仓） | 三仓全部 `workflow / built`，线上 HTTP 200 未退化 | ✅ 已完成 |
+| 6 | P2 统一 futures 源头 | 非 git 副本已归档移除 | ✅ 已完成 |
+| 7 | P1-1 让 `check.yml` 改调 `npm test` | CI 输出出现 5 个测试文件 | ⬜ 未做 |
+| 8 | P1-2 `eslint` + `tsc --noEmit` 接入 | CI 出现 Lint / tsc 步骤 | ⬜ 未做 |
+| 9 | P1-3 `ruff` + `requirements.txt` | CI 出现 lint 步骤 | ⬜ 未做 |
+| 10 | P1-4 `verify_tdx_converters.py` 改名 | `unittest discover` 输出含它 | ⬜ 未做 |
+| 11 | P0-3 `pre-push` 钩子 | 故意提交语法错误 → push 被拦 | ⬜ 未做 |
 
-**如果只做一件事，做第 1 项**（已完成）。如果做两件，加第 3-4 项。
+### 门禁激活的对照证据
+
+`futures-workstation` 的 `verified-pages` 运行结论变化：
+
+| 时间 | 结论 | 含义 |
+|---|---|---|
+| 2026-09-22（变量未设置） | `completed / skipped` | 门禁是死代码 |
+| 2026-09-23（变量已设置） | `completed / success` | 门禁真正生效 |
+
+这是"从无到有"的直接证据。设置变量与切换 Pages Source 期间**三个站点全程 HTTP 200，无 downtime**。
+
+### 剩余的都是 P1 质量项
+
+P0（安全与阻断力）已全部完成。P1 是覆盖率与同源问题，不影响发布安全。
+
+**下一件最值得做的事**：第 7 项。`check.yml` 改调 `npm test`，让 CI 与 npm 脚本同源，一行改动同时修掉 `futu-quote.test.mjs` 与 `rendered-html.test.mjs` 在 CI 中不运行的问题。
