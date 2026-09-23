@@ -125,19 +125,30 @@ WorkBuddy 会话内可直接调金融机构连接器取数，绕开脚本抓取�
 ## 五、发布
 
 ```bash
-node scripts/publish-pages.mjs   # 同步到公开仓 macro-workstation-site 触发 Pages
+npm run publish      # = npm test && node scripts/publish-pages.mjs
 ```
+
+**不要绕过 `publish-pages.mjs` 直接推公开仓** —— 它自带全部发布守护：`assertTarget`（远端必须是指定公开仓）· `assertClean`（工作树必须干净）· `validatePublicTree`（公开产物白名单 + 凭证正则）· `assertHistory`（禁止历史回退）· `ci-check-pages`（DOM 级渲染断言）。手工推送会把这些全部跳过。加 `--no-push` 可只校验并本地提交、不推送。
 
 发布后核验线上 `dataHealth` 面板与 latestDate，不得以本地成功替代线上核验。公开仓只放静态站点与数据，**密钥、Cookie、个人数据一律不得进入**。
 
 **run-manifest 同步规则（AGENTS.md 硬性规则）**：每次 republish，`run-manifest.json` 的 `latestDate` / `snapshotDates` / `snapshotCount` 三字段必须直接从数据 meta 复制（build-static.mjs 自动派生），发布后核对线上 manifest 与 `public/data/` 一致；禁止手工编辑或沿用旧值。
 
-### 本机网络限制下的发布路径（2026-09-20 固化）
+### 备用路径：REST Git Data API 手工发布（仅当 `github.com` 不可达时）
 
-本机沙箱代理封禁 `github.com:443`（CONNECT 返回 502），只放行 `api.github.com`。
-因此 `publish-pages.mjs` **不可用**——它内含 `git fetch` / `git pull --rebase` / `git push`，必然失败。
+> **2026-09-23 更新**：`github.com:443` 已恢复可达（实测 HTTP 200，`git push` 正常），
+> 本节降级为**备用**。默认请走上面的 `npm run publish`。
+>
+> **为什么强调备用**：本节的手工流程**一道守护都没有**。它绕过 `git push`，任何钩子与
+> 分支保护都不触发；白名单、凭证扫描、历史保护全部依赖人工记得执行。2026-09-20 至
+> 09-23 期间它被当作默认路径使用，与此同时发布链实际处于「守护已写、但不在执行路径上」
+> 的状态。
+>
+> 另附 2026-09-23 实际中断记录：公开仓被网页端上传了白名单外的
+> `CI_GATES_PATCH.md`，`validatePublicTree` 在 mirror 阶段前直接拒绝发布 —— 这正是
+> 白名单按设计工作的表现。
 
-替代流程：
+以下流程仅在 `github.com` 再次不可达时使用：
 
 1. 跑守卫（直接从 `publish-guards.mjs` import，绕开脚本的网络步骤）：
    `validatePublicTree("dist/pages")` + `assertHistory(线上 manifest, 构建 manifest)`
