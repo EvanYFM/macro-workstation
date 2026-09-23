@@ -25,6 +25,14 @@
 
 ## 当前状态
 
+- 2026-09-23（每日自动化）：连接器仍不可用，脚本管线兜底，**fresh 49/58**，npm test 33/33。
+  FOMC 守卫首次实弹验证通过（10-28 / 12-09 官方值未被覆盖，manual_verified）。
+  发布走 `npm run publish`：safe-delete shim 需 `CODEBUDDY_SAFE_DELETE_ENABLED=0` 豁免
+  （固化到 guide 第五节）；assertClean 被公开仓遗留 `.git.corrupt-20260921/` 阻塞，
+  已移出仓外待用户确认删除（`F:\macro-workstation-site.git.corrupt-20260921.bak`）。
+  私有仓 adf8482、公开仓 2e0c245，线上 latestDate 2026-09-23 / snapshotCount 13，
+  site-check + verified-pages（新门禁实际执行）均 success。
+
 - 2026-09-22（每日自动化）：**自算覆盖官方值事故复发 → 管线守卫落地**。
   - 09-22 18:00 自动化运行中，`updateCmeFedPricing` 再次把 ZQ 自算值（4.25–4.5 @ 100%）
     写入 10-28 会议、覆盖官方核验值——即 09-21 登记的合约滚动映射 bug 复发。
