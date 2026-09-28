@@ -50,13 +50,22 @@ const checks = [];
 const auditResults={};
 
 /* FOMC pricing from CME 30-Day Federal Funds futures (ZQ), FedWatch-style
-   self-calculation. CME's own pages block scripted clients outright, but the
-   underlying ZQ quote is on Yahoo (via curl; Node fetch gets 403 there too).
-   Algorithm: implied month-average EFFR = 100 - ZQ price; split the meeting
-   month into pre/post decision days and solve the +25bp probability from
-   E[post] = (implied*30 - effr_mid*pre)/post. Distributions beyond the near
-   contract are NOT fabricated — farther meetings stay manual. */
+   self-calculation. CME's own pages block scripted clients outright, and
+   Yahoo only carries the continuous front contract (ZQ=F) — per-month
+   contracts (ZQV26.CME / ZQZ6.CME / ZQV6.CME …) all return 404
+   (tested 2026-09-28) — so the contract's anchor month cannot be read
+   directly and must be time-gated:
+   • within ~2 weeks of a decision, liquidity concentrates on the meeting
+     month and the front contract IS that month → decision-day split applies;
+   • earlier, the roll is unpredictable — the 2026-09-21 bug was exactly
+     this: the front contract had rolled to DEC while the near meeting was
+     OCT, and the naive split printed +25bp @100% vs the official 53.1%.
+   Outside the window, and whenever the result contradicts a verified
+   official FedWatch value, we refuse to write and keep the manual value. */
 const CME_FED_SOURCE = { label: "CME 30-Day Fed Funds Futures（FedWatch 算法自算）", url: "https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html" };
+const FOMC_SELF_CALC_WINDOW_DAYS = 14;
+const FOMC_VERIFIED_FRESH_DAYS = 7;
+const FOMC_SANITY_PROB_GAP_PP = 25;
 async function updateCmeFedPricing() {
   const chartUrl = "https://query1.finance.yahoo.com/v8/finance/chart/ZQ%3DF?range=10d&interval=1d";
   let body = "";
@@ -83,32 +92,49 @@ async function updateCmeFedPricing() {
   const meetings = (snapshot.fedMeetings ?? []).filter((m) => m.decisionDate >= new Date().toISOString().slice(0, 10)).sort((a, b) => a.decisionDate.localeCompare(b.decisionDate));
   const next = meetings[0];
   if (!next) throw new Error("No upcoming FOMC meeting in snapshot");
-  // AGENTS.md 待办：ZQ 主力合约滚动错位（应按会议月份取 ZQV6/ZQZ6）修复前，
-  // 人工核验的官方 FedWatch 值禁止被自算覆盖——检测到核验来源直接跳过自算。
-  if (next.source?.label?.includes("核验") || next.healthStatus === "manual") {
+
+  const d = new Date(next.decisionDate + "T12:00:00Z");
+  const daysToMeeting = Math.round((d - new Date()) / 86_400_000);
+
+  // Guard A — a freshly verified official FedWatch value always wins, so the
+  // verified line is not churned by futures noise the same week it was checked.
+  const isVerified = next.source?.label?.includes("核验") || next.source?.label?.includes("FedWatch");
+  const verifiedAgeDays = next.checkedAt ? (Date.now() - new Date(next.checkedAt).getTime()) / 86_400_000 : Infinity;
+  if (isVerified && verifiedAgeDays < FOMC_VERIFIED_FRESH_DAYS) {
     snapshot.fedPricingStatus = {
       provider: next.source?.label ?? CME_FED_SOURCE.label,
       status: "manual_verified",
       checkedAt: new Date().toISOString(),
-      message: "近端会议为人工核验官方 FedWatch 值；自算按月合约映射修复前不覆盖（AGENTS.md 待办）。",
+      message: `近端会议为人工核验官方 FedWatch 值（${verifiedAgeDays.toFixed(1)} 天前核验，${FOMC_VERIFIED_FRESH_DAYS} 天新鲜窗口内）；自算不覆盖。`,
     };
     auditResults.fedMeetings = "manual";
     return;
   }
-  const d = new Date(next.decisionDate + "T12:00:00Z");
-  const monthDays = new Date(d.getUTCFullYear(), d.getUTCMonth() + 1, 0).getUTCDate();
-  const daysToMeeting = Math.round((d - new Date()) / 86_400_000);
-  // Within ~2 weeks of the decision the liquid ZQ contract has rolled to the
-  // post-meeting month, so implied maps linearly onto the whole-month rate.
-  // Earlier than that the near contract is the meeting month itself and the
-  // decision-day split applies.
-  let ePost;
-  if (daysToMeeting <= 14) ePost = implied;
-  else {
-    const pre = d.getUTCDate() - 1;
-    const post = monthDays - pre;
-    ePost = (implied * monthDays - mid * pre) / post;
+
+  // Guard B — outside the self-calc window the front contract's anchor month
+  // is unpredictable (see header). Refuse to write instead of guessing wrong;
+  // keep whatever verified value exists and re-stamp it manual.
+  if (daysToMeeting > FOMC_SELF_CALC_WINDOW_DAYS) {
+    next.healthStatus = "manual";
+    next.interpretation = `决议尚有 ${daysToMeeting} 天，超出自算窗口（决议前 ${FOMC_SELF_CALC_WINDOW_DAYS} 天内 ZQ 主连才锚定会议月；Yahoo 无月合约，2026-09-28 实测 ZQV26.CME 等全部 404）。${isVerified ? "保留人工核验官方值，待窗口内自算或再次人工核验。" : "请人工核验 CME FedWatch。"}`;
+    snapshot.fedPricingStatus = {
+      provider: next.source?.label ?? CME_FED_SOURCE.label,
+      status: "manual_verified",
+      checkedAt: new Date().toISOString(),
+      message: `决议前 ${daysToMeeting} 天超出 ${FOMC_SELF_CALC_WINDOW_DAYS} 天自算窗口（主连锚定月不可靠），保留现值。`,
+    };
+    auditResults.fedMeetings = "manual";
+    return;
   }
+
+  // Self-calc window: the front contract anchors the meeting month. Implied
+  // month-average EFFR = 100 - price; pre-decision days are approximated by
+  // the current EFFR band midpoint (same assumption FedWatch makes), and the
+  // +25bp probability is solved from E[post].
+  const monthDays = new Date(d.getUTCFullYear(), d.getUTCMonth() + 1, 0).getUTCDate();
+  const pre = d.getUTCDate() - 1;
+  const post = monthDays - pre;
+  const ePost = (implied * monthDays - mid * pre) / post;
   let p25 = (ePost - mid) / 0.25;
   let p50 = 0;
   if (p25 > 1) { p50 = Math.min((ePost - (mid + 0.25)) / 0.25, 1); p25 = 1 - p50; }
@@ -119,17 +145,38 @@ async function updateCmeFedPricing() {
   if (p50 > 0.0001) ranges.push({ lower: lo + 0.5, upper: lo + 0.75, probability: Number((p50 * 100).toFixed(1)), previousDayProbability: null, previousWeekProbability: null });
   const modal = ranges.reduce((a, b) => a.probability >= b.probability ? a : b);
 
+  // Guard C — cross-check against the same meeting's verified official value:
+  // a different modal range, or the same range with a >25pp gap, is the
+  // signature of another anchor mismatch → refuse the write, keep official.
+  if (isVerified && Array.isArray(next.targetRanges) && next.targetRanges.length) {
+    const officialModal = next.targetRanges.reduce((a, b) => (a?.probability ?? 0) >= (b?.probability ?? 0) ? a : b);
+    const sameRange = officialModal.lower === modal.lower && officialModal.upper === modal.upper;
+    const probGap = Math.abs((officialModal.probability ?? 0) - modal.probability);
+    if (!sameRange || probGap > FOMC_SANITY_PROB_GAP_PP) {
+      snapshot.fedPricingStatus = {
+        provider: next.source?.label ?? CME_FED_SOURCE.label,
+        status: "manual_verified",
+        checkedAt: new Date().toISOString(),
+        message: `自算与官方核验值冲突（官方 modal ${officialModal.lower}–${officialModal.upper} @ ${officialModal.probability}% vs 自算 ${modal.lower}–${modal.upper} @ ${modal.probability}%，${sameRange ? `概率差 ${probGap.toFixed(1)}pp` : "modal 区间错位"}）——疑似主连锚定错位，拒写保留官方值。`,
+      };
+      auditResults.fedMeetings = "manual";
+      return;
+    }
+  }
+
   Object.assign(next, {
     meetingDate: next.decisionDate, decisionDate: next.decisionDate,
     probabilityBasis: "target_rate_distribution", targetRanges: ranges,
     displayProbability: modal.probability.toFixed(1) + "%",
     dataDate: new Date().toISOString(), sourceUpdatedAt: new Date().toISOString(),
     checkedAt: new Date().toISOString(), source: CME_FED_SOURCE, confidence: "中",
-    interpretation: `基于 30 天联邦基金期货（ZQ 最新 ${price.toFixed(3)}，隐含月均 EFFR ${implied.toFixed(3)}%）按 FedWatch 算法自算：最可能区间 ${modal.lower.toFixed(2)}–${modal.upper.toFixed(2)}%，概率 ${modal.probability.toFixed(1)}%。近月合约为准；之前来源的日/周对比不适用于自算口径。`,
+    interpretation: `基于 30 天联邦基金期货（ZQ 最新 ${price.toFixed(3)}，隐含月均 EFFR ${implied.toFixed(3)}%）按 FedWatch 算法自算（决议前 ${FOMC_SELF_CALC_WINDOW_DAYS} 天窗口内，主连锚定会议月）：最可能区间 ${modal.lower.toFixed(2)}–${modal.upper.toFixed(2)}%，概率 ${modal.probability.toFixed(1)}%。pre 决议日按当前 EFFR 区间中点 ${mid.toFixed(3)}% 近似。`,
   });
-  // Farther meetings: CME blocks scripted access and no far-contract feed is
-  // wired, so keep prior data but mark manual instead of implying freshness.
+  // Farther meetings: no far-contract feed is wired, so keep prior data but
+  // mark manual instead of implying freshness — unless the farther meeting
+  // carries a verified official value, which we leave untouched.
   for (const farther of meetings.slice(1)) {
+    if (farther.source?.label?.includes("核验") || farther.source?.label?.includes("FedWatch")) continue;
     farther.healthStatus = "manual";
     farther.interpretation = "远月合约未接入自动计算；CME 官方页面对脚本封锁，请人工打开 FedWatch 工具核验后更新。";
   }

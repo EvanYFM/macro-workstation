@@ -115,6 +115,7 @@ WorkBuddy 会话内可直接调金融机构连接器取数，绕开脚本抓取�
 | OAS/SOFR 指标 stale 但 `lastAttemptStatus=updated` | 数据发布时效 | 等官方下一天发布，勿重跑硬刷 |
 | ISM 项 `manual_verification_required` | 设计行为 | 月度人工核验后更新数值 |
 | `Fed probabilities retained: 403` | ZQ=F 被拦（2026-09-15 实测：Yahoo 对 curl 也返回 HTML 质询页，Stooq 不可用） | 数值保留上次 checkedAt 的快照不写坏；决议日前必须人工核验 CME FedWatch；决议公布后次日更新会自动重算 |
+| `Fed pricing self-calculated` 但 `fedMeetings=manual` | **2026-09-28 起的正常行为**：决议距今天 >14 天（自算窗口外，主连锚定月不可靠）或官方核验值在 7 天新鲜窗口内 | 无需处理；进入决议前 14 天窗口且核验值过期后自算自动接管；自算与官方值冲突（modal 错位/概率差>25pp）时会拒写并在 fedPricingStatus.message 说明 |
 | `TGA source switched from FRED WTREGEN ... at YYYY-MM-DD` | 口径切换（设计行为） | 正常；确认 `indicators.tga.seriesBreak` 已写入，跨断点比较别把两种口径当同一序列 |
 | `Source label drift: <id> — label YYYY-MM-DD, dataDate YYYY-MM-DD` | 来源标签过期，数值本身正常 | 检查该源的 source 赋值是否被条件判断跳过；这是"数值刷新了、标签没改"，必须修 |
 | `Futu snapshot: applied N/M, rejected K` | 富途补位部分生效 | rejected 项看是否 `unsupported`（富途没有）vs `validation_failed`（名称/区间/合约月校验不过）；后者说明映射写错 |
@@ -178,6 +179,8 @@ npm run publish      # = npm test && node scripts/publish-pages.mjs
 会被并入前两类，两者数字不一致属正常。
 
 ## 六、修订记录
+
+- 2026-09-28（晚间，ZQ bug 修复）：**FOMC 自算三防线落地**（`updateCmeFedPricing` 重写）。① 自算仅在决议前 **≤14 天**窗口运行（窗口外 ZQ 主连锚定月不可预测——9-21 事故根因），拒写并保留人工值；② 官方核验值 7 天新鲜窗口内不覆盖；③ 自算 modal 与官方核验值 modal 区间错位或概率差 >25pp 时拒写（Guard C）。实测：Yahoo 无 ZQ 月合约（ZQV26.CME/ZQZ6.CME/ZQV6.CME/ZQZ2026.CME 全 404），Investing Fed Rate Monitor 持续 403；窗口外拒写 ✓、放开窗口复现锚定错位时 Guard C 拦截「4.25-4.5 @100% vs 官方 53.1%」✓。10-14 起进入 10-28 会议自算窗口。
 
 - 2026-09-23（每日自动化）：连接器仍不可用（Wind EDB / 东财妙想未挂载），脚本管线全程兜底，
   **fresh 49/58** 达标，npm test 33/33。FOMC 守卫首次实弹验证：10-28（46.9/53.1）与 12-09
