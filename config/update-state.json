@@ -1,14 +1,14 @@
 {
   "version": 1,
-  "lastRunAt": "2026-09-23T10:14:35.321Z",
+  "lastRunAt": "2026-09-28T10:15:12.641Z",
   "lastCheckedAt": {
     "market_daily": "2026-09-09T08:43:21.397Z",
     "daily": "2026-09-09T08:43:21.397Z",
     "weekly": "2026-09-09T08:43:21.397Z",
-    "event": "2026-09-23T10:14:35.321Z"
+    "event": "2026-09-28T10:15:12.641Z"
   },
   "lastSelection": {
-    "scope": "auto",
+    "scope": "all",
     "frequencies": [
       "market_daily",
       "daily",
@@ -85,32 +85,32 @@
     "usServicesPmi": "updated",
     "usMfgPmi": "updated",
     "macro.unemployment": "updated",
-    "macro.nfp": "updated",
     "macro.pce": "updated",
-    "macro.cpi": "updated",
+    "macro.nfp": "updated",
     "macro.realConsumption": "updated",
-    "macro.initialClaims4w": "updated",
+    "macro.cpi": "updated",
     "macro.jolts": "updated",
+    "macro.initialClaims4w": "updated",
     "macro.ismMfg": "manual",
     "macro.ismServices": "manual",
     "event": "updated"
   },
   "lastAttemptAt": {
-    "market_daily": "2026-09-23T10:14:35.321Z",
-    "daily": "2026-09-23T10:14:35.321Z",
-    "weekly": "2026-09-23T10:14:35.321Z",
-    "monthly": "2026-09-23T10:14:35.321Z",
-    "quarterly": "2026-09-23T10:14:35.321Z",
-    "event": "2026-09-23T10:14:35.321Z"
+    "market_daily": "2026-09-28T10:15:12.641Z",
+    "daily": "2026-09-28T10:15:12.641Z",
+    "weekly": "2026-09-28T10:15:12.641Z",
+    "monthly": "2026-09-28T10:15:12.641Z",
+    "quarterly": "2026-09-28T10:15:12.641Z",
+    "event": "2026-09-28T10:15:12.641Z"
   },
   "lastSuccessAt": {
-    "event": "2026-09-23T10:14:35.321Z"
+    "event": "2026-09-28T10:15:12.641Z"
   },
   "retryAfter": {
-    "market_daily": "2026-09-23T11:14:35.321Z",
-    "daily": "2026-09-23T11:14:35.321Z",
-    "weekly": "2026-09-23T11:14:35.321Z",
-    "monthly": "2026-09-23T11:14:35.321Z",
-    "quarterly": "2026-09-24T10:14:35.321Z"
+    "market_daily": "2026-09-28T11:15:12.641Z",
+    "daily": "2026-09-28T11:15:12.641Z",
+    "weekly": "2026-09-28T11:15:12.641Z",
+    "monthly": "2026-09-28T11:15:12.641Z",
+    "quarterly": "2026-09-29T10:15:12.641Z"
   }
 }
