@@ -14,26 +14,17 @@
 
 任何执行数据更新的 agent，动手前必须先读 [`docs/data-update-guide.md`](docs/data-update-guide.md)：环境前置、数据源总表（主源/回退）、异常判读与发布核验都在那里。
 
-## 默认运行（Garden静态前端）
+## 运行（Garden 静态前端）
 
-默认生产前端是 `garden/index.html`，零依赖构建。运行 `node scripts/build-static.mjs`，验证运行 `npm test`。React/vinext仅在明确需要时使用，验证命令 `npm run test:react`。
+要求 Node.js ≥ 22.13，**零 npm 依赖**。
 
-## React可选开发运行
-
-要求 Node.js ≥ 22.13。
-
-```powershell
-npm install
-npm run dev
-```
-
-访问 `http://localhost:3006/`。
+2026-10-03 起 React/RSC 双轨退役（接入以来零次发布、CI 从未覆盖，见 build-static.mjs 头注）。
+唯一前端为 `garden/index.html` 单文件版：运行 `node scripts/build-static.mjs` 构建，`npm test` 验证。
 
 ## 验证
 
 ```powershell
-npm test        # 数据/发布回归 + 默认Garden静态构建验证
-npm run lint
+npm test        # 数据/发布回归 + Garden静态构建验证
 ```
 
 ## 数据更新

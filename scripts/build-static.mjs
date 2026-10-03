@@ -27,10 +27,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { deepStrictEqual } from "node:assert/strict";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const clientDir = path.join(root, "dist", "client");
-const serverEntry = path.join(root, "dist", "server", "index.js");
 const pagesDir = path.join(root, "dist", "pages");
-const uiMode = process.env.UI === "react" ? "react" : "garden";
 const gardenDir = path.join(root, "garden");
 const dataDir = path.join(root, "public", "data");
 const pagesUrl = (process.env.PAGES_URL ?? "https://evanyfm.github.io/macro-workstation-site").replace(/\/$/, "");
@@ -83,51 +80,12 @@ async function buildGardenIndex() {
   return html;
 }
 
-async function renderIndexHtml() {
-  assert(existsSync(serverEntry), "dist/server/index.js is missing, run `npm run build` first");
-  const { default: worker } = await import(pathToFileURL(serverEntry).href);
-  const response = await worker.fetch(
-    new Request("http://localhost/", { headers: { accept: "text/html" } }),
-    {
-      ASSETS: {
-        fetch: async () => new Response("Not found", { status: 404 }),
-      },
-    },
-    { waitUntil() {}, passThroughOnException() {} },
-  );
-  assert(response.status === 200, `worker fetch returned ${response.status}`);
-  const html = await response.text();
-  assert(html.includes("<!DOCTYPE html>") || html.includes("<!doctype html>"), "rendered HTML looks empty");
-  return html;
-}
-
 /**
  * Rewrite root-absolute references to paths relative to the site root, so the
  * page works both at "/" (local check) and at "/<repo>/" (GitHub Pages).
  * Only touches attributes; data/RSC payload strings are validated afterwards.
  */
-function rewriteAbsoluteUrls(html) {
-  let out = html.replace(
-    /((?:\s|")(?:src|href|poster|imagesrcset|data-rsc-css-href)=")\/([^/"])/g,
-    "$1$2",
-  );
-  // The RSC flight payload inside inline scripts carries escaped JSON strings
-  // with asset URLs (preload hints, css link props); rewrite those too.
-  out = out
-    .replaceAll('\\"/assets/', '\\"assets/')
-    .replaceAll('\\"/og.png', '\\"og.png')
-    .replaceAll('\\"/favicon.svg', '\\"favicon.svg');
-  // vinext bootstrap script: import("/assets/entry.js") -> relative specifier.
-  // ESM dynamic import() requires an explicit "./" prefix for path specifiers.
-  out = out.replaceAll('import("/assets/', 'import("./assets/');
-  // og:image should be an absolute URL for social scrapers when known.
-  if (pagesUrl) {
-    out = out.replace(/(content=")\/((?:assets|og\.png|favicon\.svg)[^"]*)"/g, `$1${pagesUrl}/$2"`);
-  }
-  return out;
-}
-
-/** Collect remaining root-absolute URLs for inspection. */
+/** Collect remaining root-absolute URLs for inspection（garden 模板同样守门）. */
 function findAbsoluteRefs(html) {
   const refs = new Set();
   for (const match of html.matchAll(/(?:[\s"'])(?:src|href|data-rsc-css-href)="(\/[^"]*)"/g)) refs.add(match[1]);
@@ -160,34 +118,16 @@ async function readLatestSnapshotDate() {
   return { asOf: latest.asOf, historyDates: history.entries.map((entry) => entry.date) };
 }
 
-async function copyClientAssets() {
+async function main() {
   await rm(pagesDir, { recursive: true, force: true });
   await mkdir(pagesDir, { recursive: true });
-  await cp(clientDir, pagesDir, {
-    recursive: true,
-    filter: (source) => {
-      const name = path.basename(source);
-      return !["_headers", ".openai", ".vite", ".assetsignore", ".dev.vars"].includes(name);
-    },
-  });
-}
-
-async function main() {
   let indexHtml;
   let notFoundHtml;
-  await rm(pagesDir, { recursive: true, force: true });
-  await mkdir(pagesDir, { recursive: true });
 
-  if (uiMode === "garden") {
-    indexHtml = await buildGardenIndex();
-    notFoundHtml = await readFile(path.join(gardenDir, "404.html"), "utf8");
-    // public/ carries data/, reports/, favicon.svg, og.png — no vite build needed.
-    await cp(path.join(root, "public"), pagesDir, { recursive: true });
-  } else {
-    indexHtml = rewriteAbsoluteUrls(await renderIndexHtml());
-    notFoundHtml = indexHtml;
-    await copyClientAssets();
-  }
+  indexHtml = await buildGardenIndex();
+  notFoundHtml = await readFile(path.join(gardenDir, "404.html"), "utf8");
+  // public/ carries data/, reports/, favicon.svg, og.png — no build step needed.
+  await cp(path.join(root, "public"), pagesDir, { recursive: true });
 
   await writeFile(path.join(pagesDir, "index.html"), indexHtml, "utf8");
   await writeFile(path.join(pagesDir, "404.html"), notFoundHtml, "utf8");
@@ -207,8 +147,7 @@ async function main() {
       "请勿直接修改本仓库（改动会在下次发布时被覆盖）。",
       "",
       "- 线上地址: https://evanyfm.github.io/macro-workstation-site/",
-      "- 发布方式（默认花园版 UI）: 在私有仓运行 `npm run publish`",
-      "- 发布方式（React 版 UI）: 在私有仓运行 `npm run publish:react`",
+      "- 发布方式: 在私有仓运行 `npm run publish`",
       "- `run-manifest.json` 记录每次发布的构建时间与数据日期",
       "",
     ].join("\n"),
@@ -224,7 +163,7 @@ async function main() {
   const manifest = {
     schemaVersion: 1,
     runId,
-    ui: uiMode,
+    ui: "garden",
     generatedAt: `${bj.toISOString().slice(0, 19)}+08:00`,
     checkedAt: asOf,
     latestDate: observed.at(-1) ?? null,
@@ -260,7 +199,7 @@ async function main() {
   assert(absoluteRefs.length === 0, `unresolved absolute refs remain: ${absoluteRefs.join(", ")}`);
 
   const outputStat = await stat(pagesDir);
-  console.log(`[build-static] ui=${uiMode} index.html (${indexHtml.length} bytes)`);
+  console.log(`[build-static] ui=garden index.html (${indexHtml.length} bytes)`);
   console.log(`[build-static] latest data date: ${manifest.latestDate}`);
   console.log(`[build-static] static site assembled at ${pagesDir}`);
   void outputStat;

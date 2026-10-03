@@ -6,7 +6,7 @@
 
 - 每日数据更新（标准 SOP）：`node scripts/update-data.mjs --scope=all`，完整流程与异常判读见 `docs/data-update-guide.md`（必读）。
 - 构建静态站：`node scripts/build-static.mjs` → 产物在 `dist/pages`。
-- 发布：`npm run publish`（garden 版）/ `npm run publish:react`；publish-pages.mjs 被本机 safe-delete shim 拦截时用手动镜像（保护 `.github/`）。
+- 发布：`npm run publish`（garden 单轨，React 轨道已于 2026-10-03 退役）；publish-pages.mjs 被本机 safe-delete shim 拦截时用手动镜像（保护 `.github/`）。
 
 ## 硬性规则
 
