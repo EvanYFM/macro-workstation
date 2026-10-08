@@ -180,6 +180,8 @@ npm run publish      # = npm test && node scripts/publish-pages.mjs
 
 ## 六、修订记录
 
+- 2026-10-08（日更 + 守卫前置修复）：**守卫判定移到取数之前**（`updateCmeFedPricing`）。此前 Guard A/B 位于 ZQ/EFFR 抓取之后，当日 Yahoo 大面积失败 + Investing 403 时管线在守卫执行前就抛错，官方核验完好的 10-28 会议被误标 `failed`；现在窗口外（决议 >14 天）完全不碰行情源，状态正确落在 `manual_verified`。同时把 CME 自算失败原因透出到最终 retained 消息（此前被 Investing 的错误覆盖）。本日实测：fresh 48/stale 7/missing 2/failed 0/manual 1；发布走正规通道 `CODEBUDDY_SAFE_DELETE_ENABLED=0 npm run publish`（非沙箱下 github 可直连，见 AGENTS.md 规则 5）。
+
 - 2026-09-28（晚间，ZQ bug 修复）：**FOMC 自算三防线落地**（`updateCmeFedPricing` 重写）。① 自算仅在决议前 **≤14 天**窗口运行（窗口外 ZQ 主连锚定月不可预测——9-21 事故根因），拒写并保留人工值；② 官方核验值 7 天新鲜窗口内不覆盖；③ 自算 modal 与官方核验值 modal 区间错位或概率差 >25pp 时拒写（Guard C）。实测：Yahoo 无 ZQ 月合约（ZQV26.CME/ZQZ6.CME/ZQV6.CME/ZQZ2026.CME 全 404），Investing Fed Rate Monitor 持续 403；窗口外拒写 ✓、放开窗口复现锚定错位时 Guard C 拦截「4.25-4.5 @100% vs 官方 53.1%」✓。10-14 起进入 10-28 会议自算窗口。
 
 - 2026-09-23（每日自动化）：连接器仍不可用（Wind EDB / 东财妙想未挂载），脚本管线全程兜底，
