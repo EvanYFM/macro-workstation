@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "lastRunAt": "2026-09-28T10:15:12.641Z",
+  "lastRunAt": "2026-10-08T13:07:50.848Z",
   "lastCheckedAt": {
     "market_daily": "2026-09-09T08:43:21.397Z",
     "daily": "2026-09-09T08:43:21.397Z",
@@ -81,36 +81,37 @@
     "monthly": "partial",
     "quarterly": "manual_verification_required",
     "gdpnow": "updated",
-    "fedMeetings": "manual",
-    "usServicesPmi": "updated",
-    "usMfgPmi": "updated",
+    "usServicesPmi": "manual",
+    "usMfgPmi": "manual",
+    "fedMeetings": "failed",
     "macro.unemployment": "updated",
     "macro.pce": "updated",
-    "macro.nfp": "updated",
-    "macro.realConsumption": "updated",
     "macro.cpi": "updated",
+    "macro.realConsumption": "updated",
+    "macro.nfp": "updated",
     "macro.jolts": "updated",
     "macro.initialClaims4w": "updated",
     "macro.ismMfg": "manual",
     "macro.ismServices": "manual",
-    "event": "updated"
+    "event": "failed"
   },
   "lastAttemptAt": {
-    "market_daily": "2026-09-28T10:15:12.641Z",
-    "daily": "2026-09-28T10:15:12.641Z",
-    "weekly": "2026-09-28T10:15:12.641Z",
-    "monthly": "2026-09-28T10:15:12.641Z",
-    "quarterly": "2026-09-28T10:15:12.641Z",
-    "event": "2026-09-28T10:15:12.641Z"
+    "market_daily": "2026-10-08T13:07:50.848Z",
+    "daily": "2026-10-08T13:07:50.848Z",
+    "weekly": "2026-10-08T13:07:50.848Z",
+    "monthly": "2026-10-08T13:07:50.848Z",
+    "quarterly": "2026-10-08T13:07:50.848Z",
+    "event": "2026-10-08T13:07:50.848Z"
   },
   "lastSuccessAt": {
     "event": "2026-09-28T10:15:12.641Z"
   },
   "retryAfter": {
-    "market_daily": "2026-09-28T11:15:12.641Z",
-    "daily": "2026-09-28T11:15:12.641Z",
-    "weekly": "2026-09-28T11:15:12.641Z",
-    "monthly": "2026-09-28T11:15:12.641Z",
-    "quarterly": "2026-09-29T10:15:12.641Z"
+    "market_daily": "2026-10-08T14:07:50.848Z",
+    "daily": "2026-10-08T14:07:50.848Z",
+    "weekly": "2026-10-08T14:07:50.848Z",
+    "monthly": "2026-10-08T14:07:50.848Z",
+    "quarterly": "2026-10-09T13:07:50.848Z",
+    "event": "2026-10-08T14:07:50.848Z"
   }
 }

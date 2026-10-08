@@ -67,28 +67,6 @@ const FOMC_SELF_CALC_WINDOW_DAYS = 14;
 const FOMC_VERIFIED_FRESH_DAYS = 7;
 const FOMC_SANITY_PROB_GAP_PP = 25;
 async function updateCmeFedPricing() {
-  const chartUrl = "https://query1.finance.yahoo.com/v8/finance/chart/ZQ%3DF?range=10d&interval=1d";
-  let body = "";
-  try {
-    body = await fetchText(chartUrl);
-  } catch {
-    const { execFile } = await import("node:child_process");
-    const { promisify } = await import("node:util");
-    const r = await promisify(execFile)("curl", ["-s", "--compressed", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36", chartUrl], { timeout: 45_000, maxBuffer: 10_000_000 });
-    body = r.stdout;
-  }
-  const chart = JSON.parse(body).chart?.result?.[0];
-  const closes = (chart?.indicators?.quote?.[0]?.close ?? []).filter(Number.isFinite);
-  if (!closes.length) throw new Error("ZQ=F quote missing");
-  const price = closes.at(-1);
-  const implied = 100 - price;
-
-  const { loadFredKey, fetchFredRows } = await import("./fred-api.mjs");
-  const effrRows = await fetchFredRows(fetchText, "EFFR", { key: await loadFredKey() });
-  const effr = effrRows.at(-1).value;
-  const lo = Math.floor(effr / 0.25) * 0.25;
-  const mid = lo + 0.125;
-
   const meetings = (snapshot.fedMeetings ?? []).filter((m) => m.decisionDate >= new Date().toISOString().slice(0, 10)).sort((a, b) => a.decisionDate.localeCompare(b.decisionDate));
   const next = meetings[0];
   if (!next) throw new Error("No upcoming FOMC meeting in snapshot");
@@ -114,6 +92,10 @@ async function updateCmeFedPricing() {
   // Guard B — outside the self-calc window the front contract's anchor month
   // is unpredictable (see header). Refuse to write instead of guessing wrong;
   // keep whatever verified value exists and re-stamp it manual.
+  //
+  // Deliberately evaluated BEFORE any ZQ/EFFR fetch: outside the window no
+  // market data is needed, so a Yahoo/FRED outage must not flip the meeting
+  // to `failed` and mask a perfectly good official value (2026-10-08).
   if (daysToMeeting > FOMC_SELF_CALC_WINDOW_DAYS) {
     next.healthStatus = "manual";
     next.interpretation = `决议尚有 ${daysToMeeting} 天，超出自算窗口（决议前 ${FOMC_SELF_CALC_WINDOW_DAYS} 天内 ZQ 主连才锚定会议月；Yahoo 无月合约，2026-09-28 实测 ZQV26.CME 等全部 404）。${isVerified ? "保留人工核验官方值，待窗口内自算或再次人工核验。" : "请人工核验 CME FedWatch。"}`;
@@ -126,6 +108,29 @@ async function updateCmeFedPricing() {
     auditResults.fedMeetings = "manual";
     return;
   }
+
+  // Only the self-calc window actually needs market data — fetch from here on.
+  const chartUrl = "https://query1.finance.yahoo.com/v8/finance/chart/ZQ%3DF?range=10d&interval=1d";
+  let body = "";
+  try {
+    body = await fetchText(chartUrl);
+  } catch {
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const r = await promisify(execFile)("curl", ["-s", "--compressed", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36", chartUrl], { timeout: 45_000, maxBuffer: 10_000_000 });
+    body = r.stdout;
+  }
+  const chart = JSON.parse(body).chart?.result?.[0];
+  const closes = (chart?.indicators?.quote?.[0]?.close ?? []).filter(Number.isFinite);
+  if (!closes.length) throw new Error("ZQ=F quote missing");
+  const price = closes.at(-1);
+  const implied = 100 - price;
+
+  const { loadFredKey, fetchFredRows } = await import("./fred-api.mjs");
+  const effrRows = await fetchFredRows(fetchText, "EFFR", { key: await loadFredKey() });
+  const effr = effrRows.at(-1).value;
+  const lo = Math.floor(effr / 0.25) * 0.25;
+  const mid = lo + 0.125;
 
   // Self-calc window: the front contract anchors the meeting month. Implied
   // month-average EFFR = 100 - price; pre-decision days are approximated by
@@ -195,7 +200,7 @@ if (frequencies.has("event")) {
       .catch((cmeError) =>
         updateInvestingMeetings()
           .then(() => {auditResults.fedMeetings="updated";return `CME ZQ failed (${cmeError.message}); Fed probabilities updated from Investing.com fallback`;})
-          .catch((error) => {auditResults.fedMeetings="failed";snapshot.fedPricingStatus={provider:FED_SOURCE.label,status:"failed",checkedAt:new Date().toISOString(),message:"CME 自算与 Investing 均未更新；保留原来源和时间，请人工核验 CME FedWatch。"};return `Fed probabilities retained: ${error.message}`;}),
+          .catch((error) => {auditResults.fedMeetings="failed";snapshot.fedPricingStatus={provider:FED_SOURCE.label,status:"failed",checkedAt:new Date().toISOString(),message:`CME 自算失败（${cmeError.message}）且 Investing 回退失败（${error.message}）；保留原来源和时间，请人工核验 CME FedWatch。`};return `Fed probabilities retained: CME[${cmeError.message}] + Investing[${error.message}]`;}),
       ),
   );
 }
