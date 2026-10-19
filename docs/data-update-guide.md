@@ -115,7 +115,8 @@ WorkBuddy 会话内可直接调金融机构连接器取数，绕开脚本抓取�
 | OAS/SOFR 指标 stale 但 `lastAttemptStatus=updated` | 数据发布时效 | 等官方下一天发布，勿重跑硬刷 |
 | ISM 项 `manual_verification_required` | 设计行为 | 月度人工核验后更新数值 |
 | `Fed probabilities retained: 403` | ZQ=F 被拦（2026-09-15 实测：Yahoo 对 curl 也返回 HTML 质询页，Stooq 不可用） | 数值保留上次 checkedAt 的快照不写坏；决议日前必须人工核验 CME FedWatch；决议公布后次日更新会自动重算 |
-| `Fed pricing self-calculated` 但 `fedMeetings=manual` | **2026-09-28 起的正常行为**：决议距今天 >14 天（自算窗口外，主连锚定月不可靠）或官方核验值在 7 天新鲜窗口内 | 无需处理；进入决议前 14 天窗口且核验值过期后自算自动接管；自算与官方值冲突（modal 错位/概率差>25pp）时会拒写并在 fedPricingStatus.message 说明 |
+| `Fed pricing self-calc refused (...)` 且 `fedMeetings=manual` | **正常且是设计目标**：自算被 Guard 拦下，保留人工核验官方值。2026-10-19 起最常见的拒绝原因是 **Guard D**——按会议月切分解出的概率越界 `[0,100]`，说明 ZQ 主连尚未滚入会议月（实测决议前 9 天仍越界，得 139%） | 无需处理，官方值照常展示；决议前若主连已滚入会议月，自算会自动接管。**不要为了让日志变绿而放宽 Guard**——被拦说明数据本身不可靠 |
+| `Fed pricing self-calculated` 但 `fedMeetings=manual` | 决议距今天 >14 天（窗口外）或官方核验值在 7 天新鲜窗口内，或 **Guard C/D 拒绝了写入** | 看 `fedPricingStatus.message` 的拒绝理由；窗口外与新鲜窗口属正常，Guard 拒绝则说明主连锚定月不可信 |
 | `TGA source switched from FRED WTREGEN ... at YYYY-MM-DD` | 口径切换（设计行为） | 正常；确认 `indicators.tga.seriesBreak` 已写入，跨断点比较别把两种口径当同一序列 |
 | `Source label drift: <id> — label YYYY-MM-DD, dataDate YYYY-MM-DD` | 来源标签过期，数值本身正常 | 检查该源的 source 赋值是否被条件判断跳过；这是"数值刷新了、标签没改"，必须修 |
 | `Futu snapshot: applied N/M, rejected K` | 富途补位部分生效 | rejected 项看是否 `unsupported`（富途没有）vs `validation_failed`（名称/区间/合约月校验不过）；后者说明映射写错 |
@@ -179,6 +180,11 @@ npm run publish      # = npm test && node scripts/publish-pages.mjs
 会被并入前两类，两者数字不一致属正常。
 
 ## 六、修订记录
+
+- 2026-10-19（日更 + Guard D 落地）：**「≤14 天窗口内主连必锚会议月」的假设被实盘证伪**。距 10-28 决议 9 天，窗口已开，但 ZQ=F 96.080 ⇒ 月均 3.920%，按会议月切分解出 **139%**（越界）；反推主连并未滚入 10 月。Guard C 拦住了这次（与官方 53.1% 的 modal 错位），但**一个错误的数字不该只因为有人手填过对照值才被拦下**，故补 Guard D：会议月切分概率必须落在 `[0,100]`，否则拒写。它是**单向**的——只能否决、不能确认，因为 Yahoo 无月合约、连续合约不暴露锚定月，锚定月不可读取、只能被证伪。
+  连带修正两个真 bug：① `lo` 原取 *modal* 区间下沿，而加息会议的 modal 本身就是加息后区间，基准整体上移一档导致概率全为负（−820%）；改取分布中最低区间。② `monthDays` 用本地时区构造、`pre` 用 `getUTCDate()`，口径不一致会平移切分，统一走 UTC。EFFR 改读 **NY Fed 无密钥接口**（3.88% @ 10-15，FRED 回退），此前本机无 FRED key 会静默退化为硬编码区间。
+  本日实测：fresh 46/stale 9/missing 2/**failed 0**/manual 1；10-28 官方值 46.9/53.1 完整保留。源码 `bbd653e`、公开仓 `1964968`，CI `site-check` + `verified-pages` 全绿，线上 asOf `2026-10-19T17:15:41+08:00`、manifest 17 份。
+  **待办**：降息路径目前会被 Guard D 以「概率<0」拒绝（需要 cut buckets），若 10-28 后市场转向降息定价需补分支；mql5 的 S&P Global 制造业/服务业 PMI 持续解析失败，10 月值仍缺。
 
 - 2026-10-08（日更 + 守卫前置修复）：**守卫判定移到取数之前**（`updateCmeFedPricing`）。此前 Guard A/B 位于 ZQ/EFFR 抓取之后，当日 Yahoo 大面积失败 + Investing 403 时管线在守卫执行前就抛错，官方核验完好的 10-28 会议被误标 `failed`；现在窗口外（决议 >14 天）完全不碰行情源，状态正确落在 `manual_verified`。同时把 CME 自算失败原因透出到最终 retained 消息（此前被 Investing 的错误覆盖）。本日实测：fresh 48/stale 7/missing 2/failed 0/manual 1；发布走正规通道 `CODEBUDDY_SAFE_DELETE_ENABLED=0 npm run publish`（非沙箱下 github 可直连，见 AGENTS.md 规则 5）。
 
