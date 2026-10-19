@@ -61,11 +61,33 @@ const auditResults={};
      this: the front contract had rolled to DEC while the near meeting was
      OCT, and the naive split printed +25bp @100% vs the official 53.1%.
    Outside the window, and whenever the result contradicts a verified
-   official FedWatch value, we refuse to write and keep the manual value. */
+   official FedWatch value, we refuse to write and keep the manual value.
+
+   2026-10-19 update — the window alone is NOT sufficient. Nine days before
+   the 10-28 decision the window was open yet the front contract was already
+   November (implied 3.915% vs spot 3.88%), so the October split produced a
+   bogus 4.25–4.50 @ 60%. Guard C rejected it, but whether a bad number ships
+   must not hinge on a hand-typed value being present. Guard D now checks the
+   implied post-decision path against the current band top on every run. */
 const CME_FED_SOURCE = { label: "CME 30-Day Fed Funds Futures（FedWatch 算法自算）", url: "https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html" };
 const FOMC_SELF_CALC_WINDOW_DAYS = 14;
 const FOMC_VERIFIED_FRESH_DAYS = 7;
 const FOMC_SANITY_PROB_GAP_PP = 25;
+
+// NY Fed official effective rate. Yahoo only exposes the continuous front
+// contract, so the anchor month has to be *inferred*: the implied month-average
+// EFFR is ~1 day of accrual, hence a near-month contract reads close to spot
+// (~+0.04) while a contract already pricing a hike reads far from it (~+0.27).
+// Unlike FRED, this endpoint needs no API key, so the plausibility check never
+// silently degrades when the key file is absent.
+async function fetchNyFedEffr() {
+  const url = "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/3.json";
+  const res = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36", accept: "application/json" }, signal: AbortSignal.timeout(25_000) });
+  if (!res.ok) throw new Error(`NY Fed EFFR ${res.status}`);
+  const row = (await res.json())?.refRates?.[0];
+  if (!row || !Number.isFinite(row.percentRate)) throw new Error("NY Fed EFFR payload missing percentRate");
+  return { rate: row.percentRate, targetFrom: row.targetRateFrom, targetTo: row.targetRateTo, effectiveDate: row.effectiveDate };
+}
 async function updateCmeFedPricing() {
   const meetings = (snapshot.fedMeetings ?? []).filter((m) => m.decisionDate >= new Date().toISOString().slice(0, 10)).sort((a, b) => a.decisionDate.localeCompare(b.decisionDate));
   const next = meetings[0];
@@ -127,19 +149,74 @@ async function updateCmeFedPricing() {
   const implied = 100 - price;
 
   const { loadFredKey, fetchFredRows } = await import("./fred-api.mjs");
-  const effrRows = await fetchFredRows(fetchText, "EFFR", { key: await loadFredKey() });
-  const effr = effrRows.at(-1).value;
-  const lo = Math.floor(effr / 0.25) * 0.25;
+  let effr;
+  let effrSource;
+  try {
+    const nyFed = await fetchNyFedEffr();
+    effr = nyFed.rate;
+    effrSource = `NY Fed ${nyFed.effectiveDate} 官方 EFFR ${effr.toFixed(2)}%（目标区间 ${nyFed.targetFrom}–${nyFed.targetTo}%）`;
+  } catch (nyError) {
+    const effrRows = await fetchFredRows(fetchText, "EFFR", { key: await loadFredKey() });
+    effr = effrRows.at(-1).value;
+    effrSource = `FRED EFFR ${effr.toFixed(2)}%（NY Fed 直连失败：${nyError.message}）`;
+  }
+
+  // Derive the *current* policy band, i.e. the range the decision moves away
+  // from. Taking the modal range is wrong: the modal is the most likely
+  // outcome, which for a hike meeting is already the post-decision range.
+  // The current band is the lowest range still carrying real probability.
+  const lo = next.targetRanges?.length
+    ? next.targetRanges.reduce((a, b) => (a?.lower ?? Infinity) <= (b?.lower ?? Infinity) ? a : b).lower
+    : Math.floor(effr / 0.25) * 0.25;
   const mid = lo + 0.125;
 
   // Self-calc window: the front contract anchors the meeting month. Implied
   // month-average EFFR = 100 - price; pre-decision days are approximated by
   // the current EFFR band midpoint (same assumption FedWatch makes), and the
   // +25bp probability is solved from E[post].
-  const monthDays = new Date(d.getUTCFullYear(), d.getUTCMonth() + 1, 0).getUTCDate();
+  //
+  // Both sides must use the same calendar: `d` was built as
+  // `<date>T12:00:00Z`, so read its day-of-month with getUTCDate() and count
+  // the month's days with a UTC round-trip. Mixing a local-time
+  // `new Date(y, m+1, 0)` with a UTC day-of-month silently shifts the split.
+  const monthDays = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
   const pre = d.getUTCDate() - 1;
   const post = monthDays - pre;
   const ePost = (implied * monthDays - mid * pre) / post;
+
+  /* Anchor-month self-consistency gate (Guard D).
+
+     The 14-day window assumes liquidity has concentrated on the meeting month
+     by then, but that assumption fails in practice: on 2026-10-19 (9 days
+     pre-decision) ZQ=F printed 96.085 ⇒ 3.915% month-average, and the naive
+     October split (27 pre / 4 post) read +25bp @ 124%, clamping to a bogus
+     "4.25–4.50 @ 60%". Guard C caught it, but only because a hand-typed
+     official value happened to disagree — shipping a bad number must not
+     depend on that.
+
+     Yahoo ships no per-month contract and the continuous series (ZQ=F) never
+     reveals its anchor month, so the contract month cannot be *read*; it can
+     only be tested for consistency. The meeting-month reading is validated by
+     solving the decision-day split: a contract that really is the meeting
+     month must return a probability inside [0, 1]. A contract that has rolled
+     past it divides by too few post-decision days and blows well past 1.
+     No such test exists for the reverse direction, so the check is one-sided —
+     it can veto a write, never bless one. Anchor uncertainty is the real
+     constraint here: a hand-typed FedWatch value beats a fabricated one. */
+  const pMeetingMonth = (implied - mid) / (0.25 * post / monthDays);
+  if (pMeetingMonth > 1 || pMeetingMonth < 0) {
+    next.healthStatus = "manual";
+    next.interpretation = `决议尚有 ${daysToMeeting} 天，但 ZQ 主连（${price.toFixed(3)}，隐含月均 EFFR ${implied.toFixed(3)}%）按会议月切分解出概率 ${(pMeetingMonth * 100).toFixed(0)}%（越界 [0,100]），说明主连已滚过会议月、不再锚定 ${next.decisionDate.slice(0, 7)}。Yahoo 无月合约且连续合约不暴露锚定月，无法可靠归因，保留人工核验官方值。`;
+    snapshot.fedPricingStatus = {
+      provider: next.source?.label ?? CME_FED_SOURCE.label,
+      status: "manual_verified",
+      checkedAt: new Date().toISOString(),
+      message: `自算结果不可信：按会议月切分解出概率 ${(pMeetingMonth * 100).toFixed(0)}%（应为 0–100%），主连未锚定会议月（${effrSource}）。拒写保留官方值，请人工核验 CME FedWatch。`,
+    };
+    auditResults.fedMeetings = "manual";
+    return;
+  }
+
   let p25 = (ePost - mid) / 0.25;
   let p50 = 0;
   if (p25 > 1) { p50 = Math.min((ePost - (mid + 0.25)) / 0.25, 1); p25 = 1 - p50; }
@@ -175,7 +252,7 @@ async function updateCmeFedPricing() {
     displayProbability: modal.probability.toFixed(1) + "%",
     dataDate: new Date().toISOString(), sourceUpdatedAt: new Date().toISOString(),
     checkedAt: new Date().toISOString(), source: CME_FED_SOURCE, confidence: "中",
-    interpretation: `基于 30 天联邦基金期货（ZQ 最新 ${price.toFixed(3)}，隐含月均 EFFR ${implied.toFixed(3)}%）按 FedWatch 算法自算（决议前 ${FOMC_SELF_CALC_WINDOW_DAYS} 天窗口内，主连锚定会议月）：最可能区间 ${modal.lower.toFixed(2)}–${modal.upper.toFixed(2)}%，概率 ${modal.probability.toFixed(1)}%。pre 决议日按当前 EFFR 区间中点 ${mid.toFixed(3)}% 近似。`,
+    interpretation: `基于 30 天联邦基金期货（ZQ 最新 ${price.toFixed(3)}，隐含月均 EFFR ${implied.toFixed(3)}%）按 FedWatch 算法自算（决议前 ${FOMC_SELF_CALC_WINDOW_DAYS} 天窗口内，主连锚定会议月）：最可能区间 ${modal.lower.toFixed(2)}–${modal.upper.toFixed(2)}%，概率 ${modal.probability.toFixed(1)}%。pre 决议日按当前区间中点 ${mid.toFixed(3)}% 近似，现货参考 ${effrSource}。`,
   });
   // Farther meetings: no far-contract feed is wired, so keep prior data but
   // mark manual instead of implying freshness — unless the farther meeting
@@ -196,7 +273,9 @@ if (frequencies.has("event")) {
       .then(() => {auditResults.gdpnow="updated";return "GDPNow updated";})
       .catch((error) => {auditResults.gdpnow="failed";return `GDPNow retained: ${error.message}`;}),
     updateCmeFedPricing()
-      .then(() => "Fed pricing self-calculated from CME ZQ futures")
+      .then(() => auditResults.fedMeetings === "updated"
+        ? "Fed pricing self-calculated from CME ZQ futures"
+        : `Fed pricing self-calc refused (${snapshot.fedPricingStatus?.message ?? "unknown"}); official value kept`)
       .catch((cmeError) =>
         updateInvestingMeetings()
           .then(() => {auditResults.fedMeetings="updated";return `CME ZQ failed (${cmeError.message}); Fed probabilities updated from Investing.com fallback`;})

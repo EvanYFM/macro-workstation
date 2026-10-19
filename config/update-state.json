@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "lastRunAt": "2026-10-12T08:18:22.323Z",
+  "lastRunAt": "2026-10-19T09:15:41.569Z",
   "lastCheckedAt": {
     "market_daily": "2026-09-09T08:43:21.397Z",
     "daily": "2026-09-09T08:43:21.397Z",
     "weekly": "2026-09-09T08:43:21.397Z",
-    "event": "2026-10-12T08:18:22.323Z"
+    "event": "2026-10-19T09:15:41.569Z"
   },
   "lastSelection": {
     "scope": "all",
@@ -78,39 +78,39 @@
   "lastResults": {
     "highFrequency": "partial",
     "weekly": "partial",
-    "fedMeetings": "manual",
     "monthly": "partial",
     "quarterly": "manual_verification_required",
     "gdpnow": "updated",
-    "usServicesPmi": "manual",
+    "fedMeetings": "manual",
     "usMfgPmi": "manual",
+    "usServicesPmi": "manual",
+    "macro.cpi": "updated",
     "macro.nfp": "updated",
+    "macro.realConsumption": "updated",
+    "macro.pce": "updated",
+    "macro.initialClaims4w": "updated",
     "macro.unemployment": "updated",
     "macro.jolts": "updated",
-    "macro.initialClaims4w": "updated",
-    "macro.cpi": "updated",
-    "macro.pce": "updated",
-    "macro.realConsumption": "updated",
     "macro.ismMfg": "manual",
     "macro.ismServices": "manual",
     "event": "updated"
   },
   "lastAttemptAt": {
-    "market_daily": "2026-10-12T08:18:22.323Z",
-    "daily": "2026-10-12T08:18:22.323Z",
-    "weekly": "2026-10-12T08:18:22.323Z",
-    "monthly": "2026-10-12T08:18:22.323Z",
-    "quarterly": "2026-10-12T08:18:22.323Z",
-    "event": "2026-10-12T08:18:22.323Z"
+    "market_daily": "2026-10-19T09:15:41.569Z",
+    "daily": "2026-10-19T09:15:41.569Z",
+    "weekly": "2026-10-19T09:15:41.569Z",
+    "monthly": "2026-10-19T09:15:41.569Z",
+    "quarterly": "2026-10-19T09:15:41.569Z",
+    "event": "2026-10-19T09:15:41.569Z"
   },
   "lastSuccessAt": {
-    "event": "2026-10-12T08:18:22.323Z"
+    "event": "2026-10-19T09:15:41.569Z"
   },
   "retryAfter": {
-    "market_daily": "2026-10-12T09:18:22.323Z",
-    "daily": "2026-10-12T09:18:22.323Z",
-    "weekly": "2026-10-12T09:18:22.323Z",
-    "monthly": "2026-10-12T09:18:22.323Z",
-    "quarterly": "2026-10-13T08:18:22.323Z"
+    "market_daily": "2026-10-19T10:15:41.569Z",
+    "daily": "2026-10-19T10:15:41.569Z",
+    "weekly": "2026-10-19T10:15:41.569Z",
+    "monthly": "2026-10-19T10:15:41.569Z",
+    "quarterly": "2026-10-20T09:15:41.569Z"
   }
 }
