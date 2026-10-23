@@ -399,7 +399,7 @@ footer .fb{color:var(--charcoal)}
 
 .thesis{padding-bottom:12px;margin-top:0}.thesis h1{font-size:26px}.blk{margin-top:28px}
 .health-panel{padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}.health-panel summary{cursor:pointer}.health-panel p{margin:8px 0}
-.next-event{padding:12px 0;font-size:14px;line-height:1.8}.rule-alert{padding:12px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.8}.fed-comparison,.quote-basis{font-size:14px;color:var(--gray)}
+.next-event{padding:12px 0;font-size:14px;line-height:1.8}.next-event .event-more{color:var(--gray)}.rule-alert{padding:12px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.8}.fed-comparison,.quote-basis{font-size:14px;color:var(--gray)}
 .evrow{font-size:14px}.kgrid{gap:24px}.kgrid article{padding:10px 0}
 @media(max-width:640px){.thesis h1{font-size:23px}.kgrid{display:block}.health-panel{overflow-wrap:anywhere}.next-event{line-height:1.8}}
 </style>
@@ -740,8 +740,19 @@ function renderOverview(){
   h += '</div></section>';
 
   h += '<section class="overview-checks" aria-label="事件与反证核验"><div>';
-  var future=(S.events||[]).filter(function(e){return Date.parse(e.time)>Date.now();}).sort(function(a,b){return Date.parse(a.time)-Date.parse(b.time);})[0];
-  h += '<div class="next-event"><strong>下一已核验事件</strong><p>'+(future ? esc(future.name)+' · '+esc(new Date(future.time).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}))+' 北京时间' : '当前日历需补充，查看官方发布日程')+'</p><a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank" rel="noreferrer">美联储日历</a> · <a href="https://www.bls.gov/schedule/" target="_blank" rel="noreferrer">BLS日历</a> · <a href="https://www.bea.gov/news/schedule" target="_blank" rel="noreferrer">BEA日历</a><p>市场预期：'+esc(future&&future.consensus!=null?future.consensus:'未接入共识源')+' · 实际值：'+esc(future&&future.actual!=null?future.actual:'未发布/未核验')+'；未取得同口径预期时不计算意外值。</p></div>';
+  var futureAll=(S.events||[]).filter(function(e){return Date.parse(e.time)>Date.now();}).sort(function(a,b){return Date.parse(a.time)-Date.parse(b.time);});
+  var future=futureAll[0];
+  var fmtEventTime=function(e){return new Date(e.time).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});};
+  var basisLabel=function(e){return e.basis==='official'?'官方日程':'按发布节奏推算';};
+  h += '<div class="next-event"><strong>下一已核验事件</strong><p>'+(future ? esc(future.name)+' · '+esc(fmtEventTime(future))+' 北京时间 · '+esc(basisLabel(future)) : '当前日历需补充，查看官方发布日程')+'</p>';
+  if (future) {
+    h += '<p>发布节奏：'+esc(future.rule||'')+'</p>';
+    h += '<p>市场预期：'+esc(future.consensus!=null?future.consensus:'未接入共识源')+' · 实际值：'+esc(future.actual!=null?future.actual:'未发布/未核验')+'；未取得同口径预期时不计算意外值。</p>';
+    if (futureAll.length>1) {
+      h += '<p class="event-more">后续：'+futureAll.slice(1,4).map(function(e){return esc(e.name)+'（'+esc(e.time.slice(0,10))+'）';}).join(' · ')+'</p>';
+    }
+  }
+  h += '<a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank" rel="noreferrer">美联储日历</a> · <a href="https://www.bls.gov/schedule/" target="_blank" rel="noreferrer">BLS日历</a> · <a href="https://www.bea.gov/news/schedule" target="_blank" rel="noreferrer">BEA日历</a></div>';
   h += '</div><div>';
   RULES.forEach(function(r){h+='<p class="rule-alert"><strong>'+esc(r.triggered?'反证已触发（按留存观察）':r.status==='missing'?'反证数据缺失':'反证待审定')+'</strong> · '+esc(r.name)+'：'+esc(r.currentValue)+'，阈值 '+r.threshold+r.unit+'；观察 '+esc(r.dataDate)+'。'+esc(r.needsReview?'阈值有效期或数据时效待复核。':'')+'</p>';});
   h += '</div></section>';
@@ -816,9 +827,19 @@ function renderVariable(v){
     h += lineHead('FOMC\u4f1a\u8bae\u5b9a\u4ef7', 'Fed Meetings Pricing', 'Investing.com · 各会议目标利率区间分布');
     if (S.fedPricingStatus && S.fedPricingStatus.status === 'failed') h += '<p role="status">Investing 更新失败；以下保留原来源及原时间，请打开源站核验。</p>';
     S.fedMeetings.forEach(function(f){
+      // A meeting whose decision date has passed is a concluded event: the
+      // pricing snapshot is historical context, not a live quote. Rendering it
+      // like a live row produced "stale pricing" alarms weeks after the decision.
+      var resolved = f.decisionDate && f.decisionDate <= new Date().toISOString().slice(0,10);
       h += '<div class="fedrow"><div class="fh"><span class="fm">' + esc(f.meetingDate) + '</span>' +
+        (resolved ? '<span class="fd">会议已闭幕 · 决议结果已落定</span>' : '') +
         '<span class="fd">源站更新 ' + esc(f.dataDate) + '</span></div>';
-      if (f.probabilityBasis === 'target_rate_distribution') {
+      if (resolved && f.probabilityBasis !== 'decision_outcome') {
+        h += '<p>该次会议已结束，以下为决议前定价留档。</p>';
+        (f.targetRanges || []).forEach(function(r){
+          h += r.probability === null ? '<p>' + esc(r.lower.toFixed(2)+'–'+r.upper.toFixed(2)+'%') + '：—</p>' : bar(r.lower.toFixed(2)+'–'+r.upper.toFixed(2)+'%',r.probability,'f-ink');
+        });
+      } else if (f.probabilityBasis === 'target_rate_distribution') {
         if (Date.now()-Date.parse(f.sourceUpdatedAt)>36*3600000) h += '<p class="warn">快照超过36小时，请核验源站；周末也可能保留最近报价。</p>';
         h += '<p>目标利率区间 · 当前概率（不是单次会议加息概率）</p>';
         (f.targetRanges || []).forEach(function(r){

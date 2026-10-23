@@ -110,3 +110,30 @@ test('monthly rates use exact base months, not adjacent rows',()=>{
 test('ISM extracts year and correct headline, never a subindex',()=>{
   const p=parseIsm('<h1>Services PMI® at 55.4%</h1><h2>August 2026 ISM® Services PMI® Report</h2><p>New Orders 60.9</p>','Services');assert.equal(p.value,55.4);assert.equal(p.period,'2026-08');
 });
+
+test('a concluded FOMC meeting is resolved, never a stale alarm',()=>{
+  // The 1.5-day policy window exists to police the *pricing* of an upcoming
+  // decision. Once the decision date has passed the outcome is a fact and will
+  // never publish again, so charging the pricing window against it turned every
+  // archived meeting into a permanent stale row (the 09-16 meeting still read
+  // `stale` three weeks after the decision, teaching readers to ignore the panel).
+  const reg={sources:[{id:'policy.fedMeetings',frequency:'event'}],frequencies:{event:{freshnessDays:45}}};
+  const s={fedMeetings:[
+    {decisionDate:'2026-09-16',dataDate:'2026-09-17T17:10:00+08:00'},
+    {decisionDate:'2026-10-28',dataDate:'2026-10-19T18:10:00+08:00'},
+  ]};
+  const h=assessSnapshot(s,reg,'2026-10-22T02:00:00Z');
+  assert.equal(h.records.find(r=>r.id==='2026-09-16').health,'resolved');
+  assert.equal(h.records.find(r=>r.id==='2026-09-16').reason,'会议已闭幕，决议结果已落定');
+  assert.equal(s.fedMeetings[0].healthStatus,'resolved');
+  // Resolved meetings are conclusions, not gaps: they must not inflate the
+  // stale/missing counts or the aggregate staleCount the header renders.
+  assert.equal(h.counts.stale,1);
+  assert.equal(h.counts.missing,0);
+  assert.equal(s.staleCount,1);
+  // An upcoming meeting keeps the normal pricing window (a fresh quote is
+  // fresh; only a quote left untouched for 2+ days flips to stale).
+  assert.equal(h.records.find(r=>r.id==='2026-10-28').health,'stale');
+  // On the decision date itself the meeting is already concluded.
+  assert.equal(assessSnapshot({fedMeetings:[{decisionDate:'2026-10-22',dataDate:'2026-10-21T18:10:00+08:00'}]},reg,'2026-10-22T02:00:00Z').records[0].health,'resolved');
+});

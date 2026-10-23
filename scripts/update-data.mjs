@@ -107,5 +107,13 @@ if(Object.values(lastResults).some(x=>["updated","partial"].includes(x))){
   } catch (error) {
     console.error(`Market report generation failed: ${error.message}`);
   }
+  // P1-5: aggregate the archived history into public/data/trends.json so the
+  // dashboard can show a real multi-month window instead of a 6-point stub.
+  try {
+    const agg=await execFileAsync(process.execPath,["scripts/run-aggregate-trends.mjs"],{cwd:new URL("../",import.meta.url),maxBuffer:2_000_000,timeout:30_000});
+    if(agg.stdout.trim())console.log(agg.stdout.trim());
+  } catch (error) {
+    console.error(`Trend aggregation failed: ${error.message}`);
+  }
 }
 

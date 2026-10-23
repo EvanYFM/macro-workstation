@@ -2,6 +2,8 @@ import { parseSeriesCsv, resolveInterpretation } from "./macro-series.mjs";
 import { loadFredKey, fetchFredRows, fetchNyFedRefRate } from "./fred-api.mjs";
 import { alignedDifference, curveDescription, assessSnapshot, sourceLabelDrift } from "./snapshot-health.mjs";
 import { parseFutuSnapshot, applyFutuQuotes, loadFutuSnapshot } from "./futu-quote.mjs";
+import { bpMove, bpLevel, dirOf, deriveDirection, directionClause } from "./snapshot-text.mjs";
+import { buildEvents } from "./event-calendar.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -359,11 +361,11 @@ function horizonMoves({ rows, offsetRows, unit }) {
 }
 
 function moveLabels({ pctChange5d, pctChange20d, unit }) {
-  const digits = unit === "bp" ? 1 : 2;
-  const suffix = unit === "bp" ? "bp" : "%";
+  // C1: bp moves are integers with 持平 for zero — no more "0.0bp" residue in prose.
+  if (unit === "bp") return { change5d: bpMove(pctChange5d), change20d: bpMove(pctChange20d) };
   return {
-    change5d: signed(pctChange5d, digits, suffix),
-    change20d: signed(pctChange20d, digits, suffix),
+    change5d: signed(pctChange5d, 2, "%"),
+    change20d: signed(pctChange20d, 2, "%"),
   };
 }
 
@@ -423,7 +425,7 @@ function makeInstrument(config, data) {
   const unit = implied || id === "sofr3m" || id === "ois1y" ? "bp" : "%";
   const { pctChange5d, pctChange20d } = horizonMoves({ rows: series, unit });
   const { change5d, change20d } = moveLabels({ pctChange5d, pctChange20d, unit });
-  return { id, name, symbol, quoteBasis: data.directRate ? (id === "ois1y" ? "回退口径：12M Term SOFR（与 1Y OIS 掉期固定端存在基差，仅供参考）" : "即期 CME Term SOFR 口径（SR3=F 期货隐含报价不可用时的回退，与期货隐含含义不同）") : symbol.endsWith("=F") ? "连续期货；合约月份未核验，换月可能影响比较" : undefined, lastAttemptAt:new Date().toISOString(),lastSuccessAt:new Date().toISOString(),lastAttemptStatus:"updated",value, displayValue: id === "sofr3m" || id === "ois1y" ? `${value.toFixed(digits)}%` : price(value, digits, unitPrefix), previous, change: implied || id === "sofr3m" || id === "ois1y" ? signed((value-previous)*100,1,"bp") : signed(pctChange), pctChange, change5d, change20d, pctChange5d, pctChange20d, dataDate: data.date, status: "fresh", source: data.source ?? sources.yahoo(symbol), interpretation: resolveInterpretation(id, interpretation, data), openInterestRead: openInterestRead(value, previous, data) };
+  return { id, name, symbol, quoteBasis: data.directRate ? (id === "ois1y" ? "回退口径：12M Term SOFR（与 1Y OIS 掉期固定端存在基差，仅供参考）" : "即期 CME Term SOFR 口径（SR3=F 期货隐含报价不可用时的回退，与期货隐含含义不同）") : symbol.endsWith("=F") ? "连续期货；合约月份未核验，换月可能影响比较" : undefined, lastAttemptAt:new Date().toISOString(),lastSuccessAt:new Date().toISOString(),lastAttemptStatus:"updated",value, displayValue: id === "sofr3m" || id === "ois1y" ? `${value.toFixed(digits)}%` : price(value, digits, unitPrefix), previous, change: implied || id === "sofr3m" || id === "ois1y" ? bpMove((value-previous)*100) : signed(pctChange), pctChange, change5d, change20d, pctChange5d, pctChange20d, dataDate: data.date, status: "fresh", source: data.source ?? sources.yahoo(symbol), interpretation: resolveInterpretation(id, interpretation, data), openInterestRead: openInterestRead(value, previous, data) };
 }
 
 let yahooBySymbol;
@@ -637,7 +639,7 @@ const rateItems = [
 ].map(({ id, name, symbol, data, interpretation }) => {
   const rateMoves = horizonMoves({ rows: data.rows, unit:"bp" });
   const rateLabels = moveLabels({ ...rateMoves, unit:"bp" });
-  return { id, name, symbol, value:data.value, displayValue:price(data.value,3)+"%", previous:data.previous, change:signed((data.value-data.previous)*100,1,"bp"), pctChange:((data.value-data.previous)/data.previous)*100, ...rateLabels, ...rateMoves, dataDate:data.date, status:"fresh", source:data.source, interpretation };
+  return { id, name, symbol, value:data.value, displayValue:price(data.value,3)+"%", previous:data.previous, change:bpMove((data.value-data.previous)*100), pctChange:((data.value-data.previous)/data.previous)*100, ...rateLabels, ...rateMoves, dataDate:data.date, status:"fresh", source:data.source, interpretation };
 });
 
 for (const item of rateItems) {
@@ -685,7 +687,7 @@ if (byId.lmeTin) {
 const twoYearMove = dgs2.value - dgs2.previous;
 const tenYearMove = dgs10.value - dgs10.previous;
 const curveMoveBp = (tenYearMove - twoYearMove) * 100;
-const ratesState = dgs2.date!==dgs10.date ? "利率日期不一致，曲线变化待核验" : `2Y ${signed(twoYearMove*100,1,"bp")}、10Y ${signed(tenYearMove*100,1,"bp")}，${curveDescription(twoYearMove,tenYearMove)}`;
+const ratesState = dgs2.date!==dgs10.date ? "利率日期不一致，曲线变化待核验" : `2Y ${bpMove(twoYearMove*100)}、10Y ${bpMove(tenYearMove*100)}，${curveDescription(twoYearMove,tenYearMove)}`;
 // Weekly/monthly view: only cite instruments whose source really provides
 // history; missing horizons are skipped, never estimated.
 const horizonDetail = () => {
@@ -704,7 +706,7 @@ snapshot.keyChanges = [
   { title:"周度与月度视角：宏观变化看周期", detail:horizonDetail(), tone:"warning" },
 ];
 snapshot.crossAssetRelations = [
-  { title:"金银 vs 美元/实际利率", evidence:`黄金 ${byId.gold.change}、白银 ${byId.silver.change}，DXY ${byId.dxy.change}；10Y TIPS ${signed((officialTips10.value-officialTips10.previous)*100,0,"bp")} 至 ${officialTips10.value.toFixed(2)}%。`, implication:average(["gold", "silver"]) > 0 && officialTips10.value > officialTips10.previous ? "金银在实际利率上行背景下仍走强，不能只用利率解释，需继续验证通胀、避险和持仓驱动。" : "金银方向与美元、实际利率是否一致，决定行情更偏宏观驱动还是品种自身驱动。" },
+  { title:"金银 vs 美元/实际利率", evidence:`黄金 ${byId.gold.change}、白银 ${byId.silver.change}，DXY ${byId.dxy.change}；10Y TIPS ${bpMove((officialTips10.value-officialTips10.previous)*100)} 至 ${officialTips10.value.toFixed(2)}%。`, implication:average(["gold", "silver"]) > 0 && officialTips10.value > officialTips10.previous ? "金银在实际利率上行背景下仍走强，不能只用利率解释，需继续验证通胀、避险和持仓驱动。" : "金银方向与美元、实际利率是否一致，决定行情更偏宏观驱动还是品种自身驱动。" },
   { title:"亚洲科技 vs 美股科技", evidence:`纳指100 ${byId.ndx.change}、SOXX ${byId.soxx.change}；科创50 ${byId.star50.change}、恒生科技 ${byId.hstech.change}、KOSPI ${byId.kospi.change}。`, implication:"科技风险偏好存在明显地域分化，不能把美股半导体强势外推至全部亚洲科技。" },
   { title:"利率曲线 vs 风险资产", evidence:`2Y ${rateItems[0].change}、10Y ${rateItems[1].change}，3M SOFR 隐含利率 ${byId.sofr3m.change} 至 ${byId.sofr3m.displayValue}。`, implication:"风险资产内部明显分化，利率上行也不支持把局部上涨归因于降息或全面宽松。" },
 ];
@@ -716,20 +718,20 @@ function updateIndicator(id, data, displayValue, change) {
   if (item.dataDate && data.date && item.dataDate.slice(0, 10) > data.date.slice(0, 10)) return;
   item.lastAttemptAt=new Date().toISOString();item.lastSuccessAt=item.lastAttemptAt;item.lastAttemptStatus="updated";item.previous = data.previous; item.value = data.value; item.displayValue = displayValue; item.change = change; item.dataDate = data.date; item.status = "fresh"; item.lag = "最新可得";
 }
-updateIndicator("tips10", officialTips10, `${officialTips10.value.toFixed(2)}%`, signed((officialTips10.value-officialTips10.previous)*100,0,"bp"));
+updateIndicator("tips10", officialTips10, `${officialTips10.value.toFixed(2)}%`, bpMove((officialTips10.value-officialTips10.previous)*100));
 indicatorMap.get("tips10").source = officialTips10.source;
-updateIndicator("ust10", officialDgs10, `${officialDgs10.value.toFixed(2)}%`, signed((officialDgs10.value-officialDgs10.previous)*100,0,"bp"));
+updateIndicator("ust10", officialDgs10, `${officialDgs10.value.toFixed(2)}%`, bpMove((officialDgs10.value-officialDgs10.previous)*100));
 indicatorMap.get("ust10").source = officialDgs10.source;
-updateIndicator("ust30", officialDgs30, `${officialDgs30.value.toFixed(2)}%`, signed((officialDgs30.value-officialDgs30.previous)*100,0,"bp"));
+updateIndicator("ust30", officialDgs30, `${officialDgs30.value.toFixed(2)}%`, bpMove((officialDgs30.value-officialDgs30.previous)*100));
 indicatorMap.get("ust30").source = officialDgs30.source;
 try {
   const t10yie = fget("T10YIE");
-  updateIndicator("breakeven10", t10yie, `${t10yie.value.toFixed(2)}%`, signed((t10yie.value-t10yie.previous)*100,0,"bp"));
+  updateIndicator("breakeven10", t10yie, `${t10yie.value.toFixed(2)}%`, bpMove((t10yie.value-t10yie.previous)*100));
 } catch (error) { indicatorMap.get("breakeven10").lastAttemptStatus="failed"; console.warn(error.message); }
 const sofr = fredResults.get("SOFR"), iorb = fredResults.get("IORB");
 try {
   const spread=alignedDifference(sofr.rows,iorb.rows);
-  updateIndicator("sofrIorb",spread,signed(spread.value*100,0,"bp"),signed((spread.value-spread.previous)*100,0,"bp"));
+  updateIndicator("sofrIorb",spread,signed(spread.value*100,0,"bp"),bpMove((spread.value-spread.previous)*100));
 } catch(error) { indicatorMap.get("sofrIorb").lastAttemptStatus="failed"; console.warn(error.message); }
 const resolvedVix = vixData ?? fredFallback("VIXCLS");
 if (resolvedVix) {
@@ -738,16 +740,16 @@ if (resolvedVix) {
 } else { indicatorMap.get("vix").lastAttemptStatus="failed"; }
 try {
   const hy = fget("BAMLH0A0HYM2");
-  updateIndicator("hy", hy, `${hy.value.toFixed(2)}%`, signed((hy.value-hy.previous)*100,0,"bp"));
+  updateIndicator("hy", hy, `${hy.value.toFixed(2)}%`, bpMove((hy.value-hy.previous)*100));
 } catch (error) { indicatorMap.get("hy").lastAttemptStatus="failed"; console.warn(error.message); }
 let cccOas = null, bbbOas = null;
 try {
   cccOas = fget("BAMLH0A3HYC"); bbbOas = fget("BAMLC0A4CBBB");
-  updateIndicator("cccOas", cccOas, `${cccOas.value.toFixed(2)}%`, signed((cccOas.value-cccOas.previous)*100,0,"bp"));
-  updateIndicator("bbbOas", bbbOas, `${bbbOas.value.toFixed(2)}%`, signed((bbbOas.value-bbbOas.previous)*100,0,"bp"));
+  updateIndicator("cccOas", cccOas, `${cccOas.value.toFixed(2)}%`, bpMove((cccOas.value-cccOas.previous)*100));
+  updateIndicator("bbbOas", bbbOas, `${bbbOas.value.toFixed(2)}%`, bpMove((bbbOas.value-bbbOas.previous)*100));
   const alignedCredit = cccOas.rows.filter((row) => bbbOas.rows.some((item) => item.date === row.date)).map((row) => ({ date:row.date, value:row.value-bbbOas.rows.find((item) => item.date === row.date).value }));
   const cccBbbOas = { ...alignedCredit.at(-1), previous:alignedCredit.at(-2).value };
-  updateIndicator("cccBbbOas", cccBbbOas, `${cccBbbOas.value.toFixed(2)}%`, signed((cccBbbOas.value-cccBbbOas.previous)*100,0,"bp"));
+  updateIndicator("cccBbbOas", cccBbbOas, `${cccBbbOas.value.toFixed(2)}%`, bpMove((cccBbbOas.value-cccBbbOas.previous)*100));
 } catch (error) { ["cccOas","bbbOas","cccBbbOas"].forEach((id)=>indicatorMap.get(id).lastAttemptStatus="failed"); console.warn(error.message); }
 let wtiData = localMarketSnapshot?.indicators?.wti ? { ...localMarketSnapshot.indicators.wti, source:localMarketSnapshot.source } : null;
 // A local screen snapshot is only authoritative while it is unexpired, and the
@@ -844,7 +846,7 @@ if (proxyData) {
   const effr = fredResults.get("EFFR");
   const value = proxyData.proxy - proxyData.effr;
   const previous = proxyData.previous.proxy - proxyData.previous.effr;
-  updateIndicator("proxy", { value, previous, date:proxyData.date }, signed(value*100,0,"bp"), signed((value-previous)*100,0,"bp"));
+  updateIndicator("proxy", { value, previous, date:proxyData.date }, signed(value*100,0,"bp"), bpMove((value-previous)*100));
   indicatorMap.get("proxy").source = {
     label: "FRBSF Proxy Funds Rate",
     url: "https://www.frbsf.org/research-and-insights/data-and-indicators/proxy-funds-rate/",
@@ -864,23 +866,42 @@ if (brent) {
   updateIndicator("brent", brent, price(brent.value, 2, "$"), `${brentDelta > 0 ? "+" : brentDelta < 0 ? "-" : ""}$${Math.abs(brentDelta).toFixed(2)}`);
   indicatorMap.get("brent").source = sources.yahoo("BZ=F");
 }
+// C2: direction is derived from evidence every run — never a stale constant.
+// tailwind for gold/silver: real yields and the dollar; silver also leans on
+// the industrial complex. Divergent price vs macro reads 中性 with an explicit
+// clause instead of a silent default.
+const tipsDelta = officialTips10.value - officialTips10.previous;
+const ratesDeltaBp = (twoYearMove + tenYearMove) * 100;
+const goldTailwind = -dirOf(tipsDelta) - dirOf(byId.dxy.pctChange);
+const silverTailwind = dirOf(byId.gold.pctChange) + dirOf(byId.copper?.pctChange ?? asiaTechMove);
+const oilTailwind = dirOf(byId.brent.pctChange5d);
+const stocksTailwind = -dirOf(ratesDeltaBp) + dirOf(asiaTechMove);
+const bondsTailwind = -dirOf(byId.sofr3m?.pctChange ?? 0);
+const usdTailwind = dirOf(twoYearMove * 100);
+const dirInput = (priceMove, tailwind) => ({ priceMove, tailwind });
 Object.assign(snapshot.assetDirections.gold, {
-  reason:`黄金${moveWord(byId.gold.pctChange)} ${byId.gold.change}，10Y TIPS ${indicatorMap.get("tips10").change} 至 ${indicatorMap.get("tips10").displayValue}；价格方向仍需美元、通胀和持仓确认。`,
+  direction: deriveDirection(dirInput(byId.gold.pctChange, goldTailwind)),
+  reason:`黄金${moveWord(byId.gold.pctChange)} ${byId.gold.change}，10Y TIPS ${bpMove(tipsDelta*100)} 至 ${indicatorMap.get("tips10").displayValue}；价格方向仍需美元、通胀和持仓确认。${directionClause(dirInput(byId.gold.pctChange, goldTailwind))}`,
 });
 Object.assign(snapshot.assetDirections.silver, {
-  reason:`白银${moveWord(byId.silver.pctChange)} ${byId.silver.change}，与黄金${Math.sign(byId.silver.pctChange) === Math.sign(byId.gold.pctChange) ? "同向" : "背离"}；工业需求与风险偏好仍需确认。`,
+  direction: deriveDirection(dirInput(byId.silver.pctChange, silverTailwind)),
+  reason:`白银${moveWord(byId.silver.pctChange)} ${byId.silver.change}，与黄金${Math.sign(byId.silver.pctChange) === Math.sign(byId.gold.pctChange) ? "同向" : "背离"}；工业需求与风险偏好仍需确认。${directionClause(dirInput(byId.silver.pctChange, silverTailwind))}`,
 });
 Object.assign(snapshot.assetDirections.oil, {
-  reason:`Brent${moveWord(byId.brent.pctChange)} ${byId.brent.change} 至 ${byId.brent.displayValue}；供给风险、库存与月差仍需确认。`,
+  direction: deriveDirection(dirInput(byId.brent.pctChange, oilTailwind)),
+  reason:`Brent${moveWord(byId.brent.pctChange)} ${byId.brent.change} 至 ${byId.brent.displayValue}；供给风险、库存与月差仍需确认。${directionClause(dirInput(byId.brent.pctChange, oilTailwind))}`,
 });
 Object.assign(snapshot.assetDirections.stocks, {
-  reason:`美股科技${moveWord(average(["ndx", "soxx"]))}，亚洲科技${moveWord(average(["star50", "hstech", "kospi"]))}；${ratesState}。`,
+  direction: deriveDirection(dirInput(average(["ndx", "soxx"]), stocksTailwind)),
+  reason:`美股科技${moveWord(average(["ndx", "soxx"]))}，亚洲科技${moveWord(average(["star50", "hstech", "kospi"]))}；${ratesState}。${directionClause(dirInput(average(["ndx", "soxx"]), stocksTailwind))}`,
 });
 Object.assign(snapshot.assetDirections.bonds, {
-  reason:`${ratesState}；2Y ${rateItems[0].change} 至 ${rateItems[0].displayValue}，10Y ${rateItems[1].change} 至 ${rateItems[1].displayValue}。`,
+  direction: deriveDirection(dirInput(-ratesDeltaBp, bondsTailwind)),
+  reason:`${ratesState}；2Y ${rateItems[0].change} 至 ${rateItems[0].displayValue}，10Y ${rateItems[1].change} 至 ${rateItems[1].displayValue}。${directionClause(dirInput(-ratesDeltaBp, bondsTailwind))}`,
 });
 Object.assign(snapshot.assetDirections.usd, {
-  reason:`DXY${moveWord(byId.dxy.pctChange)} ${byId.dxy.change}；2Y ${rateItems[0].change}、10Y ${rateItems[1].change}，利差与风险偏好需共同确认。`,
+  direction: deriveDirection(dirInput(byId.dxy.pctChange, usdTailwind)),
+  reason:`DXY${moveWord(byId.dxy.pctChange)} ${byId.dxy.change}；2Y ${rateItems[0].change}、10Y ${rateItems[1].change}，利差与风险偏好需共同确认。${directionClause(dirInput(byId.dxy.pctChange, usdTailwind))}`,
 });
 const liquidityByName = new Map(snapshot.liquidity.map((item) => [item.dimension, item]));
 liquidityByName.get("负债端净流动性").evidence = `准备金 ${indicatorMap.get("reserves").displayValue}，TGA ${indicatorMap.get("tga").displayValue}，ON RRP ${indicatorMap.get("rrp").displayValue}`;
@@ -1028,7 +1049,7 @@ snapshot.treasuryObservations = [
     source:{ label:"U.S. Treasury Fiscal Data", url:"https://fiscaldata.treasury.gov/datasets/treasury-securities-auctions-data/treasury-securities-auctions-data" },
   } : priorTreasury["auction-absorption"],
   termPremium ? {
-    id:"term-premium", name:"10Y期限溢价", displayValue:`${termPremium.value.toFixed(2)}%`, change:signed((termPremium.value-termPremium.previous)*100,2,"bp"), dataDate:termPremium.date, frequency:"日频", status:"fresh",
+    id:"term-premium", name:"10Y期限溢价", displayValue:`${termPremium.value.toFixed(2)}%`, change:bpMove((termPremium.value-termPremium.previous)*100), dataDate:termPremium.date, frequency:"日频", status:"fresh",
     interpretation:"Kim-Wright 10Y零息债期限溢价衡量投资者持有久期所要求的额外补偿；30Y暂用收益率和拍卖表现交叉验证。",
     source:sources.fred("THREEFYTP10"),
   } : priorTreasury["term-premium"],
@@ -1079,6 +1100,10 @@ if (dieselData) {
   if (index >= 0) inflation.metrics[index] = metric; else inflation.metrics.push(metric);
 }
 
+// C7: rebuild the verified event calendar on every daily run so the overview
+// never shows a concluded event as "next" just because the monthly updater
+// has not been due yet.
+snapshot.events = buildEvents({ snapshot, asOf: snapshot.asOf });
 snapshot.dataHealth=assessSnapshot(snapshot,JSON.parse(await readFile(new URL("../config/data-sources.json",import.meta.url),"utf8")));
 // Provenance check: a value may be refreshed while its source label is left
 // behind, which no freshness number can detect. Warn (never fail the run) so

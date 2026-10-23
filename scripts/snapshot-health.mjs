@@ -9,6 +9,16 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
     const frequency = item.frequencyKey || source?.frequency || ({'日频':'daily','周频':'weekly','月频':'monthly','季频':'quarterly'}[item.frequency]) || (category==='macro'?'monthly':'daily');
     const dates = String(item.sourceUpdatedAt || item.dataDate || '').match(/\d{4}-\d{2}-\d{2}/g) || [];
     const date = dates.sort()[0]; // composite rows are only as current as their oldest input
+    // Observation-period rows are stamped with the period START (2026-07-01 for
+    // July PCE), not a release date. Older snapshots did not carry the
+    // `dateBasis` tag at all, so every monthly macro row was aged from the
+    // period start and read `stale` weeks before its publisher could have
+    // released the next print. The registry now carries `publicationLagDays`
+    // for exactly these rows; treat a row with a positive lag as an
+    // observation period when it does not say otherwise. The tag is derived,
+    // not written, so no snapshot field is mutated and older archives stay
+    // byte-identical when re-read.
+    const isObservation = item.dateBasis === 'observation_period' || (source?.publicationLagDays > 0 && !item.dateBasis);
     // Age is measured in CALENDAR DAYS (UTC), not elapsed milliseconds. A
     // daily series whose latest observation is 2026-09-16 is "4 days old" on
     // 2026-09-20 whether the run happens at 09:00 or 23:55 Beijing time.
@@ -34,7 +44,7 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
       d.setUTCDate(d.getUTCDate() + span - 1);
       return d.toISOString().slice(0,10);
     };
-    const effectiveStamp = item.dateBasis === 'observation_period' && date ? periodEnd(date)+'T00:00:00Z' : stamp;
+    const effectiveStamp = isObservation && date ? periodEnd(date)+'T00:00:00Z' : stamp;
     const dayOf = (value) => {
       // Callers may pass a Date, an ISO string, or an epoch millisecond
       // number — `now` is already normalized to a number above, while the
@@ -47,21 +57,30 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
     const age = (nowDay !== null && stampDay !== null) ? nowDay - stampDay : Infinity;
     let limit = source?.freshnessDays ?? registry.frequencies?.[frequency]?.freshnessDays ?? 4;
     // Observation-period labels are not release dates; allow publication lag only when explicit.
-    if (item.dateBasis === 'observation_period') limit += source?.publicationLagDays ?? 0;
+    if (isObservation) limit += source?.publicationLagDays ?? 0;
     // NOTE: this overwrites whatever `freshnessDays` the registry declares for
     // policy.fedMeetings (currently also 1.5), so editing the config alone will
     // NOT change FOMC freshness behaviour. Kept as-is to avoid altering the
     // panel's meaning in this change; prefer deleting this line if the intent
     // is to let policy.* be configured like every other source.
+    //
+    // A meeting whose decision date has passed is no longer an upcoming
+    // pricing row — the outcome is a fact, and it will never "publish again".
+    // Charging the 1.5-day pricing window against a concluded decision turned
+    // every archived FOMC row into a permanent stale alarm (2026-10-22:
+    // the 09-16 meeting sat beside live rows as `stale` three weeks after the
+    // decision), which trains the reader to ignore the health panel. Resolved
+    // meetings are labelled `resolved` and excluded from stale/missing counts.
     if(category==='policy') limit=1.5;
+    const resolved = category==='policy' && item.decisionDate && item.decisionDate <= new Date(now).toISOString().slice(0,10);
     const releaseOverdue = item.nextExpectedRelease && now > Date.parse(item.nextExpectedRelease)+86400000;
     const missing = !date || item.displayValue==='—' || (item.value===null && !item.displayValue);
     const failed = item.lastAttemptStatus==='failed' || (category==='policy' && snapshot.fedPricingStatus?.status==='failed');
     const manual = ['manual','manual_verification_required'].includes(item.lastAttemptStatus);
-    const status = missing ? 'missing' : !Number.isFinite(age) || age < -1 || age>limit || releaseOverdue ? 'stale' : 'fresh';
-    const health = failed ? 'failed' : missing ? 'missing' : status==='stale' ? 'stale' : manual ? 'manual' : 'fresh';
+    const status = resolved ? 'resolved' : missing ? 'missing' : !Number.isFinite(age) || age < -1 || age>limit || releaseOverdue ? 'stale' : 'fresh';
+    const health = resolved ? 'resolved' : failed ? 'failed' : missing ? 'missing' : status==='stale' ? 'stale' : manual ? 'manual' : 'fresh';
     item.status=status; item.healthStatus=health;
-    item.lag=health==='failed'?'最近采集失败；保留原值':health==='missing'?'未接入':health==='stale'?'超过观察时效，请核验发布':health==='manual'?'待人工核验':'窗口内可用，非实时承诺';
+    item.lag=health==='resolved'?'会议已闭幕，决议结果已落定':health==='failed'?'最近采集失败；保留原值':health==='missing'?'未接入':health==='stale'?'超过观察时效，请核验发布':health==='manual'?'待人工核验':'窗口内可用，非实时承诺';
     rows.push({key:source?.id || category+'.'+id,id,name:item.name || 'FOMC '+id,category,frequency,date:date||null,status,health,source:item.source,reason:item.lag});
   });
   add(snapshot.indicators,'indicator');
@@ -69,10 +88,10 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
   add((snapshot.macroPulse||[]).flatMap(g=>g.metrics||[]),'macro');
   add(snapshot.treasuryObservations,'treasury');add(snapshot.fedMeetings,'policy');
   // One source displayed twice counts once; retain the worse state.
-  const rank={fresh:0,manual:1,stale:2,missing:3,failed:4}; const unique=new Map();
+  const rank={fresh:0,resolved:0,manual:1,stale:2,missing:3,failed:4}; const unique=new Map();
   rows.forEach(r=>{const key=r.category==='policy'?r.key+'.'+r.id:r.id;const old=unique.get(key);if(!old || rank[r.health]>rank[old.health])unique.set(key,r);});
-  const records=[...unique.values()];const counts={fresh:0,stale:0,missing:0,failed:0,manual:0};records.forEach(r=>counts[r.health]++);
-  snapshot.staleCount=records.filter(r=>r.health!=='fresh').length;
+  const records=[...unique.values()];const counts={fresh:0,stale:0,missing:0,failed:0,manual:0};records.forEach(r=>{if(r.health!=='resolved')counts[r.health]++;});
+  snapshot.staleCount=records.filter(r=>r.health!=='fresh'&&r.health!=='resolved').length;
   for(const group of snapshot.macroPulse||[]) {
     const metrics=group.metrics||[];
     const off=metrics.filter(m=>m.healthStatus&&m.healthStatus!=='fresh');

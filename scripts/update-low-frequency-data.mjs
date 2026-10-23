@@ -3,6 +3,7 @@ import { updateMacroSeries } from "./macro-series.mjs";
 import { assessSnapshot } from "./snapshot-health.mjs";
 import { FED_SOURCE, parseInvestingFed, applyInvestingFed } from "./investing-fed.mjs";
 import { parseGdpNow } from "./data-integrity.mjs";
+import { buildEvents } from "./event-calendar.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 
 
@@ -322,6 +323,11 @@ async function updateSpGlobalPmi({ slug, id, name, kind }) {
   if (metric.dataDate && dataDate < String(metric.dataDate).slice(0, 10)) throw new Error(`Older ${kind} PMI observation retained`);
   Object.assign(metric, {
     displayValue: actual.toFixed(1), value: actual, change: "50 为荣枯线", dataDate,
+    // `dataDate` here is the month the PMI describes (2026-09 for September),
+    // not the day mql5 published it. Tag it as an observation period so the
+    // health panel ages it from the period end + publication lag instead of
+    // treating the whole month as lateness (same fix applied to ISM rows).
+    dateBasis: "observation_period", frequencyKey: "monthly",
     signal: actual > 50 ? `${kind}扩张` : `${kind}收缩`,
     interpretation: `S&P Global（原Markit）美国${kind}PMI，50为扩张分界；与 ISM 是不同编制方与样本，作为该行业的独立交叉验证，月度发布且初值/终值可能修订。`,
     source: { label: `S&P Global US ${kind} PMI (mql5 经济日历)`, url },
@@ -362,6 +368,10 @@ const registry=JSON.parse(await readFile(new URL('../config/data-sources.json',i
   if (cn && officialCpi) officialCpi.interpretation = `CPI同比采用未季调系列，环比采用季调系列。官方已发布至 ${String(officialCpi.dataDate || "").slice(0, 7)}；${cn.period || "下一期"} 环比克利夫兰联储 Nowcast 预估 ${cn.displayValue}（${cn.dataDate}），官方值发布后以 FRED 序列为准。`;
   if (pn && officialPce) officialPce.interpretation = `PCE按BEA系列口径。官方已发布至 ${String(officialPce.dataDate || "").slice(0, 7)}；${pn.period || "下一期"} 环比克利夫兰联储 Nowcast 预估 ${pn.displayValue}（${pn.dataDate}），官方值发布后以 FRED 序列为准。`;
 })();
+// C7 event calendar: refresh from verified schedules every run so the
+// overview "next event" can never go stale (the previous hand-typed FOMC
+// row sat there for weeks after the meeting had concluded).
+snapshot.events = buildEvents({ snapshot, asOf: snapshot.asOf });
 snapshot.dataHealth=assessSnapshot(snapshot,registry);
 snapshot.asOf = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" }).replace(" ", "T") + "+08:00";
 await writeFile(snapshotUrl, JSON.stringify(snapshot, null, 2) + "\n", "utf8");
