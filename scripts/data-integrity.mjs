@@ -13,6 +13,26 @@ export function observationDates(snapshot){
   const rows=[...(snapshot.fedMeetings||[]),...(snapshot.treasuryObservations||[]),...(snapshot.indicators||[]),...(snapshot.marketGroups||[]).flatMap(x=>x.instruments||[]),...(snapshot.macroPulse||[]).flatMap(x=>x.metrics||[])];
   return rows.map(x=>String(x.dataDate||"").match(/^\d{4}-\d{2}-\d{2}/)?.[0]).filter(Boolean).sort();
 }
+/**
+ * P0-2 研究观点复核 SLA：由 reviewedAt + reviewCycleDays 派生 nextReviewDue（应复核日）。
+ * 只产出数据支撑；UI 徽标渲染在 garden 的 renderResearchViews（Day 6 强化）。
+ * 不做日期虚构：reviewedAt 缺失或非法时返回 null 字段，而不是猜一个日期。
+ */
+export function computeReviewSla(views, now = new Date()) {
+  const cycle = Number.isInteger(views?.reviewCycleDays) && views.reviewCycleDays > 0 ? views.reviewCycleDays : 14;
+  const reviewedAt = String(views?.reviewedAt ?? "").match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+  if (!reviewedAt) return { reviewCycleDays: cycle, nextReviewDue: null, overdueDays: null, daysLeft: null };
+  const dueMs = Date.parse(reviewedAt + "T00:00:00Z") + cycle * 86400000;
+  const due = new Date(dueMs).toISOString().slice(0, 10);
+  const nowMs = typeof now === "number" ? now : Date.parse(now);
+  const diffDays = Math.floor((nowMs - dueMs) / 86400000);
+  return {
+    reviewCycleDays: cycle,
+    nextReviewDue: due,
+    overdueDays: diffDays > 0 ? diffDays : 0,
+    daysLeft: diffDays < 0 ? Math.ceil(-diffDays) : 0,
+  };
+}
 export function recordAttempt(state,frequency,status,now){
   state.lastAttemptAt??={};state.lastSuccessAt??={};state.retryAfter??={};state.lastCheckedAt??={};
   state.lastAttemptAt[frequency]=now;

@@ -79,7 +79,35 @@ const escaped=structuredClone(views);
 escaped.cards[0].title='<img src=x onerror=alert(1)>';
 assert(context.renderResearchViews(escaped,views.snapshotAsOf).includes('&lt;img'),"research copy must be HTML escaped");
 assert(views.cards.every(c=>c.limit && c.watch && c.sources.length && c.sources.every(s=>new URL(s.url).protocol==='https:')),"research cards require limits, follow-up and HTTPS sources");
+assert(Number.isInteger(views.reviewCycleDays) && views.reviewCycleDays>0,"research views must declare a reviewCycleDays SLA");
+assert(/^\d{4}-\d{2}-\d{2}$/.test(views.nextReviewDue||""),"research views must carry nextReviewDue (YYYY-MM-DD)");
+const slaNow=context.computeReviewSla(views,Date.now());
+assert(slaNow.nextReviewDue===views.nextReviewDue,"nextReviewDue must be derived from reviewedAt + reviewCycleDays, not hand-written");
+if(slaNow.overdueDays>0){
+  assert(rendered.includes(`研究观点已超期 ${slaNow.overdueDays} 天未复核`),"overdue research views must raise the SLA flag near the main thesis");
+}else{
+  assert(rendered.includes("研究观点复核"),"review cadence must be stated even when the SLA is met");
+}
 
+/* Day 5 surfaces: 合成水位 + 反证上探。两条都必须由数据驱动渲染，
+   否则「反证触发只在页面下半部可见」的缺陷会悄悄回归。 */
+assert(rendered.includes("Composite Score"),"scorecard section missing from overview");
+const scCells=(rendered.match(/class="sc-cell /g)||[]).length;
+assert(scCells===6,`scorecard must render six dimension cells (got ${scCells})`);
+assert(/class="alert-strip"/.test(rendered),"thesis block must carry the triggered-alert strip");
+assert(/id="rules"/.test(rendered),"rules panel must expose an #rules anchor for the alert strip");
+const latestSnapshot=JSON.parse(snap[1]).snapshot;
+const trigList=latestSnapshot.triggeredAlerts||[];
+const rulesInData=latestSnapshot.validationRules||[];
+if(trigList.length){
+  assert(rendered.includes(`反证已触发 ${trigList.length} 条`),"triggered rules must be escalated into the thesis strip");
+  for(const a of trigList){
+    assert(rendered.includes("反证触发 · "+a.ruleName),`triggered rule ${a.ruleId} missing from 本次重要观察`);
+  }
+}else{
+  assert(rulesInData.length>0,"validation rules must exist even when nothing is triggered");
+  assert(rendered.includes("反证未触发"),"untriggered state must be stated, not left blank");
+}
 
 const latest = JSON.parse(readFileSync(path.join(pagesDir, "data", "latest.json"), "utf8"));
 assert(manifest.latestDate === (observationDates(latest).at(-1) ?? null), "manifest.latestDate does not match data/latest.json");

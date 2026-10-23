@@ -181,6 +181,13 @@ npm run publish      # = npm test && node scripts/publish-pages.mjs
 
 ## 六、修订记录
 
+- 2026-10-23（数据层 Day 1-5，未联网重跑，全部为派生层改造）：**新增四类「派生字段」，一律由管线写出，禁止手改 `latest.json`**——手改会在下次运行被覆盖，且绕过守卫。
+  ① `events`（`event-calendar.mjs`）：FOMC 取 `fedMeetings` 标 `official`，CPI/非农/PCE 按发布节奏推算标 `projected`（+3 天过期不展示），`consensus`/`actual` 恒为 `null` 而不是猜值；12 条（此前 1 条）。
+  ② `scorecard`（`scorecard.mjs`）：六变量各输出 `score ∈ {-2..+2}`（紧→松）+ 置信度 + 可审 `reason` 链；维度分取证据加权平均后**半数远离零**取整（`-0.5 → -1`，用 `Math.round` 会得 0，把唯一负向证据抹成「中性」）。
+  ③ `regime` 改两段式：`合成 x（档位） · 市场结果`，原市场描述保留在后段。④ `triggeredAlerts`：由 `evaluateRules` 过滤 `triggered` 生成，UI 在主论断条与「本次重要观察」同时上探，`#rules` 面板保留全部规则状态。
+  另：`stale` 口径修正——`config/data-sources.json` 给 17 个源补/改 `publicationLagDays`（nfp/cpi/pce 等发布滞后天数），`snapshot-health.mjs` 对 `dateBasis=observation_period` 或带 `publicationLagDays` 的行从期末计龄；ISM 制造业转 `manual_verification_required`（无免费脚本源，诚实标注）。实测 fresh 24 / stale 30 / missing 2 / manual 1——stale 上升是**口径变诚实**，不是数据变差；剩余 stale 主体是日频行情行（快照 10-19 vs 当前日）与 FOMC 10-28/12-09 定价超 1.5 天窗口。
+  P0-2 复核 SLA：`research-views.json` 增 `reviewCycleDays`/`nextReviewDue`，`computeReviewSla` 由 `reviewedAt` 推导到期日，`build-static` 期做一致性断言并打印超期警告（**只警告不阻断**，阶段观点陈旧不该拦住每日数据发布），页面顶部与报告卡同时显示「已超期 N 天」。
+
 - 2026-10-19（日更 + Guard D 落地）：**「≤14 天窗口内主连必锚会议月」的假设被实盘证伪**。距 10-28 决议 9 天，窗口已开，但 ZQ=F 96.080 ⇒ 月均 3.920%，按会议月切分解出 **139%**（越界）；反推主连并未滚入 10 月。Guard C 拦住了这次（与官方 53.1% 的 modal 错位），但**一个错误的数字不该只因为有人手填过对照值才被拦下**，故补 Guard D：会议月切分概率必须落在 `[0,100]`，否则拒写。它是**单向**的——只能否决、不能确认，因为 Yahoo 无月合约、连续合约不暴露锚定月，锚定月不可读取、只能被证伪。
   连带修正两个真 bug：① `lo` 原取 *modal* 区间下沿，而加息会议的 modal 本身就是加息后区间，基准整体上移一档导致概率全为负（−820%）；改取分布中最低区间。② `monthDays` 用本地时区构造、`pre` 用 `getUTCDate()`，口径不一致会平移切分，统一走 UTC。EFFR 改读 **NY Fed 无密钥接口**（3.88% @ 10-15，FRED 回退），此前本机无 FRED key 会静默退化为硬编码区间。
   本日实测：fresh 46/stale 9/missing 2/**failed 0**/manual 1；10-28 官方值 46.9/53.1 完整保留。源码 `bbd653e`、公开仓 `1964968`，CI `site-check` + `verified-pages` 全绿，线上 asOf `2026-10-19T17:15:41+08:00`、manifest 17 份。

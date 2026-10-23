@@ -1,9 +1,10 @@
 import { parseSeriesCsv, resolveInterpretation } from "./macro-series.mjs";
 import { loadFredKey, fetchFredRows, fetchNyFedRefRate } from "./fred-api.mjs";
-import { alignedDifference, curveDescription, assessSnapshot, sourceLabelDrift } from "./snapshot-health.mjs";
+import { alignedDifference, curveDescription, assessSnapshot, sourceLabelDrift, evaluateRules } from "./snapshot-health.mjs";
 import { parseFutuSnapshot, applyFutuQuotes, loadFutuSnapshot } from "./futu-quote.mjs";
 import { bpMove, bpLevel, dirOf, deriveDirection, directionClause } from "./snapshot-text.mjs";
 import { buildEvents } from "./event-calendar.mjs";
+import { buildScorecard, extractMetricInputs, twoStageRegime } from "./scorecard.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -698,7 +699,8 @@ const horizonDetail = () => {
 };
 snapshot.mainConflict = `${leader.name}领涨、${laggard.name}${laggard.score < 0 ? "走弱" : "相对落后"}，但${ratesState}`;
 snapshot.summary = `纳指100 ${byId.ndx.change}、SOXX ${byId.soxx.change}；科创50 ${byId.star50.change}、恒生科技 ${byId.hstech.change}、KOSPI ${byId.kospi.change}。黄金 ${byId.gold.change}、白银 ${byId.silver.change}、Brent ${byId.brent.change}。美国 2Y ${rateItems[0].change} 至 ${rateItems[0].displayValue}，10Y ${rateItems[1].change} 至 ${rateItems[1].displayValue}，3M SOFR 隐含利率 ${byId.sofr3m.change}；DXY ${byId.dxy.change}。当前由${leader.name}领涨，${laggard.name}${laggard.score < 0 ? "走弱" : "相对落后"}，同时${ratesState}。`;
-snapshot.regime = `${leader.name}强 · ${laggard.name}${laggard.score < 0 ? "弱" : "落后"} · ${ratesState}`;
+const marketRegime = `${leader.name}强 · ${laggard.name}${laggard.score < 0 ? "弱" : "落后"} · ${ratesState}`;
+snapshot.regime = marketRegime; // 两段式合成在 scorecard 落盘前覆写为「合成结果 + 市场结果」
 snapshot.keyChanges = [
   { title:`${leader.name}领涨，${laggard.name}落后`, detail:`美股科技均值 ${signed(average(["ndx", "soxx"]))}，亚洲科技均值 ${signed(average(["star50", "hstech", "kospi"]))}，贵金属均值 ${signed(average(["gold", "silver"]))}。`, tone:"loose" },
   { title:"商品方向分化，驱动需要拆分", detail:`黄金 ${byId.gold.change}、白银 ${byId.silver.change}、Brent ${byId.brent.change}、伦敦锡 ${byId.lmeTin.change}；贵金属、能源和工业金属不可归为同一需求信号。`, tone:"warning" },
@@ -1105,6 +1107,42 @@ if (dieselData) {
 // has not been due yet.
 snapshot.events = buildEvents({ snapshot, asOf: snapshot.asOf });
 snapshot.dataHealth=assessSnapshot(snapshot,JSON.parse(await readFile(new URL("../config/data-sources.json",import.meta.url),"utf8")));
+
+// P1-6 六变量合成层 + P0/反证上探：scorecard 与 triggeredAlerts 都从本次快照派生。
+// 阈值表在 scorecard.mjs 内可审计；触发规则由 evaluateRules 结构化输出（规则名/当前值/阈值/含义），
+// 供 Day 6 前端在主论断条与关键变化区渲染（triggeredAlerts 为空时前端折叠为计数）。
+const scoreContext = {
+  indicators: {
+    tips10: indicatorMap.get("tips10")?.value ?? null,
+    breakeven10: indicatorMap.get("breakeven10")?.value ?? null,
+    sofrIorb: Number.isFinite(indicatorMap.get("sofrIorb")?.value) ? indicatorMap.get("sofrIorb").value * 100 : null, // % → bp（value 为百分点，−0.01% = −1bp）
+    proxy: Number.isFinite(indicatorMap.get("proxy")?.value) ? indicatorMap.get("proxy").value * 100 : null, // % → bp（1.23% = 123bp）
+    move: indicatorMap.get("move")?.value ?? null,
+    vix: indicatorMap.get("vix")?.value ?? null,
+    ust10: indicatorMap.get("ust10")?.value ?? null,
+    hy: indicatorMap.get("hy")?.value ?? null,
+    cccBbb: indicatorMap.get("cccBbbOas")?.value ?? null,
+    reserves: indicatorMap.get("reserves")?.value ?? null,
+    reservesPrev: indicatorMap.get("reserves")?.previous ?? null,
+  },
+  metrics: extractMetricInputs(snapshot.macroPulse.flatMap((g) => g.metrics)),
+};
+snapshot.scorecard = buildScorecard(scoreContext);
+snapshot.regime = twoStageRegime(snapshot.scorecard, marketRegime);
+snapshot.triggeredAlerts = evaluateRules(snapshot)
+  .filter((r) => r.triggered)
+  .map((r) => ({
+    ruleId: r.id,
+    ruleName: r.name,
+    indicatorId: r.indicatorId,
+    currentValue: r.currentValue,
+    threshold: `${r.operator === "gt" ? ">" : r.operator === "gte" ? "≥" : r.operator === "lt" ? "<" : "≤"}${r.threshold}${r.unit ?? ""}`,
+    meaning: r.rationale ?? "",
+    dataDate: r.dataDate,
+    status: r.status,
+    needsReview: !!r.needsReview,
+  }));
+
 // Provenance check: a value may be refreshed while its source label is left
 // behind, which no freshness number can detect. Warn (never fail the run) so
 // the label can be fixed on the next pass instead of shipping silently.

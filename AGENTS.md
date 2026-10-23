@@ -23,10 +23,18 @@
 
 - `scripts/` 数据管线（update-daily / update-low-frequency / build-static / ci-check-pages / publish-pages / futu-quote / snapshot-health）；`public/data/` 数据产物（latest.json + history/ 归档）；`garden/index.html` 前端源（单文件）；`docs/` 运维文档；`config/` 密钥与源注册（fred_api_key.txt 等已 gitignore）。
 - 双仓架构：本仓为唯一真相源，公开仓只含构建产物、禁止直接修改。
-- `tests/` 单测（`npm test`，当前 33 项，修改数据管线后必须全绿）。
+- `tests/` 单测（`npm test`，当前 65 项，修改数据管线后必须全绿）；新增模块各配一文件：
+  `snapshot-text` / `event-calendar` / `snapshot-report` / `aggregate-trends` / `scorecard`。
 
 ## 当前状态
 
+- 2026-10-23（数据层 Day 1-5，本地提交，**未 push**）：按 10-22 审查清单的先数据层后前端路线改完 P0-1/2/3 + P1-5/6/7。
+  - 新增强制派生的字段（**禁止手改 latest.json**）：`scorecard`（六变量 score ∈ −2..+2 + 置信 + 可审 reason）、`triggeredAlerts`（反证触发摘要）、`events`（1 → 12 条，FOMC official + CPI/非农/PCE projected）、`public/data/trends.json`（5 序列，rateTrend 31 / creditSpread 36 / move 31 / liquidity 12 / trend 6 点）。
+  - `regime` 改两段式「合成 x（档位） · 市场结果」；`direction` 六资产显式生成，不再缺省「中性」；bp 变化统一 `bpMove()`（`-3.0bp` 而非 `-0.03pp`）。
+  - `stale` 口径修正：17 源补 `publicationLagDays` + 观察期从期末计龄 + ISM 转 manual。实测 fresh 24 / stale 30 / missing 2 / manual 1——**stale 变多是口径变诚实**，剩余主体是日频行情（快照 10-19 vs 当日）与 FOMC 定价超 1.5 天窗口。
+  - P0-2 复核 SLA：`computeReviewSla` 由 `reviewedAt + reviewCycleDays` 推导到期日，build 期断言一致性 + 打印超期警告（不阻断），页面顶部与报告卡显示「已超期 23 天」。
+  - 反证上探：`triggeredAlerts` 同时渲染在主论断条（`#rules` 锚点）与「本次重要观察」，`ci-check-pages` 对「六宫格 = 6」「触发条数字与数据一致」「超期天数一致」做 DOM 级断言。
+  - `npm test` 65/65 + `check:pages` OK。源码本地 `cb3d399`（Day 1-4），Day 5 待提交。
 - 2026-09-23（每日自动化）：连接器仍不可用，脚本管线兜底，**fresh 49/58**，npm test 33/33。
   FOMC 守卫首次实弹验证通过（10-28 / 12-09 官方值未被覆盖，manual_verified）。
   发布走 `npm run publish`：safe-delete shim 需 `CODEBUDDY_SAFE_DELETE_ENABLED=0` 豁免

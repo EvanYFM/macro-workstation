@@ -72,6 +72,35 @@ test('triggered old rule is visible but explicitly needs review',()=>{
   const s={indicators:[{id:'tips',value:2.43,displayValue:'2.43%',dataDate:'2026-09-08',healthStatus:'stale'}],validationRules:[{indicatorId:'tips',operator:'gt',threshold:2.4,validUntil:null}]};
   assert.equal(evaluateRules(s)[0].triggered,true);assert.equal(evaluateRules(s)[0].needsReview,true);
 });
+test('triggered alerts carry structured name/value/threshold/meaning for front-end escalation',()=>{
+  // 反证上探（Day 5）：triggeredAlerts 由 evaluateRules 派生，必须能单独渲染成主论断条下的
+  // 反证提示（规则名/当前值/阈值/含义），不能只有布尔 triggered。
+  const s={
+    indicators:[
+      {id:'tips',value:2.74,displayValue:'2.74%',dataDate:'2026-10-16',healthStatus:'fresh'},
+      {id:'hy',value:3.23,displayValue:'3.23%',dataDate:'2026-10-15',healthStatus:'fresh'},
+    ],
+    validationRules:[
+      {id:'gold-real-yield',name:'黄金原计划实际利率反证',indicatorId:'tips',operator:'gt',threshold:2.4,unit:'%',rationale:'实际利率走高压制金银',validUntil:null},
+      {id:'credit-stress',name:'信用压力反证',indicatorId:'hy',operator:'gt',threshold:2.9,unit:'%',rationale:'利差走阔指向信用压力',validUntil:null},
+    ],
+  };
+  const alerts=evaluateRules(s).filter(r=>r.triggered).map(r=>({
+    ruleId:r.id,ruleName:r.name,indicatorId:r.indicatorId,currentValue:r.currentValue,
+    threshold:`${r.operator==='gt'?'>':r.operator==='gte'?'≥':r.operator==='lt'?'<':'≤'}${r.threshold}${r.unit??''}`,
+    meaning:r.rationale??'',dataDate:r.dataDate,status:r.status,needsReview:!!r.needsReview,
+  }));
+  assert.equal(alerts.length,2);
+  for(const a of alerts){
+    assert.ok(a.ruleName && a.currentValue && a.threshold && a.meaning,'alert must carry name/value/threshold/meaning');
+    assert.match(a.threshold,/^[><≥≤]/,'threshold must be human-comparable');
+    assert.equal(a.status,'triggered');
+    // validUntil:null = 开放式阈值，按 evaluateRules 语义标记 needsReview（阈值有效期待复核）。
+    assert.equal(a.needsReview,true);
+  }
+  assert.deepEqual(alerts.map(a=>a.ruleId).sort(),['credit-stress','gold-real-yield']);
+  assert.equal(alerts.find(a=>a.ruleId==='gold-real-yield').currentValue,'2.74%');
+});
 test('observation-period stamps are aged from the period end, not the period start',()=>{
   // PCE is stamped with the observation period's START (2026-07-01 for July), so
   // charging the whole period as lateness flagged July PCE stale on 2026-09-21

@@ -1,5 +1,5 @@
 import { assessSnapshot, evaluateRules } from "./snapshot-health.mjs";
-import { observationDates } from "./data-integrity.mjs";
+import { observationDates, computeReviewSla } from "./data-integrity.mjs";
 /**
  * Static-site builder for GitHub Pages.
  *
@@ -66,8 +66,16 @@ async function buildGardenIndex() {
   assert(typeof data.snapshot.mainConflict === "string" && data.snapshot.mainConflict, "latest.mainConflict");
   assert(Object.keys(data.history).length === data.historyIndex.length, "history count mismatch");
 
+  // P0-2 复核 SLA 是管线的显式步骤：到期日必须由 reviewedAt + 周期推导（不接受手写漂移），
+  // 超期只警告不阻断——阶段观点陈旧不该拦住每日数据发布，但必须出现在构建日志里。
+  const sla = computeReviewSla(data.researchViews);
+  assert(sla.nextReviewDue === data.researchViews.nextReviewDue, "research-views.nextReviewDue must equal reviewedAt + reviewCycleDays");
+  if (sla.overdueDays > 0) {
+    console.warn(`[build-static] 研究观点已超期 ${sla.overdueDays} 天未复核（上次 ${data.researchViews.reviewedAt}，应复核 ${sla.nextReviewDue}）；页面顶部已置 SLA 提示`);
+  }
+
   const json = JSON.stringify(data).replaceAll("</", "<\\/"); // keep </script> from closing early
-  let html = template.replace("__SNAP__", json).replace("__HEALTH__", assessSnapshot.toString()+"\n"+evaluateRules.toString());
+  let html = template.replace("__SNAP__", json).replace("__HEALTH__", assessSnapshot.toString()+"\n"+evaluateRules.toString()+"\n"+computeReviewSla.toString());
   if (pagesUrl) {
     html = html.replace('content="og.png"', `content="${pagesUrl}/og.png"`);
   }

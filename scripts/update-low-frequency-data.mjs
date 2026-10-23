@@ -1,9 +1,10 @@
 import { updateIsm } from "./ism-pmi.mjs";
 import { updateMacroSeries } from "./macro-series.mjs";
-import { assessSnapshot } from "./snapshot-health.mjs";
+import { assessSnapshot, evaluateRules } from "./snapshot-health.mjs";
 import { FED_SOURCE, parseInvestingFed, applyInvestingFed } from "./investing-fed.mjs";
 import { parseGdpNow } from "./data-integrity.mjs";
 import { buildEvents } from "./event-calendar.mjs";
+import { buildScorecard, extractMetricInputs, twoStageRegime } from "./scorecard.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 
 
@@ -373,6 +374,35 @@ const registry=JSON.parse(await readFile(new URL('../config/data-sources.json',i
 // row sat there for weeks after the meeting had concluded).
 snapshot.events = buildEvents({ snapshot, asOf: snapshot.asOf });
 snapshot.dataHealth=assessSnapshot(snapshot,registry);
+
+// P1-6 + 反证上探：与 update-daily-data 同源逻辑（scorecard.mjs 纯函数），低频跑完宏观数字后
+// 同样重算 scorecard 与 triggeredAlerts，保证两个生成器产物一致。inputs 缺失即 null，不虚构。
+const indById = new Map([...(snapshot.indicators ?? []), ...(snapshot.marketGroups ?? []).flatMap((g) => g.instruments ?? [])].map((x) => [x.id, x]));
+const num = (id, key = "value") => { const v = indById.get(id)?.[key]; return Number.isFinite(v) ? v : null; };
+snapshot.scorecard = buildScorecard({
+  indicators: {
+    tips10: num("tips10"), breakeven10: num("breakeven10"),
+    sofrIorb: Number.isFinite(num("sofrIorb")) ? num("sofrIorb") * 100 : null,
+    proxy: Number.isFinite(num("proxy")) ? num("proxy") * 100 : null,
+    move: num("move"), vix: num("vix"), ust10: num("ust10"), hy: num("hy"),
+    cccBbb: num("cccBbbOas"), reserves: num("reserves"), reservesPrev: indById.get("reserves")?.previous ?? null,
+  },
+  metrics: extractMetricInputs(snapshot.macroPulse.flatMap((g) => g.metrics)),
+});
+const marketRegime = (() => {
+  const r = String(snapshot.regime ?? "");
+  // 已是两段式「合成 … · 市场结果」则剥掉合成前缀，避免重复堆叠。
+  const m = r.match(/合成 [^·]+· (.+)$/);
+  return m ? m[1] : r;
+})();
+snapshot.regime = twoStageRegime(snapshot.scorecard, marketRegime);
+snapshot.triggeredAlerts = evaluateRules(snapshot)
+  .filter((r) => r.triggered)
+  .map((r) => ({
+    ruleId: r.id, ruleName: r.name, indicatorId: r.indicatorId, currentValue: r.currentValue,
+    threshold: `${r.operator === "gt" ? ">" : r.operator === "gte" ? "≥" : r.operator === "lt" ? "<" : "≤"}${r.threshold}${r.unit ?? ""}`,
+    meaning: r.rationale ?? "", dataDate: r.dataDate, status: r.status, needsReview: !!r.needsReview,
+  }));
 snapshot.asOf = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" }).replace(" ", "T") + "+08:00";
 await writeFile(snapshotUrl, JSON.stringify(snapshot, null, 2) + "\n", "utf8");
 for (const result of results) console.log(result);

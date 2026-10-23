@@ -4,7 +4,7 @@
   "comparisonDate": "2026-10-12",
   "confidence": "中",
   "staleCount": 12,
-  "regime": "贵金属强 · 美股科技弱 · 2Y -3.0bp、10Y -1.0bp，曲线趋陡",
+  "regime": "合成 0（中性） · 贵金属强 · 美股科技弱 · 2Y -3.0bp、10Y -1.0bp，曲线趋陡",
   "mainConflict": "贵金属领涨、美股科技走弱，但2Y -3.0bp、10Y -1.0bp，曲线趋陡",
   "summary": "纳指100 -2.50%、SOXX -4.14%；科创50 -2.17%、恒生科技 +1.16%、KOSPI +1.76%。黄金 +0.21%、白银 +1.11%、Brent -1.31%。美国 2Y -3.0bp 至 4.740%，10Y -1.0bp 至 5.090%，3M SOFR 隐含利率 -3.2bp；DXY +0.08%。当前由贵金属领涨，美股科技走弱，同时2Y -3.0bp、10Y -1.0bp，曲线趋陡。",
   "keyChanges": [
@@ -3150,6 +3150,246 @@
       "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
       "consensus": "48.3% 维持 4.00–4.25%",
       "actual": null
+    }
+  ],
+  "scorecard": {
+    "scale": {
+      "min": -2,
+      "max": 2,
+      "labels": {
+        "0": "中性",
+        "1": "偏松",
+        "2": "很松",
+        "-2": "很紧",
+        "-1": "偏紧"
+      },
+      "note": "score 为紧→松标度：-2 最紧/最不利于风险资产，+2 最松。每维度取证据分值的加权平均后「半数远离零」取整，推导链在 evidence/reason 里逐步可审。confidence ∈ 高/中/低，证据缺失时降低并写明缺口。"
+    },
+    "generatedAt": "2026-10-23T03:46:17.541Z",
+    "dimensions": [
+      {
+        "id": "capacity",
+        "name": "长期生产能力",
+        "question": "经济的长期供给上限在哪里？",
+        "theme": "capacity",
+        "score": -1,
+        "label": "偏紧",
+        "confidence": "高",
+        "reason": "10Y TIPS 实际利率 2.74% → -1；10Y 盈亏平衡通胀 2.35% → 0",
+        "evidence": [
+          {
+            "label": "10Y TIPS 实际利率",
+            "value": 2.74,
+            "unit": "%",
+            "score": -1,
+            "note": "实际利率偏高，贴现压力上升"
+          },
+          {
+            "label": "10Y 盈亏平衡通胀",
+            "value": 2.35,
+            "unit": "%",
+            "score": 0,
+            "note": "通胀预期锚定区间"
+          }
+        ],
+        "missingCount": 0
+      },
+      {
+        "id": "real",
+        "name": "实体经济循环",
+        "question": "谁在增加支出，资金从哪里来？",
+        "theme": "real",
+        "score": 1,
+        "label": "偏松",
+        "confidence": "高",
+        "reason": "GDPNow 年化预测 3.6% → +1；实际消费月环比 0.55% → +1；制造业 PMI 53.9 → +1",
+        "evidence": [
+          {
+            "label": "GDPNow 年化预测",
+            "value": 3.6,
+            "unit": "%",
+            "score": 1,
+            "note": "增长偏强"
+          },
+          {
+            "label": "实际消费月环比",
+            "value": 0.55,
+            "unit": "%",
+            "score": 1,
+            "note": "消费稳健"
+          },
+          {
+            "label": "制造业 PMI",
+            "value": 53.9,
+            "unit": "",
+            "score": 1,
+            "note": "制造业扩张"
+          }
+        ],
+        "missingCount": 0
+      },
+      {
+        "id": "triangle",
+        "name": "增长就业通胀",
+        "question": "增长、就业和通胀的组合如何变化？",
+        "theme": "triangle",
+        "score": 0,
+        "label": "中性",
+        "confidence": "高",
+        "reason": "非农新增 29K → -1；失业率 4.2% → +1；Sahm 规则值 0 → +1；初请4周均值 198.5K → 0；核心通胀3个月年化 3.41% → -1",
+        "evidence": [
+          {
+            "label": "非农新增",
+            "value": 29,
+            "unit": "K",
+            "score": -1,
+            "note": "招聘明显降温"
+          },
+          {
+            "label": "失业率",
+            "value": 4.2,
+            "unit": "%",
+            "score": 1,
+            "note": "就业市场平衡偏紧"
+          },
+          {
+            "label": "Sahm 规则值",
+            "value": 0,
+            "unit": "",
+            "score": 1,
+            "note": "Sahm 未触发"
+          },
+          {
+            "label": "初请4周均值",
+            "value": 198.5,
+            "unit": "K",
+            "score": 0,
+            "note": "初请中性区间"
+          },
+          {
+            "label": "核心通胀3个月年化",
+            "value": 3.41,
+            "unit": "%",
+            "score": -1,
+            "note": "通胀明显偏高"
+          }
+        ],
+        "missingCount": 0
+      },
+      {
+        "id": "credit",
+        "name": "信用与金融条件",
+        "question": "融资的量、价和门槛是否变化？",
+        "theme": "credit",
+        "score": 0,
+        "label": "中性",
+        "confidence": "高",
+        "reason": "HY OAS 3.23% → +1；CCC-BBB 分层 11.73% → -1",
+        "evidence": [
+          {
+            "label": "HY OAS",
+            "value": 3.23,
+            "unit": "%",
+            "score": 1,
+            "note": "信用利差温和"
+          },
+          {
+            "label": "CCC-BBB 分层",
+            "value": 11.73,
+            "unit": "%",
+            "score": -1,
+            "note": "低评级承压，信用分层扩大"
+          }
+        ],
+        "missingCount": 0
+      },
+      {
+        "id": "policy",
+        "name": "政策与流动性",
+        "question": "政策立场与流动性是松是紧？",
+        "theme": "policy",
+        "score": 0,
+        "label": "中性",
+        "confidence": "高",
+        "reason": "SOFR-IORB -1bp → +1；准备金环比 -0.25% → 0；Proxy-EFFR 123bp → -1",
+        "evidence": [
+          {
+            "label": "SOFR-IORB",
+            "value": -1,
+            "unit": "bp",
+            "score": 1,
+            "note": "融资价格平稳"
+          },
+          {
+            "label": "准备金环比",
+            "value": -0.25,
+            "unit": "%",
+            "score": 0,
+            "note": "准备金基本平稳"
+          },
+          {
+            "label": "Proxy-EFFR",
+            "value": 123,
+            "unit": "bp",
+            "score": -1,
+            "note": "体感政策利率偏高"
+          }
+        ],
+        "missingCount": 0
+      },
+      {
+        "id": "pricing",
+        "name": "估值与定价",
+        "question": "市场对风险的定价是贵是便宜？",
+        "theme": "pricing",
+        "score": 0,
+        "label": "中性",
+        "confidence": "高",
+        "reason": "MOVE 债券波动 101.1 → -1；VIX 19.99 → +1；10Y 名义利率 5.09% → -1",
+        "evidence": [
+          {
+            "label": "MOVE 债券波动",
+            "value": 101.1,
+            "unit": "",
+            "score": -1,
+            "note": "利率波动升温"
+          },
+          {
+            "label": "VIX",
+            "value": 19.99,
+            "unit": "",
+            "score": 1,
+            "note": "权益波动温和"
+          },
+          {
+            "label": "10Y 名义利率",
+            "value": 5.09,
+            "unit": "%",
+            "score": -1,
+            "note": "长端利率偏高"
+          }
+        ],
+        "missingCount": 0
+      }
+    ],
+    "composite": {
+      "score": 0,
+      "label": "中性",
+      "confidence": "高",
+      "note": "六变量合成 0（紧→松标度），可用水位 6/6"
+    }
+  },
+  "triggeredAlerts": [
+    {
+      "ruleId": "gold-real-yield",
+      "ruleName": "黄金原计划实际利率反证",
+      "indicatorId": "tips10",
+      "currentValue": "2.74%",
+      "threshold": ">2.4%",
+      "meaning": "保留原站2.40%阈值供审计；没有统计回测依据，不作为通用交易阈值。",
+      "dataDate": "2026-10-16",
+      "status": "triggered",
+      "needsReview": true
     }
   ]
 }
