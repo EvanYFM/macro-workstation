@@ -135,6 +135,8 @@ export function buildEvents({ snapshot, asOf, now = Date.now() } = {}) {
 
   // 2. Projected monthly releases. Keep the current and next month so an
   //    early-next-month release is not missed; drop any candidate already past.
+  //    同序列同月的多个候选日（如 PCE 月末+次月初）合并为一条「预期窗口」事件，
+  //    而不是摊成多条同名事件——日历是要读的，不是要把不确定性逐条陈列。
   const months = [];
   {
     const anchor = atUTC(String(asOf ?? nowDay).slice(0, 10));
@@ -143,20 +145,22 @@ export function buildEvents({ snapshot, asOf, now = Date.now() } = {}) {
   }
   for (const [year, monthIndex] of months) {
     for (const kind of ["cpi", "employment", "pce"]) {
-      for (const day of projectMonthly(kind, year, monthIndex)) {
-        const time = kind === "pce" ? `${day}T12:30:00Z` : `${day}T13:30:00Z`;
-        if (expired(time, nowMs)) continue;
-        const pattern = EVENT_PATTERNS[kind];
-        push({
-          name: pattern.name,
-          time,
-          basis: "projected",
-          rule: pattern.rule,
-          source: pattern.source,
-          consensus: null,
-          actual: null,
-        });
-      }
+      const candidates = projectMonthly(kind, year, monthIndex)
+        .map((day) => ({ day, time: `${day}T${kind === "pce" ? "12" : "13"}:30:00Z` }))
+        .filter((c) => !expired(c.time, nowMs));
+      if (!candidates.length) continue;
+      const pattern = EVENT_PATTERNS[kind];
+      push({
+        name: pattern.name,
+        time: candidates[0].time,
+        basis: "projected",
+        rule: pattern.rule,
+        source: pattern.source,
+        // 窗口只跨多个候选日才标注；单日（非农）不给 windowEnd，避免误导。
+        windowEnd: candidates.length > 1 ? candidates[candidates.length - 1].day : null,
+        consensus: null,
+        actual: null,
+      });
     }
   }
 

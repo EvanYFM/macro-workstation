@@ -438,7 +438,8 @@ footer .fb{color:var(--charcoal)}
 
 .thesis{padding-bottom:12px;margin-top:0}.thesis h1{font-size:26px}.blk{margin-top:28px}
 .health-panel{padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}.health-panel summary{cursor:pointer}.health-panel p{margin:8px 0}
-.next-event{padding:12px 0;font-size:14px;line-height:1.8}.next-event .event-more{color:var(--gray)}.rule-alert{padding:12px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.8}.fed-comparison,.quote-basis{font-size:14px;color:var(--gray)}
+.next-event{padding:12px 0;font-size:14px;line-height:1.8}.next-event .event-more{color:var(--gray)}
+.next-event .nb{white-space:nowrap}.rule-alert{padding:12px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.8}.fed-comparison,.quote-basis{font-size:14px;color:var(--gray)}
 .evrow{font-size:14px}.kgrid{gap:24px}.kgrid article{padding:10px 0}
 @media(max-width:640px){.thesis h1{font-size:23px}.kgrid{display:block}.health-panel{overflow-wrap:anywhere}.next-event{line-height:1.8}}
 </style>
@@ -886,10 +887,13 @@ function renderOverview(){
   var basisLabel=function(e){return e.basis==='official'?'官方日程':'按发布节奏推算';};
   h += '<div class="next-event"><strong>下一已核验事件</strong><p>'+(future ? esc(future.name)+' · '+esc(fmtEventTime(future))+' 北京时间 · '+esc(basisLabel(future)) : '当前日历需补充，查看官方发布日程')+'</p>';
   if (future) {
+    if (future.windowEnd && future.windowEnd > future.time.slice(0,10)) {
+      h += '<p>预期窗口：<span class="nb">'+esc(future.time.slice(0,10))+' – '+esc(future.windowEnd)+'</span>（发布日未官宣，窗口内任一天均可能）</p>';
+    }
     h += '<p>发布节奏：'+esc(future.rule||'')+'</p>';
     h += '<p>市场预期：'+esc(future.consensus!=null?future.consensus:'未接入共识源')+' · 实际值：'+esc(future.actual!=null?future.actual:'未发布/未核验')+'；未取得同口径预期时不计算意外值。</p>';
     if (futureAll.length>1) {
-      h += '<p class="event-more">后续：'+futureAll.slice(1,4).map(function(e){return esc(e.name)+'（'+esc(e.time.slice(0,10))+'）';}).join(' · ')+'</p>';
+      h += '<p class="event-more">后续：'+futureAll.slice(1,4).map(function(e){return esc(e.name)+'（'+esc(e.windowEnd && e.windowEnd>e.time.slice(0,10) ? e.time.slice(0,10)+'–'+e.windowEnd : e.time.slice(0,10))+'）';}).join(' · ')+'</p>';
     }
   }
   h += '<a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank" rel="noreferrer">美联储日历</a> · <a href="https://www.bls.gov/schedule/" target="_blank" rel="noreferrer">BLS日历</a> · <a href="https://www.bea.gov/news/schedule" target="_blank" rel="noreferrer">BEA日历</a></div>';

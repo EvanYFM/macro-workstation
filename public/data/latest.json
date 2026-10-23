@@ -3058,33 +3058,7 @@
       "basis": "projected",
       "rule": "月度，月末或次月初发布",
       "source": "https://www.bea.gov/news/schedule",
-      "consensus": null,
-      "actual": null
-    },
-    {
-      "name": "美国 PCE 物价指数（BEA）",
-      "time": "2026-11-03T12:30:00Z",
-      "basis": "projected",
-      "rule": "月度，月末或次月初发布",
-      "source": "https://www.bea.gov/news/schedule",
-      "consensus": null,
-      "actual": null
-    },
-    {
-      "name": "美国 PCE 物价指数（BEA）",
-      "time": "2026-11-04T12:30:00Z",
-      "basis": "projected",
-      "rule": "月度，月末或次月初发布",
-      "source": "https://www.bea.gov/news/schedule",
-      "consensus": null,
-      "actual": null
-    },
-    {
-      "name": "美国 PCE 物价指数（BEA）",
-      "time": "2026-11-05T12:30:00Z",
-      "basis": "projected",
-      "rule": "月度，月末或次月初发布",
-      "source": "https://www.bea.gov/news/schedule",
+      "windowEnd": "2026-11-05",
       "consensus": null,
       "actual": null
     },
@@ -3094,6 +3068,7 @@
       "basis": "projected",
       "rule": "月度，首周五 08:30 ET 发布",
       "source": "https://www.bls.gov/schedule/",
+      "windowEnd": null,
       "consensus": null,
       "actual": null
     },
@@ -3103,6 +3078,7 @@
       "basis": "projected",
       "rule": "月度，约次月中旬 08:30 ET 发布",
       "source": "https://www.bls.gov/schedule/",
+      "windowEnd": null,
       "consensus": null,
       "actual": null
     },
@@ -3112,33 +3088,7 @@
       "basis": "projected",
       "rule": "月度，月末或次月初发布",
       "source": "https://www.bea.gov/news/schedule",
-      "consensus": null,
-      "actual": null
-    },
-    {
-      "name": "美国 PCE 物价指数（BEA）",
-      "time": "2026-12-02T12:30:00Z",
-      "basis": "projected",
-      "rule": "月度，月末或次月初发布",
-      "source": "https://www.bea.gov/news/schedule",
-      "consensus": null,
-      "actual": null
-    },
-    {
-      "name": "美国 PCE 物价指数（BEA）",
-      "time": "2026-12-03T12:30:00Z",
-      "basis": "projected",
-      "rule": "月度，月末或次月初发布",
-      "source": "https://www.bea.gov/news/schedule",
-      "consensus": null,
-      "actual": null
-    },
-    {
-      "name": "美国 PCE 物价指数（BEA）",
-      "time": "2026-12-04T12:30:00Z",
-      "basis": "projected",
-      "rule": "月度，月末或次月初发布",
-      "source": "https://www.bea.gov/news/schedule",
+      "windowEnd": "2026-12-04",
       "consensus": null,
       "actual": null
     },

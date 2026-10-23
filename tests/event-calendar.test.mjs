@@ -23,16 +23,32 @@ test('FOMC events are official and concluded meetings are dropped', () => {
   assert.equal(fomc[0].consensus, '53.1% 加息至 4.00–4.25%');
 });
 
-test('at least six verifiable events are produced and sorted by time', () => {
+test('at least five verifiable events are produced and sorted by time', () => {
   const snapshot = { fedMeetings: [{ decisionDate: '2026-12-09' }] };
   const events = buildEvents({
     snapshot,
     asOf: '2026-10-19T17:15:41+08:00',
     now: Date.parse('2026-10-19T17:15:41+08:00'),
   });
-  assert.ok(events.length >= 6, `expected >=6 events, got ${events.length}`);
+  // 合并窗口后：PCE(10-31–11-05) + 非农(11-06) + CPI(11-13–11-15) + PCE(11-30–12-04) + FOMC(12-09) = 5。
+  assert.ok(events.length >= 5, `expected >=5 events, got ${events.length}`);
   const times = events.map((e) => Date.parse(e.time));
   assert.deepEqual(times, [...times].sort((a, b) => a - b));
+  // 同序列同观察月只出现一条：不确定窗口合并展示，不逐条陈列。
+  const bySeriesMonth = {};
+  for (const e of events) {
+    if (e.basis !== 'projected') continue;
+    const key = e.name + '|' + e.time.slice(0, 7);
+    bySeriesMonth[key] = (bySeriesMonth[key] || 0) + 1;
+  }
+  for (const [key, n] of Object.entries(bySeriesMonth)) {
+    assert.equal(n, 1, `${key} must collapse to one windowed event, got ${n}`);
+  }
+  // 多日窗口带 windowEnd；单日事件（非农）不带，避免误导成窗口。
+  const pce = events.filter((e) => e.name.includes('PCE'));
+  assert.ok(pce.every((e) => e.windowEnd && e.windowEnd > e.time.slice(0, 10)));
+  const nfp = events.find((e) => e.name.includes('非农'));
+  assert.equal(nfp.windowEnd, null);
   // Every event carries a source and an explicit schedule rule; consensus and
   // actual stay null because no same-basis expectation feed is wired.
   for (const e of events) {
