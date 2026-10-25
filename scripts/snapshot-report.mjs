@@ -28,6 +28,13 @@ export function buildSnapshotReport(snapshot, { date, priorDate } = {}) {
   L.push("");
   L.push(`- 市场结果：${snapshot.regime || "—"}`);
   L.push(`- 置信度：${snapshot.confidence || "—"}`);
+  if (snapshot.scorecard?.dimensions?.length) {
+    const comp = snapshot.scorecard.composite || {};
+    const dims = snapshot.scorecard.dimensions
+      .map((d) => `${d.name} ${d.score > 0 ? "+" : ""}${d.score}（${d.label}，置信${d.confidence}）`)
+      .join("；");
+    L.push(`- 合成水位：${comp.score != null ? `${comp.score > 0 ? "+" : ""}${comp.score}（${comp.label}）` : "—"} —— ${dims}`);
+  }
   L.push("");
   L.push("## 本期关键变化");
   L.push("");

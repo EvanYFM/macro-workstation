@@ -50,7 +50,15 @@ async function loadGardenData() {
   }
   const registry=JSON.parse(await readFile(path.join(root,"config","data-sources.json"),"utf8"));
   const researchViews = JSON.parse(await readFile(path.join(dataDir, "research-views.json"), "utf8"));
-  return { snapshot: latest, historyIndex: index.entries, history, registry, researchViews };
+  // 趋势序列（aggregate-trends 产物）：六变量卡阵 sparkline 的数据源。文件缺失时不阻断
+  // 构建——卡阵会显示「积累中」，但不让一次手滑删掉 trends.json 就发不出站。
+  let trends = null;
+  try {
+    trends = JSON.parse(await readFile(path.join(dataDir, "trends.json"), "utf8"));
+  } catch {
+    console.warn("[build-static] trends.json 缺失，六变量卡阵 sparkline 将显示「积累中」");
+  }
+  return { snapshot: latest, historyIndex: index.entries, history, registry, researchViews, trends };
 }
 
 /** Inject the snapshot into the garden template and verify it round-trips. */

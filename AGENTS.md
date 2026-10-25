@@ -28,6 +28,15 @@
 
 ## 当前状态
 
+- 2026-10-25（Day 6 前端重构，方案A 可视化专业版落地，本地提交未 push）：
+  总览页按 10-22 Mockup 版式重排：`thesis` 改盒式（细边框+左 3px 朱砂压条+eyebrow/meta 行+右侧下一事件）、
+  「本次重要观察」改 4 格 kc-strip（tone 色条压左，反证卡置顶）、六变量矩阵改 3×2 vcard 卡阵
+  （scorecard 维度信号灯 + 每卡 3 指标 + trends.json sparkline，n<20 标积累中）、
+  原 `overview-checks` 拆为「事件日历」通栏 + 「反证触发面板」tg-row 表与数据健康盒（hbar 堆叠+过期清单）duo、
+  研究观点标题行加复核徽标（rv-warn/rv-ok）。指标 change 列防御描述句（非农「前期总量…」回退 dataDate）。
+  build-static 加载 trends.json（缺失只警告不阻断）；snapshot-report 补「合成水位」行（有 scorecard 才输出）。
+  ci-check 新增 Day 6 守卫：vcard=6 / kc-strip / tg-row 数=规则数 / health-box / sparkline≥2。
+  `npm test` 66/66 + check:pages OK。
 - 2026-10-23（数据层 Day 1-5，本地提交，**未 push**）：按 10-22 审查清单的先数据层后前端路线改完 P0-1/2/3 + P1-5/6/7。
   - 新增强制派生的字段（**禁止手改 latest.json**）：`scorecard`（六变量 score ∈ −2..+2 + 置信 + 可审 reason）、`triggeredAlerts`（反证触发摘要）、`events`（1 → 12 条，FOMC official + CPI/非农/PCE projected）、`public/data/trends.json`（5 序列，rateTrend 31 / creditSpread 36 / move 31 / liquidity 12 / trend 6 点）。
   - `regime` 改两段式「合成 x（档位） · 市场结果」；`direction` 六资产显式生成，不再缺省「中性」；bp 变化统一 `bpMove()`（`-3.0bp` 而非 `-0.03pp`）。

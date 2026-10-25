@@ -179,6 +179,90 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .sla-flag strong{font-family:var(--serif);font-size:14.5px;font-weight:600;letter-spacing:.03em}
 .sla-flag.warn{color:var(--charcoal)}
 .sla-flag.warn strong{color:var(--cinnabar)}
+
+/* ============ 方案A 版式（Day 6 重构） ============ */
+/* 主论断盒：细边框 + 左侧朱砂 3px 压条 */
+.thesis{border:1px solid var(--line-strong);padding:24px 28px;position:relative}
+.thesis::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--cinnabar)}
+.thesis .view-intro{margin-bottom:2px}
+.thesis .meta{display:flex;gap:22px;flex-wrap:wrap;margin-top:20px;font-size:13.0px;color:var(--gray);align-items:baseline}
+.thesis .meta b{color:var(--charcoal);font-weight:400}
+.thesis .meta .warn{color:var(--up)}
+.thesis .next-event{margin-left:auto;text-align:right;font-size:12.5px;color:var(--gray);max-width:46ch}
+.thesis .next-event b{display:block;color:var(--charcoal);font-weight:400;font-size:13.5px;margin-top:2px;line-height:1.6}
+
+/* 关键变化横条：tone 色条压左 */
+.kc-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);margin-top:16px}
+.kc{padding:16px 18px 15px;border-right:1px solid var(--line);position:relative;min-width:0}
+.kc:last-child{border-right:none}
+.kc::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--gray)}
+.kc.loose::before{background:var(--down)}
+.kc.warning::before{background:#b3862a}
+.kc.tight::before{background:var(--up)}
+.kc h3{font-size:13.5px;font-weight:500;margin-bottom:6px;padding-left:8px;line-height:1.5}
+.kc p{font-size:12.5px;color:var(--gray);line-height:1.7;padding-left:8px}
+
+/* 六变量卡阵 */
+.var-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:16px}
+.vcard{background:var(--paper);padding:18px 20px 14px;display:flex;flex-direction:column;gap:10px;
+  transition:background .35s var(--ease);cursor:pointer;position:relative;text-align:left;border:none;font-family:var(--sans);color:var(--ink);min-width:0}
+.vcard:hover{background:var(--paper-soft)}
+.vcard:focus-visible{outline:1px solid var(--cinnabar);outline-offset:-1px}
+.vcard .top{display:flex;align-items:baseline;gap:10px;min-width:0}
+.vcard .no{font-family:var(--serif);font-size:13px;color:var(--cinnabar);font-weight:600}
+.vcard .nm{font-family:var(--serif);font-size:16px;font-weight:600}
+.vcard .en{font-size:9.5px;letter-spacing:.22em;color:var(--gray);text-transform:uppercase}
+.sig{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--gray);white-space:nowrap}
+.sig i{width:9px;height:9px;border-radius:50%;flex:none}
+.sig.s-loose i{background:var(--down)} .sig.s-tight i{background:var(--up)}
+.sig.s-warn i{background:#b3862a} .sig.s-neut i{background:var(--gray)}
+.vcard .state{font-size:12.5px;line-height:1.7;color:var(--charcoal);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:42px}
+.vcard .metrics{display:flex;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.vcard .metrics .m{flex:1;padding:8px 4px;border-right:1px solid var(--line);min-width:0}
+.vcard .metrics .m:last-child{border-right:none}
+.vcard .metrics .k{font-size:10.5px;color:var(--gray);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vcard .metrics .v{font-size:14px;margin-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vcard .metrics .c{font-size:10.5px;margin-top:1px;color:var(--gray);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vcard .chart{width:100%;height:56px;display:block}
+.vcard .foot{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--gray)}
+.vcard .foot .assets b{font-weight:400;color:var(--charcoal)}
+.vcard .foot .n{font-size:10px;letter-spacing:.06em;white-space:nowrap}
+.no-chart{height:56px;display:flex;align-items:center;justify-content:center;
+  border:1px dashed var(--line-strong);color:var(--gray);font-size:11.5px;letter-spacing:.08em;text-align:center;padding:0 10px}
+
+/* 反证面板（tg-row 表格） */
+.tg-row{display:grid;grid-template-columns:1.05fr .8fr 1.2fr 120px;gap:10px;align-items:baseline;
+  padding:10px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.tg-row .t-ind{color:var(--charcoal)}
+.tg-row .t-cur{text-align:right;font-variant-numeric:tabular-nums}
+.tg-row .t-th{font-size:11.5px;color:var(--gray)}
+.tg-row .t-st{text-align:right;font-size:11px;letter-spacing:.06em}
+.tg-row.hit .t-st{color:var(--up)}
+.tg-row.ok .t-st{color:var(--down)}
+.tg-row.review .t-st{color:#b3862a}
+.tg-note{font-size:12px;color:var(--gray);line-height:1.8;padding-top:10px}
+
+/* 数据健康盒 */
+.duo{display:grid;grid-template-columns:1.15fr .85fr;gap:28px;margin-top:16px}
+.health-box{border:1px solid var(--line);padding:18px 20px}
+.health-box h3{font-family:var(--serif);font-size:14.5px;font-weight:600}
+.health-box h3 .en{font-family:var(--sans);font-size:10px;color:var(--gray);letter-spacing:.22em;margin-left:10px;font-weight:400}
+.hbar{display:flex;height:10px;margin-top:14px;border:1px solid var(--line)}
+.hbar span{display:block;height:100%}
+.hbar .f{background:var(--down)} .hbar .s{background:#b3862a}
+.hbar .m{background:var(--gray)} .hbar .a{background:var(--up)}
+.hlegend{display:flex;gap:16px;margin-top:10px;font-size:11.5px;color:var(--gray);flex-wrap:wrap}
+.hlegend b{font-weight:400;color:var(--charcoal)}
+.stale-list{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:12px;color:var(--gray);line-height:2}
+.stale-list b{font-weight:400;color:#b3862a}
+.stale-list a{border-bottom:none}
+
+/* 研究观点复核徽标 */
+.rv-warn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--up);color:var(--up);
+  font-size:11.5px;padding:2px 10px;letter-spacing:.05em;margin-left:14px;white-space:nowrap}
+.rv-ok{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line-strong);color:var(--gray);
+  font-size:11.5px;padding:2px 10px;letter-spacing:.05em;margin-left:14px;white-space:nowrap}
 @keyframes workspace-enter{from{opacity:.5;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media(hover:hover){
   .vrow::before{content:"";position:absolute}
@@ -396,6 +480,13 @@ footer .fb{color:var(--charcoal)}
   .vrow .vn .en{display:none}
   .vwatch{border-top:1px solid var(--line);padding-top:8px}
   .overview-checks{grid-template-columns:1fr;gap:14px}
+  .kc-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kc:nth-child(2n){border-right:none}
+  .kc:nth-child(-n+2){border-bottom:1px solid var(--line)}
+  .var-grid{grid-template-columns:1fr 1fr}
+  .duo{grid-template-columns:1fr}
+  .thesis{padding:18px 20px}
+  .thesis .next-event{margin-left:0;text-align:left;max-width:none}
   .sc{grid-template-columns:repeat(3,minmax(0,1fr))}
   .sc-cell:nth-child(3n){border-right:none}
   .sc-cell .sv{font-size:25px}
@@ -436,10 +527,10 @@ footer .fb{color:var(--charcoal)}
   .kgrid .krow:nth-child(even){padding-left:0}
 }
 
-.thesis{padding-bottom:12px;margin-top:0}.thesis h1{font-size:26px}.blk{margin-top:28px}
+.thesis h1{font-size:26px}.blk{margin-top:28px}
 .health-panel{padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}.health-panel summary{cursor:pointer}.health-panel p{margin:8px 0}
 .next-event{padding:12px 0;font-size:14px;line-height:1.8}.next-event .event-more{color:var(--gray)}
-.next-event .nb{white-space:nowrap}.rule-alert{padding:12px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.8}.fed-comparison,.quote-basis{font-size:14px;color:var(--gray)}
+.next-event .nb{white-space:nowrap}.fed-comparison,.quote-basis{font-size:14px;color:var(--gray)}
 .evrow{font-size:14px}.kgrid{gap:24px}.kgrid article{padding:10px 0}
 @media(max-width:640px){.thesis h1{font-size:23px}.kgrid{display:block}.health-panel{overflow-wrap:anywhere}.next-event{line-height:1.8}}
 </style>
@@ -730,7 +821,7 @@ function renderResearchViews(views, snapshotAsOf){
       slaNote = '<p class="lead-note">复核周期 ' + sla.reviewCycleDays + ' 天 · 距下次复核还有 ' + sla.daysLeft + ' 天（' + esc(sla.nextReviewDue) + '）。</p>';
     }
   }
-  h += lineHead('阶段研究观点', 'Research Views', views.reviewedAt + ' 整理 · 五条可验证判断');
+  h += lineHead('阶段研究观点', 'Research Views', views.reviewedAt + ' 整理 · 五条可验证判断') + rvSlaBadge();
   h += '<p class="lead-note">依据快照 ' + esc(views.snapshotAsOf.replace('T',' ').replace('+08:00',' 北京时间')) + '；各卡保留实际观察期。来源链接供复核，本次未逐项重核原始发布；阶段观点不随行情自动更新。</p>';
   if (slaNote) h += slaNote;
   if(views.snapshotAsOf !== snapshotAsOf) h += '<p class="lead-note" role="status">数据快照已变化，以下为历史阶段观点，待复核后更新。</p>';
@@ -840,12 +931,140 @@ function renderScorecard(){
   h += '</details></section>';
   return h;
 }
+/* ---------- 六变量卡阵（方案A）：信号灯 + 3 指标 + sparkline ---------- */
+/* 指标 id → 展示名。值/变化全部取自快照现有字段，缺失标「—」，不虚构。 */
+var CARD_METRICS = {
+  growth:     [['gdpnow','GDPNow'],['nfp','非农'],['unemployment','失业率']],
+  inflation:  [['cpi','CPI/核心'],['pce','核心PCE'],['breakeven10','10Y BE']],
+  monetary:   [['ust2','2Y 国债'],['sofr3m','3M SOFR'],['ois1y','1Y OIS']],
+  fiscal:     [['tga','TGA'],['ust10','10Y'],['ust30','30Y']],
+  liquidity:  [['sofrIorb','SOFR-IORB'],['cccBbbOas','CCC-BBB'],['move','MOVE']],
+  dollar:     [['dxy','DXY'],['usdjpy','USDJPY'],['usdcnh','USDCNH']]
+};
+/* scorecard 维度 → 卡上信号灯（合成水位在总览已有一整块，这里只做每卡的倾向提示） */
+var SIG_DIM = { growth:'real', inflation:'triangle', monetary:'policy', fiscal:'pricing', liquidity:'credit', dollar:null };
+/* sparkline 数据源（DATA.trends，aggregate-trends 产物） */
+var SPARK_MAP = {
+  growth:null,
+  inflation:{ series:'trend', key:'brent', label:'Brent（成本端代理）' },
+  monetary:{ series:'rateTrend', key:'ust2', label:'2Y 收益率' },
+  fiscal:{ series:'rateTrend', key:'ust10', label:'10Y 收益率' },
+  liquidity:{ series:'creditSpreadTrend', key:'cccBbbOas', label:'CCC-BBB OAS' },
+  dollar:null
+};
+function metricCell(id, label){
+  var it = IDX[id];
+  var v = it ? (it.displayValue != null ? it.displayValue : (it.value != null ? it.value : null)) : null;
+  var c = it && it.change != null ? String(it.change) : null;
+  // change 可能是描述句（如非农的「前期总量 159015K」）而非变动值：非「符号/数字开头」或超长都回退为数据日期
+  if (c && (c.length > 12 || !/^[+-]?[\d.]/.test(c))) c = null;
+  var cls = c ? changeClass(c, it.pctChange) : '';
+  return '<div class="m"><div class="k">' + esc(label) + '</div>' +
+    '<div class="v">' + esc(v != null ? v : '—') + '</div>' +
+    '<div class="c ' + cls + '">' + esc(c != null ? c : (it && it.dataDate ? it.dataDate : '')) + '</div></div>';
+}
+function sparkSvg(values, up){
+  var w = 260, h = 56, p = 4;
+  var min = Math.min.apply(null, values), max = Math.max.apply(null, values);
+  var rg = (max - min) || 1;
+  var pts = values.map(function(v, i){
+    var x = p + (w - 2 * p) * (values.length === 1 ? .5 : i / (values.length - 1));
+    var y = p + (h - 2 * p) * (1 - (v - min) / rg);
+    return [x, y];
+  });
+  var d = pts.map(function(pt, i){ return (i ? 'L' : 'M') + pt[0].toFixed(1) + ',' + pt[1].toFixed(1); }).join(' ');
+  var last = pts[pts.length - 1];
+  var col = up ? 'var(--up)' : 'var(--down)';
+  return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">'
+    + '<line x1="' + p + '" y1="' + (h - p) + '" x2="' + (w - p) + '" y2="' + (h - p) + '" stroke="var(--line)" stroke-width="0.5"/>'
+    + '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="1.4"/>'
+    + '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="2.6" fill="' + col + '"/></svg>';
+}
+function cardSig(v){
+  var dimId = SIG_DIM[v.id];
+  var dim = dimId && S.scorecard ? (S.scorecard.dimensions || []).filter(function(d){ return d.id === dimId; })[0] : null;
+  if (dim && dim.confidence !== '低') {
+    var cls = dim.score > 0 ? 's-loose' : dim.score < 0 ? 's-tight' : 's-neut';
+    return '<span class="sig ' + cls + '"><i></i>' + esc(dim.label) + '</span>';
+  }
+  // 无对应维度（如全球美元）：退化为依据时效标签，保持诚实
+  var s = evidenceState(v);
+  return '<span class="sig s-neut"><i></i>' + esc(s.label) + '</span>';
+}
+function renderVarCards(){
+  var h = '<div class="var-grid">';
+  VAR_DEFS.forEach(function(v){
+    h += '<button class="vcard" data-goto="' + v.id + '" aria-label="查看' + esc(v.name) + '的依据与验证">'
+      + '<div class="top"><span class="no">' + v.no + '</span><span class="nm">' + esc(v.name) + '</span>'
+      + '<span class="en">' + esc(v.en) + '</span>' + cardSig(v) + '</div>'
+      + '<p class="state">' + esc(v.state) + '</p>'
+      + '<div class="metrics">';
+    (CARD_METRICS[v.id] || []).forEach(function(pair){ h += metricCell(pair[0], pair[1]); });
+    h += '</div>';
+    var sp = SPARK_MAP[v.id];
+    var rows = sp && DATA.trends && DATA.trends.trends ? DATA.trends.trends[sp.series] : null;
+    var values = rows ? rows.map(function(r){ return r[sp.key]; }).filter(function(x){ return typeof x === 'number' && isFinite(x); }) : [];
+    if (values.length >= 2) {
+      var up = values[values.length - 1] >= values[0];
+      h += sparkSvg(values, up);
+      var nNote = values.length < 20 ? ' · 积累中 n=' + values.length : ' · n=' + values.length;
+      h += '<div class="foot"><span class="assets">最敏感 <b>' + esc(v.assets) + '</b></span>'
+        + '<span class="n">' + esc(sp.label) + nNote + '</span></div>';
+    } else {
+      h += '<div class="no-chart">趋势序列积累中（聚合历史快照后展示）</div>';
+      h += '<div class="foot"><span class="assets">最敏感 <b>' + esc(v.assets) + '</b></span></div>';
+    }
+    h += '</button>';
+  });
+  return h + '</div>';
+}
+/* ---------- 反证面板（tg-row）+ 数据健康盒 ---------- */
+function renderTgPanel(){
+  if (!RULES.length) return '<p class="tg-note">尚未登记反证规则，主论断缺少可证伪条件。</p>';
+  var h = '';
+  RULES.forEach(function(r){
+    var rowCls = r.triggered ? 'hit' : (r.status === 'not_triggered' ? 'ok' : 'review');
+    h += '<div class="tg-row ' + rowCls + '">'
+      + '<span class="t-ind">' + esc(r.name) + '</span>'
+      + '<span class="t-cur">' + esc(r.currentValue) + '</span>'
+      + '<span class="t-th">阈值 ' + esc(ruleThreshold(r)) + ' · 观察 ' + esc(r.dataDate || '—') + '</span>'
+      + '<span class="t-st">' + esc(ruleStatusLabel(r).replace('（按留存观察）','')) + '</span></div>';
+  });
+  return h;
+}
+function renderHealthBox(){
+  var c = HEALTH.counts;
+  var total = Math.max(1, c.fresh + c.stale + c.missing + c.failed + c.manual);
+  var pct = function(n){ return (100 * n / total).toFixed(1) + '%'; };
+  var stale = HEALTH.records.filter(function(r){ return r.health === 'stale'; });
+  var missing = HEALTH.records.filter(function(r){ return r.health === 'missing'; });
+  var staleNames = stale.slice(0, 8).map(function(r){ return r.name; }).join('、') + (stale.length > 8 ? ' 等' + stale.length + '项' : '');
+  var missingNames = missing.slice(0, 4).map(function(r){ return r.name; }).join('、') + (missing.length > 4 ? ' 等' + missing.length + '项' : '');
+  var h = '<div class="health-box"><h3>数据健康<span class="en">DATA HEALTH</span></h3>';
+  h += '<div class="hbar"><span class="f" style="width:' + pct(c.fresh) + '"></span><span class="s" style="width:' + pct(c.stale) + '"></span><span class="m" style="width:' + pct(c.missing + c.failed) + '"></span></div>';
+  h += '<div class="hlegend"><span>可用 <b>' + c.fresh + '</b></span><span>过期 <b>' + c.stale + '</b></span>'
+    + '<span>缺失' + (c.failed ? '/失败' : '') + ' <b>' + (c.missing + c.failed) + '</b></span><span>待核验 <b>' + c.manual + '</b></span></div>';
+  if (stale.length) h += '<div class="stale-list"><b>过期 ' + stale.length + ' 项：</b>' + esc(staleNames) + '</div>';
+  if (missing.length) h += '<div class="stale-list"><b>缺失 ' + missing.length + ' 项：</b>' + esc(missingNames) + '</div>';
+  h += '<div class="stale-list">按各指标观察期与频率核验；最近检查 ' + esc(S.asOf) + '，此时间不代表全站成功更新。</div>';
+  return h + '</div>';
+}
+/* ---------- 研究观点复核徽标（lineHead 内联） ---------- */
+function rvSlaBadge(){
+  var views = DATA.researchViews;
+  if (!views || typeof computeReviewSla !== 'function') return '';
+  var sla = computeReviewSla(views, Date.now());
+  if (!sla.nextReviewDue) return '';
+  if (sla.overdueDays > 0) return '<span class="rv-warn">已超期 ' + sla.overdueDays + ' 天 · 待复核后更新</span>';
+  return '<span class="rv-ok">复核周期 ' + sla.reviewCycleDays + ' 天 · 剩余 ' + sla.daysLeft + ' 天</span>';
+}
 function renderOverview(){
   var h = '<div class="view on" id="view-overview">';
-  h += '<section class="thesis rv"><div class="view-intro"><h1>六变量研究总览</h1></div>';
+  /* 1. 主论断盒 */
+  h += '<section class="thesis rv">';
+  h += '<div class="view-intro"><h1>六变量研究总览</h1></div>';
   if (S.mainConflict) h += '<p class="sum">' + esc(S.mainConflict) + '</p>';
   if (S.regime) {
-    // 两段式 regime：「合成 x（档位）」+ 市场结果。拆成独立 tag，避免与上面的主论断读成两句重复的话。
     var parts = String(S.regime).split(' · ').filter(Boolean);
     h += '<div class="regime">';
     parts.forEach(function(p){ h += '<span class="tag">' + esc(p) + '</span>'; });
@@ -853,90 +1072,92 @@ function renderOverview(){
   }
   h += renderAlertStrip();
   h += renderReviewSlaFlag();
-  h += '<details class="health-panel"><summary>数据健康：可用 '+HEALTH.counts.fresh+' · 过期 '+HEALTH.counts.stale+' · 失败 '+HEALTH.counts.failed+' · 缺失 '+HEALTH.counts.missing+' · 待核验 '+HEALTH.counts.manual+'</summary>';
-  h += '<p>按各指标观察期与频率核验；本页没有定时采集。最近检查 '+esc(S.asOf)+'，此时间不代表全站成功更新。</p>';
-  HEALTH.records.filter(function(r){return r.health!=='fresh';}).forEach(function(r){h+='<p><a href="'+esc(r.source&&r.source.url||'#overview')+'" target="_blank" rel="noreferrer">'+esc(r.name)+'</a> · '+esc(r.date||'无观察日期')+' · '+esc(r.reason)+'</p>';});
-  h += '</details>';
-  h += '</section>';
+  var metaInd = ['tips10','sofrIorb','hy'].map(function(id){
+    var it = IDX[id];
+    return it ? esc(it.name) + ' <b>' + esc(it.displayValue != null ? it.displayValue : '—') + '</b>' : '';
+  }).filter(Boolean).join('<span aria-hidden="true"> · </span>');
+  var futureAll0 = (S.events || []).filter(function(e){ return Date.parse(e.time) > Date.now(); })
+    .sort(function(a, b){ return Date.parse(a.time) - Date.parse(b.time); });
+  var future0 = futureAll0[0];
+  h += '<div class="meta"><span>' + metaInd + '</span>';
+  h += '<div class="next-event">下一已核验事件<b>' + (future0
+      ? esc(future0.name) + ' · ' + esc(future0.time.slice(0, 10)) + (future0.windowEnd && future0.windowEnd > future0.time.slice(0,10) ? ' – ' + esc(future0.windowEnd) : '') + (future0.consensus ? ' · ' + esc(future0.consensus) : '')
+      : '当前日历需补充，查看官方发布日程') + '</b></div>';
+  h += '</div></section>';
+  /* 2. 合成水位 */
   h += renderScorecard();
-  h += '<section class="blk rv" id="macro-state-map">';
-  h += lineHead('宏观六变量', '', '点击变量，核验依据与完整验证条件');
-  h += '<div class="matrix-cols"><span>状态变量</span><span>状态与依据时效</span><span>下一验证</span></div>';
-  VAR_DEFS.forEach(function(v){
-    var watch = v.watch.split('，')[0];
-    h += '<button class="vrow" data-goto="'+v.id+'" aria-label="查看'+esc(v.name)+'的依据与验证">'+
-      '<span class="vn"><span class="no">'+v.no+'</span><span><span class="nm">'+esc(v.name)+'</span><span class="en">'+esc(v.en)+'</span></span></span>'+
-      '<span class="vst">'+esc(v.state)+evidenceMeta(v)+'</span>'+
-      '<span class="vwatch">'+esc(watch)+'<small>敏感资产 · '+esc(v.assets)+' →</small></span></button>';
+  /* 3. 本次重要观察（反证卡置顶 + keyChanges，tone 色条） */
+  h += '<section class="blk rv"><h2>本次重要观察</h2><p>市场快照 ' + esc(S.comparisonDate) + ' → ' + esc(S.marketGroups.flatMap(function(g){ return g.instruments; }).map(function(i){ return i.dataDate; }).filter(Boolean).sort().pop()) + '；跨市场日期可能不同，过期证据不形成当前交易结论。</p><div class="kc-strip">';
+  triggeredRules().forEach(function(r){
+    h += '<article class="kc tight"><h3>反证触发 · ' + esc(r.name) + '</h3><p>' + esc(r.indicatorId) + ' 当前 ' + esc(r.currentValue) + '，已越阈值 ' + esc(ruleThreshold(r)) + '；' + esc(r.rationale || '') + '主判断按留存观察，待复核后再更新。</p></article>';
   });
+  S.keyChanges.slice(0, 4 - Math.min(triggeredRules().length, 1)).forEach(function(k){
+    h += '<article class="kc ' + esc(k.tone || '') + '"><h3>' + esc(k.title) + '</h3><p>' + esc(k.detail) + '</p></article>';
+  });
+  if (!triggeredRules().length) h += '<article class="kc"><h3>反证未触发</h3><p>' + RULES.length + ' 条规则在监控中，触发后主论断条与本区同时提示。</p></article>';
+  h += '</div></section>';
+  /* 4. 六变量卡阵 */
+  h += '<section class="blk rv d1" id="macro-state-map">';
+  h += lineHead('宏观六变量', 'Macro State Map', '信号灯为合成水位维度倾向 · 点击卡片进入变量页');
+  h += renderVarCards();
   h += '</section>';
+  /* 5. 跨变量冲突 */
   h += '<section class="blk rv d2">';
-  h += lineHead('\u8de8\u53d8\u91cf\u51b2\u7a81', 'Cross-Asset Conflicts',
-    '\u4e0d\u628a\u5355\u4e00\u6570\u636e\u76f4\u63a5\u7ffb\u8bd1\u6210\u4ea4\u6613\u65b9\u5411');
+  h += lineHead('跨变量冲突', 'Cross-Asset Conflicts', '不把单一数据直接翻译成交易方向');
   h += '<div class="rel-grid">';
   S.crossAssetRelations.forEach(function(r){
     h += '<article><h3>' + esc(r.title) + '</h3><p class="ev">' + esc(r.evidence) +
       '</p><p class="imp">' + esc(r.implication) + '</p></article>';
   });
   h += '</div></section>';
-
-  h += '<section class="overview-checks" aria-label="事件与反证核验"><div>';
-  var futureAll=(S.events||[]).filter(function(e){return Date.parse(e.time)>Date.now();}).sort(function(a,b){return Date.parse(a.time)-Date.parse(b.time);});
-  var future=futureAll[0];
-  var fmtEventTime=function(e){return new Date(e.time).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});};
-  var basisLabel=function(e){return e.basis==='official'?'官方日程':'按发布节奏推算';};
-  h += '<div class="next-event"><strong>下一已核验事件</strong><p>'+(future ? esc(future.name)+' · '+esc(fmtEventTime(future))+' 北京时间 · '+esc(basisLabel(future)) : '当前日历需补充，查看官方发布日程')+'</p>';
-  if (future) {
-    if (future.windowEnd && future.windowEnd > future.time.slice(0,10)) {
-      h += '<p>预期窗口：<span class="nb">'+esc(future.time.slice(0,10))+' – '+esc(future.windowEnd)+'</span>（发布日未官宣，窗口内任一天均可能）</p>';
-    }
-    h += '<p>发布节奏：'+esc(future.rule||'')+'</p>';
-    h += '<p>市场预期：'+esc(future.consensus!=null?future.consensus:'未接入共识源')+' · 实际值：'+esc(future.actual!=null?future.actual:'未发布/未核验')+'；未取得同口径预期时不计算意外值。</p>';
-    if (futureAll.length>1) {
-      h += '<p class="event-more">后续：'+futureAll.slice(1,4).map(function(e){return esc(e.name)+'（'+esc(e.windowEnd && e.windowEnd>e.time.slice(0,10) ? e.time.slice(0,10)+'–'+e.windowEnd : e.time.slice(0,10))+'）';}).join(' · ')+'</p>';
-    }
-  }
-  h += '<a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank" rel="noreferrer">美联储日历</a> · <a href="https://www.bls.gov/schedule/" target="_blank" rel="noreferrer">BLS日历</a> · <a href="https://www.bea.gov/news/schedule" target="_blank" rel="noreferrer">BEA日历</a></div>';
-  h += '</div><div id="rules">';
-  RULES.forEach(function(r){h+='<p class="rule-alert"><strong>'+esc(ruleStatusLabel(r))+'</strong> · '+esc(r.name)+'：'+esc(r.currentValue)+'，阈值 '+esc(ruleOpText(r)+' '+r.threshold)+(r.unit||'')+'；观察 '+esc(r.dataDate)+'。'+esc(r.needsReview?'阈值有效期或数据时效待复核。':'')+'</p>';});
-  if (!RULES.length) h += '<p class="rule-alert">尚未登记反证规则，主论断缺少可证伪条件。</p>';
-  h += '</div></section>';
-  h += '<section class="blk rv"><h2>本次重要观察</h2><p>市场快照 '+esc(S.comparisonDate)+' → '+esc(S.marketGroups.flatMap(function(g){return g.instruments;}).map(function(i){return i.dataDate;}).filter(Boolean).sort().pop())+'；跨市场日期可能不同，过期证据不形成当前交易结论。</p><div class="kgrid">';
-  triggeredRules().forEach(function(r){
-    h += '<article class="kcard-alert"><h3>反证触发 · ' + esc(r.name) + '</h3><p>' +
-      esc(r.indicatorId) + ' 当前 ' + esc(r.currentValue) + '，已越阈值 ' + esc(ruleThreshold(r)) + '；观察 ' + esc(r.dataDate) + '。' +
-      esc(r.rationale || '') + '主判断按留存观察，待复核后再更新。</p></article>';
-  });
-  S.keyChanges.slice(0,3).forEach(function(k){h+='<article><h3>'+esc(k.title)+'</h3><p>'+esc(k.detail)+'</p></article>';});
-  h += '</div>';
-  if (!triggeredRules().length) h += '<p class="lead-note">本期无已触发的反证；' + RULES.length + ' 条规则在监控中，触发后会在本区与主论断条同时提示。</p>';
-  h += '</section>';
+  /* 6. 市场结果层 */
   h += '<section class="blk rv d1">';
-  h += lineHead('\u5e02\u573a\u7ed3\u679c\u5c42', 'Market Result Layer',
-    '\u5229\u7387\u548c\u6c47\u7387\u5df2\u5f52\u5165\u516d\u53d8\u91cf\u9875\uff0c\u6b64\u5904\u53ea\u4fdd\u7559\u6743\u76ca\u4e0e\u5546\u54c1\u7ed3\u679c');
+  h += lineHead('市场结果层', 'Market Result Layer', '利率和汇率已归入六变量页，此处只保留权益与商品结果');
   S.marketGroups.filter(function(g){ return g.id === 'stocks' || g.id === 'commodities'; }).forEach(function(g){
     h += '<div class="mgroup"><div class="gh"><h3>' + esc(g.name) + '</h3>';
     if (g.id === 'stocks') h += '<span class="en">Equities</span>';
     if (g.id === 'commodities') h += '<span class="en">Commodities</span>';
     h += '</div>';
-    // Horizon labels (日/周/月) live once in the group header, not per row.
     h += '<div class="mhead" aria-hidden="true"><span></span><span></span><span>日</span><span>周</span><span>月</span><span></span></div>';
     g.instruments.forEach(function(it){
       h += '<div class="mrow">' +
-        '<span class="mn">' + esc(it.name) + '<span class="sym">' + esc(it.symbol) + ' \u00b7 ' + esc(it.dataDate) + '</span></span>' +
+        '<span class="mn">' + esc(it.name) + '<span class="sym">' + esc(it.symbol) + ' · ' + esc(it.dataDate) + '</span></span>' +
         '<span class="mv">' + esc(it.displayValue) + '</span>' +
         mkChange(it.change, it.pctChange) + mkChange(it.change5d, it.pctChange5d) +
         mkChange(it.change20d, it.pctChange20d) +
         '<span class="mi">' + esc(it.interpretation) + '</span></div>';
-      if(it.quoteBasis)h += '<p class="quote-basis">'+esc(it.quoteBasis)+'</p>';
-      if (it.opportunity){
-        h += '<div class="opp"><span class="lb">\u4ea4\u6613\u89c2\u5bdf</span><p>' + esc(it.opportunity) + '</p></div>';
-      }
+      if (it.quoteBasis) h += '<p class="quote-basis">' + esc(it.quoteBasis) + '</p>';
+      if (it.opportunity) h += '<div class="opp"><span class="lb">交易观察</span><p>' + esc(it.opportunity) + '</p></div>';
     });
     h += '</div>';
   });
   h += '</section>';
-  h += '<details class="research-archive"><summary>历史阶段研究观点 · '+esc(DATA.researchViews.reviewedAt)+'</summary>'+renderResearchViews(DATA.researchViews, S.asOf)+'</details>';
+  /* 7. 事件日历 */
+  h += '<section class="blk rv"><h2>事件日历</h2><div class="next-event">';
+  var futureAll = futureAll0;
+  var future = futureAll[0];
+  var fmtEventTime = function(e){ return new Date(e.time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }); };
+  var basisLabel = function(e){ return e.basis === 'official' ? '官方日程' : '按发布节奏推算'; };
+  h += '<p><strong>下一已核验事件</strong>　' + (future ? esc(future.name) + ' · ' + esc(fmtEventTime(future)) + ' 北京时间 · ' + esc(basisLabel(future)) : '当前日历需补充，查看官方发布日程') + '</p>';
+  if (future) {
+    if (future.windowEnd && future.windowEnd > future.time.slice(0, 10)) {
+      h += '<p>预期窗口：<span class="nb">' + esc(future.time.slice(0, 10)) + ' – ' + esc(future.windowEnd) + '</span>（发布日未官宣，窗口内任一天均可能）</p>';
+    }
+    h += '<p>发布节奏：' + esc(future.rule || '') + '</p>';
+    h += '<p>市场预期：' + esc(future.consensus != null ? future.consensus : '未接入共识源') + ' · 实际值：' + esc(future.actual != null ? future.actual : '未发布/未核验') + '；未取得同口径预期时不计算意外值。</p>';
+    if (futureAll.length > 1) {
+      h += '<p class="event-more">后续：' + futureAll.slice(1, 4).map(function(e){ return esc(e.name) + '（' + esc(e.windowEnd && e.windowEnd > e.time.slice(0, 10) ? e.time.slice(0, 10) + '–' + e.windowEnd : e.time.slice(0, 10)) + '）'; }).join(' · ') + '</p>';
+    }
+  }
+  h += '<p><a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank" rel="noreferrer">美联储日历</a> · <a href="https://www.bls.gov/schedule/" target="_blank" rel="noreferrer">BLS日历</a> · <a href="https://www.bea.gov/news/schedule" target="_blank" rel="noreferrer">BEA日历</a></p>';
+  h += '</div></section>';
+  /* 8. 反证触发面板 + 数据健康 */
+  h += '<section class="blk rv d1" id="rules">';
+  h += lineHead('反证触发面板', 'Triggers & Data Health', '阈值触发即亮灯，按留存观察，非交易信号');
+  h += '<div class="duo"><div>' + renderTgPanel() + '</div>' + renderHealthBox() + '</div>';
+  h += '</section>';
+  /* 9. 阶段研究观点（renderResearchViews 自带标题与 SLA 徽标） */
+  h += renderResearchViews(DATA.researchViews, S.asOf);
   h += '</div>';
   return h;
 }

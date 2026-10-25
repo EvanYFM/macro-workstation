@@ -24,6 +24,23 @@ const base = {
   trend: [{ date: '07-02' }, { date: '07-20' }],
 };
 
+test('report quotes the composite scorecard when present, omits it when absent', () => {
+  const withSc = buildSnapshotReport({
+    ...base,
+    scorecard: {
+      composite: { score: 0, label: '中性' },
+      dimensions: [
+        { id: 'capacity', name: '长期生产能力', score: -1, label: '偏紧', confidence: '高' },
+        { id: 'real', name: '实体经济循环', score: 1, label: '偏松', confidence: '高' },
+      ],
+    },
+  }, { date: '2026-10-19' });
+  assert.match(withSc, /合成水位：0（中性）/);
+  assert.match(withSc, /长期生产能力 -1（偏紧，置信高）；实体经济循环 \+1（偏松，置信高）/);
+  const withoutSc = buildSnapshotReport(base, { date: '2026-10-19' });
+  assert.doesNotMatch(withoutSc, /合成水位/);
+});
+
 test('report carries the core judgement and every key change', () => {
   const out = buildSnapshotReport(base, { date: '2026-10-19' });
   assert.match(out, /^# 宏观快照 2026-10-19/m);

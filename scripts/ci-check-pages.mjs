@@ -109,6 +109,25 @@ if(trigList.length){
   assert(rendered.includes("反证未触发"),"untriggered state must be stated, not left blank");
 }
 
+/* Day 6 重构（方案A 版式）：六张变量卡、关键变化横条、反证 tg-row、健康盒、卡阵 sparkline。 */
+const vcards=(rendered.match(/class="vcard"/g)||[]).length;
+assert(vcards===6,`macro variable cards must render six (got ${vcards})`);
+assert(/class="kc-strip"/.test(rendered),"key changes must render as the kc-strip");
+assert(/class="var-grid"/.test(rendered),"variable card grid missing");
+const tgRows=(rendered.match(/class="tg-row /g)||[]).length;
+assert(context.RULES.length===0||tgRows===context.RULES.length,`trigger rows (${tgRows}) must match rules (${context.RULES.length})`);
+assert(/class="health-box"/.test(rendered),"data health box missing");
+assert(/class="hbar"/.test(rendered),"health bar missing");
+{ // 卡阵指标缺失标「—」而不是 undefined/NaN 已由全局守卫兜底；这里验证值确实落进卡里
+  const cardSection=rendered.slice(rendered.indexOf("var-grid"));
+  assert(!/undefined|NaN/.test(cardSection.slice(0,cardSection.indexOf("</section"))),"variable cards leaked undefined/NaN");
+}
+const trendsInData=JSON.parse(snap[1]).trends;
+if(trendsInData&&trendsInData.trends){
+  const sparks=(rendered.match(/<svg class="chart"/g)||[]).length;
+  assert(sparks>=2,`trends data present but only ${sparks} sparkline(s) rendered`);
+}
+
 const latest = JSON.parse(readFileSync(path.join(pagesDir, "data", "latest.json"), "utf8"));
 assert(manifest.latestDate === (observationDates(latest).at(-1) ?? null), "manifest.latestDate does not match data/latest.json");
 const hist = readdirSync(path.join(pagesDir, "data", "history"))
