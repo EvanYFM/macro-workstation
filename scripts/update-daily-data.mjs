@@ -5,6 +5,7 @@ import { parseFutuSnapshot, applyFutuQuotes, loadFutuSnapshot } from "./futu-quo
 import { bpMove, bpLevel, dirOf, deriveDirection, directionClause } from "./snapshot-text.mjs";
 import { buildEvents } from "./event-calendar.mjs";
 import { buildScorecard, extractMetricInputs, twoStageRegime } from "./scorecard.mjs";
+import { buildRealRateDecomp } from "./real-rate.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -1142,6 +1143,20 @@ snapshot.triggeredAlerts = evaluateRules(snapshot)
     status: r.status,
     needsReview: !!r.needsReview,
   }));
+
+// 10Y 利率三分解：Fisher 恒等（名义 = 实际 + BEI）+ 名义期限溢价分层 + 三因子代理。
+// 纯函数在 real-rate.mjs，缺任一序列即返回 null（不虚构分解）。
+snapshot.realRateDecomp = buildRealRateDecomp({
+  nominal: fredResults.get("DGS10"),
+  real: fredResults.get("DFII10"),
+  bei: fredResults.get("T10YIE"),
+  termPremium: fredResults.get("THREEFYTP10"),
+  move: { value: indicatorMap.get("move")?.value, date: indicatorMap.get("move")?.dataDate },
+  tga: { value: indicatorMap.get("tga")?.value, date: indicatorMap.get("tga")?.dataDate },
+  reserves: { value: indicatorMap.get("reserves")?.value, date: indicatorMap.get("reserves")?.dataDate },
+  tic: snapshot.treasuryObservations?.find((t) => t.id === "tic") ?? null,
+  auction: snapshot.treasuryObservations?.find((t) => t.id === "auction-absorption") ?? null,
+});
 
 // Provenance check: a value may be refreshed while its source label is left
 // behind, which no freshness number can detect. Warn (never fail the run) so

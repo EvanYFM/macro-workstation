@@ -264,8 +264,48 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .rv-ok{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line-strong);color:var(--gray);
   font-size:11.5px;padding:2px 10px;letter-spacing:.05em;margin-left:14px;white-space:nowrap}
 
-/* CPI 分项拆解（通胀页） */
-.cpi-bd{border:1px solid var(--line);padding:6px 20px 16px;margin-top:16px}
+/* 10Y 利率三分解（货币政策页） */
+.rr-tbl{border:1px solid var(--line);margin-top:16px}
+.rr-head,.rr-row{display:grid;grid-template-columns:minmax(0,1.5fr) 88px 74px 74px 74px;gap:12px;align-items:baseline}
+.rr-head{padding:11px 18px;border-bottom:1px solid var(--line-strong);font-size:11px;color:var(--gray);letter-spacing:.1em}
+.rr-head span:nth-child(n+2){text-align:right}
+.rr-row{padding:12px 18px;border-bottom:1px solid var(--line);font-size:13px}
+.rr-row:last-child{border-bottom:none}
+.rr-row .rr-nm{font-family:var(--serif);font-size:13.5px;letter-spacing:.02em}
+.rr-row .rr-lv{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+.rr-row .rr-w{text-align:right;font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--charcoal)}
+.rr-check{padding:10px 18px;font-size:12px;color:var(--gray);border-top:1px solid var(--line);background:var(--paper-soft)}
+.rr-check .ok{color:var(--down)}
+.rr-check .warn{color:var(--up)}
+.rr-attrib{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-top:none}
+.rr-attrib article{background:var(--paper);padding:14px 18px 16px}
+.rr-attrib .lb{font-size:11px;color:var(--gray);letter-spacing:.08em}
+.rr-attrib .dv{font-family:var(--serif);font-size:15.5px;font-weight:600;margin-top:5px}
+.rr-attrib .num{font-size:12.5px;color:var(--charcoal);margin-top:6px;font-variant-numeric:tabular-nums}
+.rr-attrib .mn{font-size:11.5px;color:var(--gray);line-height:1.7;margin-top:8px;border-top:1px solid var(--line);padding-top:7px}
+.rr-attrib article.on .dv{color:var(--cinnabar)}
+.rr-l2{border:1px solid var(--line);padding:16px 18px;margin-top:16px}
+.rr-l2 h4{font-family:var(--serif);font-size:14px;font-weight:600}
+.rr-l2 .eq{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-top:10px;font-size:13.5px;color:var(--charcoal)}
+.rr-l2 .eq b{font-weight:400;font-variant-numeric:tabular-nums;color:var(--ink)}
+.rr-l2 .eq i{font-style:normal;color:var(--gray)}
+.rr-l2 .nt{font-size:11.5px;color:var(--gray);line-height:1.8;margin-top:10px}
+.rr-proxy{margin-top:16px;border:1px solid var(--line)}
+.rr-proxy .pr{display:grid;grid-template-columns:110px minmax(0,1.1fr) minmax(0,1.4fr);gap:14px;
+  padding:11px 18px;border-bottom:1px solid var(--line);font-size:12.5px;align-items:baseline}
+.rr-proxy .pr:last-child{border-bottom:none}
+.rr-proxy .pr .fc{font-family:var(--serif);font-size:13px}
+.rr-proxy .pr .pv{font-variant-numeric:tabular-nums}
+.rr-proxy .pr .pn{color:var(--gray);line-height:1.7}
+.rr-proxy .pr .na{color:var(--gray)}
+@media(max-width:900px){
+  .rr-head,.rr-row{grid-template-columns:minmax(0,1.4fr) 84px 62px 62px}
+  .rr-head span:last-child,.rr-row .rr-w:last-child{display:none}
+  .rr-attrib{grid-template-columns:1fr}
+  .rr-proxy .pr{grid-template-columns:1fr;gap:6px}
+}
+
+/* CPI 分项拆解（通胀页） */.cpi-bd{border:1px solid var(--line);padding:6px 20px 16px;margin-top:16px}
 .bd-head,.bd-row{display:grid;grid-template-columns:150px minmax(0,1fr) 78px 74px 64px;gap:14px;align-items:center}
 .bd-head{padding:12px 0 8px;border-bottom:1px solid var(--line-strong);font-size:11px;color:var(--gray);letter-spacing:.1em}
 .bd-head span:nth-child(n+3){text-align:right}
@@ -1190,6 +1230,66 @@ function mkChange(text, pct){
   var cls = changeClass(text, pct);
   return '<span class="mc"><span class="' + cls + '">' + esc(text == null ? '\u2014' : text) + '</span></span>';
 }
+/* ---------- 10Y 利率三分解（货币政策页） ---------- */
+function fmtBp(v){
+  if (v == null || !isFinite(v)) return '—';
+  var r = Math.round(v);
+  if (r === 0) return '持平';
+  return (r > 0 ? '+' : '') + r + 'bp';
+}
+function renderRealRateDecomp(){
+  var d = S.realRateDecomp;
+  if (!d || !d.rows) return '<p class="lead-note">三分解尚未生成：需日频管线抓取 DGS10 / DFII10 / T10YIE 后自动写入。</p>';
+  var h = '<div class="rr-tbl">';
+  h += '<div class="rr-head" aria-hidden="true"><span>指标（10Y）</span><span>水平</span><span>日</span><span>周</span><span>月</span></div>';
+  d.rows.forEach(function(r){
+    h += '<div class="rr-row"><span class="rr-nm">' + esc(r.name) + '</span>' +
+      '<span class="rr-lv">' + r.level.toFixed(2) + '%</span>' +
+      '<span class="rr-w ' + changeClass(null, r.d1) + '">' + fmtBp(r.d1) + '</span>' +
+      '<span class="rr-w ' + changeClass(null, r.d5) + '">' + fmtBp(r.d5) + '</span>' +
+      '<span class="rr-w ' + changeClass(null, r.d21) + '">' + fmtBp(r.d21) + '</span></div>';
+  });
+  // 恒等校验：名义 − 实际 − BEI。差额大要么三序列不同日，要么口径变了，必须显式说明而不是抹平
+  var gapBp = d.identityGapBp == null ? '—' : (Math.round(d.identityGapBp) > 0 ? '+' : '') + Math.round(d.identityGapBp) + 'bp';
+  h += '<div class="rr-check">恒等校验：名义 − 实际 − BEI = <span class="' + (d.identityOk ? 'ok' : 'warn') + '">' +
+    esc(gapBp) + '</span>' +
+    (d.identityOk ? '（同日口径成立，差值属 TIPS 与名义曲线的流动性/通胀风险溢价差）' : '（偏差 >5bp：三序列可能不同日或口径变动，请核验源站）') +
+    ' · 观察日 ' + esc(d.asOf) + '（FRED 日频序列，与上方指标表的 Treasury 官方曲线可能差 1 个交易日）</div>';
+  h += '</div>';
+  // 归因：日/周/月三窗口，同一套阈值规则
+  h += '<div class="rr-attrib">';
+  ['d1', 'd5', 'd21'].forEach(function(w){
+    var a = (d.attribution || {})[w];
+    if (!a) return;
+    var wname = w === 'd1' ? '日' : w === 'd5' ? '周' : '月';
+    h += '<article class="' + (a.driver !== 'noise' ? 'on' : '') + '"><div class="lb">' + wname + '窗口驱动</div>' +
+      '<div class="dv">' + esc(a.driverLabel || '—') + '</div>' +
+      '<div class="num">实际 ' + fmtBp(a.realBp) + ' · 预期 ' + fmtBp(a.beiBp) + ' = 名义 ' + fmtBp(a.nominalBp) + '</div>' +
+      '<div class="mn">' + esc(a.meaning || a.detail || '') + '</div></article>';
+  });
+  h += '</div>';
+  // 第二层：名义 = 隐含预期短率 + 名义期限溢价
+  if (d.termPremium) {
+    var tp = d.termPremium;
+    h += '<div class="rr-l2"><h4>第二层：名义利率再拆一层</h4>' +
+      '<div class="eq"><span>10Y 名义 <b>' + d.level.nominal.toFixed(2) + '%</b></span><i>=</i>' +
+      '<span>隐含预期短率 <b>' + tp.impliedExpectedShort.toFixed(2) + '%</b></span><i>+</i>' +
+      '<span>名义期限溢价 <b>' + tp.level.toFixed(2) + '%</b></span><span style="color:var(--gray);font-size:12px">（' + esc(tp.model) + ' · 观察 ' + esc(tp.date) + '）</span></div>' +
+      '<div class="nt">' + esc(tp.note) + '</div></div>';
+  }
+  // 第三层：三因子代理（锁定「无恒等式、只观察」）
+  if (d.proxies && d.proxies.length) {
+    h += '<div class="rr-proxy">';
+    d.proxies.forEach(function(p){
+      var valTxt = p.text ? String(p.text) : (p.value == null ? '—' : (p.unit === 'bn' ? '$' + p.value.toFixed(0) + 'bn' : p.unit === 'tn' ? '$' + p.value.toFixed(2) + 'tn' : p.value.toFixed(2)));
+      h += '<div class="pr"><span class="fc">' + esc(p.factor) + '</span>' +
+        '<span class="pv">' + esc(p.proxy) + '：' + (valTxt === '—' ? '<span class="na">—</span>' : esc(valTxt)) + '</span>' +
+        '<span class="pn">' + esc(p.note) + '</span></div>';
+    });
+    h += '</div>';
+  }
+  return h;
+}
 /* ---------- CPI 分项拆解（通胀页） ---------- */
 function cpiBreakdownData(){
   var g = pulse('inflation');
@@ -1271,6 +1371,10 @@ function renderVariable(v){
     h += '</section>';
   }
   if (v.id === 'monetary'){
+    h += '<section class="blk rv d1" id="real-rate">';
+    h += lineHead('10Y 利率三分解', 'Rate Decomposition', '名义 = 实际 + 通胀预期（Fisher）· 实际再分层看期限溢价 · 只读分解，不推交易方向');
+    h += renderRealRateDecomp();
+    h += '</section>';
     h += '<section class="blk rv d2">';
     h += lineHead('未来两次会议定价', 'Next Two Meetings', 'Investing.com · 各会议目标利率区间分布 · 只跟踪尚未召开的会议');
     if (S.fedPricingStatus && S.fedPricingStatus.status === 'failed') h += '<p role="status">Investing 更新失败；以下保留原来源及原时间，请打开源站核验。</p>';
