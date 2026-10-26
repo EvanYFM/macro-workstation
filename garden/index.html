@@ -263,6 +263,31 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
   font-size:11.5px;padding:2px 10px;letter-spacing:.05em;margin-left:14px;white-space:nowrap}
 .rv-ok{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line-strong);color:var(--gray);
   font-size:11.5px;padding:2px 10px;letter-spacing:.05em;margin-left:14px;white-space:nowrap}
+
+/* CPI 分项拆解（通胀页） */
+.cpi-bd{border:1px solid var(--line);padding:6px 20px 16px;margin-top:16px}
+.bd-head,.bd-row{display:grid;grid-template-columns:150px minmax(0,1fr) 78px 74px 64px;gap:14px;align-items:center}
+.bd-head{padding:12px 0 8px;border-bottom:1px solid var(--line-strong);font-size:11px;color:var(--gray);letter-spacing:.1em}
+.bd-head span:nth-child(n+3){text-align:right}
+.bd-row{padding:11px 0;border-bottom:1px solid var(--line);font-size:13px}
+.bd-row .bd-nm{font-family:var(--serif);font-size:13.5px;letter-spacing:.02em}
+.bd-row .bd-tag{font-family:var(--sans);font-style:normal;font-size:10px;color:var(--gray);
+  border:1px solid var(--line);padding:0 5px;margin-left:7px;letter-spacing:.06em;vertical-align:1px}
+.bd-bar{height:9px;border:1px solid var(--line);position:relative;background:transparent}
+.bd-bar i{display:block;height:100%}
+.bd-bar i.pos{background:var(--up)}
+.bd-bar i.neg{background:var(--down)}
+.bd-row .bd-v{text-align:right;font-variant-numeric:tabular-nums}
+.bd-row .bd-yoy{text-align:right;color:var(--charcoal);font-variant-numeric:tabular-nums}
+.bd-row .bd-w{text-align:right;color:var(--gray);font-size:12px;font-variant-numeric:tabular-nums}
+.bd-foot{display:flex;gap:26px;flex-wrap:wrap;padding-top:12px;font-size:12.5px;color:var(--charcoal)}
+.bd-foot b{font-weight:400;color:var(--ink);font-variant-numeric:tabular-nums}
+.bd-note{font-size:12px;color:var(--gray);line-height:1.85;padding-top:10px;border-top:1px solid var(--line);margin-top:12px}
+.bd-note .warn{color:var(--up)}
+@media(max-width:900px){
+  .bd-head,.bd-row{grid-template-columns:112px minmax(0,1fr) 70px 62px}
+  .bd-head span:last-child,.bd-row .bd-w{display:none}
+}
 @keyframes workspace-enter{from{opacity:.5;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media(hover:hover){
   .vrow::before{content:"";position:absolute}
@@ -1165,6 +1190,50 @@ function mkChange(text, pct){
   var cls = changeClass(text, pct);
   return '<span class="mc"><span class="' + cls + '">' + esc(text == null ? '\u2014' : text) + '</span></span>';
 }
+/* ---------- CPI 分项拆解（通胀页） ---------- */
+function cpiBreakdownData(){
+  var g = pulse('inflation');
+  if (!g) return null;
+  var m = (g.metrics || []).filter(function(x){ return x.id === 'cpiBreakdown'; })[0];
+  return m && m.details && m.details.breakdown ? { d: m.details, m: m } : null;
+}
+function renderCpiBreakdown(){
+  var b = cpiBreakdownData();
+  if (!b) return '<p class="lead-note">分项序列尚未入库：月度管线抓取 CPIAUCSL / CPIFABSL / CPIENGSL / 核心商品 / 住房 后此处自动展开。</p>';
+  var d = b.d, m = b.m;
+  var rows = (d.breakdown || []);
+  var maxAbs = 0.5;
+  rows.forEach(function(r){ if (r.contrib != null) maxAbs = Math.max(maxAbs, Math.abs(r.contrib)); });
+  var h = '<div class="cpi-bd">';
+  h += '<div class="bd-head" aria-hidden="true"><span>分项</span><span>贡献（pp）</span><span>贡献</span><span>同比</span><span>权重</span></div>';
+  rows.forEach(function(r){
+    var has = r.contrib != null;
+    var w = has ? Math.max(2, Math.abs(r.contrib) / maxAbs * 100) : 0;
+    var cls = has && r.contrib >= 0 ? 'pos' : 'neg';
+    h += '<div class="bd-row"><span class="bd-nm">' + esc(r.name) + (r.residual ? '<i class="bd-tag">残差</i>' : '') + '</span>' +
+      '<span class="bd-bar">' + (has ? '<i class="' + cls + '" style="width:' + w.toFixed(1) + '%"></i>' : '') + '</span>' +
+      '<span class="bd-v">' + (has ? (r.contrib >= 0 ? '+' : '') + r.contrib.toFixed(2) + 'pp' : '—') + '</span>' +
+      '<span class="bd-yoy">' + (r.yoy == null ? '—' : r.yoy.toFixed(2) + '%') + '</span>' +
+      '<span class="bd-w">' + (r.weight == null ? '—' : r.weight.toFixed(1) + '%') + '</span></div>';
+  });
+  h += '<div class="bd-foot">' +
+    '<span>权重合计 <b>' + (d.weightedSum == null ? '—' : d.weightedSum.toFixed(2) + 'pp') + '</b></span>' +
+    '<span>残差（核心服务 ex 住房） <b>' + (d.residual == null ? '—' : d.residual.toFixed(2) + 'pp') + '</b></span>' +
+    '<span>总 CPI 同比 <b>' + d.totalYoy.toFixed(2) + '%</b></span>' +
+    (d.core3mAnnualized != null ? '<span>核心 3M 年化 <b>' + d.core3mAnnualized.toFixed(2) + '%</b></span>' : '') +
+    (d.core6mAnnualized != null ? '<span>核心 6M 年化 <b>' + d.core6mAnnualized.toFixed(2) + '%</b></span>' : '') +
+    '</div>';
+  // 自检看的是「残差项隐含同比」是否落在合理区间：残差本身结构性存在（核心服务 ex 住房的贡献），
+  // 用 gap（=−残差）报警会把正常结构误判成错误；只有隐含同比越界才说明权重年份或分项口径出了问题。
+  var residRow = rows.filter(function(r){ return r.residual; })[0];
+  var residYoy = residRow ? residRow.yoy : null;
+  var bad = residYoy != null && (residYoy < -1 || residYoy > 10);
+  h += '<p class="bd-note">观察期 ' + esc(m.period || m.dataDate || '—') + '；权重口径 ' + esc(d.weightSource || '未配置') + '（' + esc(String(d.weightYear || '—')) + '）。' +
+    '核心服务 ex 住房为残差推算（BLS 不直接公布该指数），该项吸收权重年度差异，不能当作独立观测值引用' +
+    (residYoy != null ? '；其隐含同比 ' + residYoy.toFixed(2) + '%，' + (bad ? '<span class="warn">落在合理区间外（−1%…10%），建议核对权重年份与分项口径。</span>' : '在合理区间内。') : '。') +
+    '</p>';
+  return h + '</div>';
+}
 
 /* ============ 变量页 ============ */
 function renderVariable(v){
@@ -1195,41 +1264,39 @@ function renderVariable(v){
   }
 
   /* 变量页专属区块 */
+  if (v.id === 'inflation'){
+    h += '<section class="blk rv d1" id="cpi-breakdown">';
+    h += lineHead('CPI 同比分项拆解', 'CPI Breakdown', '贡献 pp = 相对重要性权重 × 分项同比 · BLS 季调指数');
+    h += renderCpiBreakdown();
+    h += '</section>';
+  }
   if (v.id === 'monetary'){
     h += '<section class="blk rv d2">';
-    h += lineHead('FOMC\u4f1a\u8bae\u5b9a\u4ef7', 'Fed Meetings Pricing', 'Investing.com · 各会议目标利率区间分布');
+    h += lineHead('未来两次会议定价', 'Next Two Meetings', 'Investing.com · 各会议目标利率区间分布 · 只跟踪尚未召开的会议');
     if (S.fedPricingStatus && S.fedPricingStatus.status === 'failed') h += '<p role="status">Investing 更新失败；以下保留原来源及原时间，请打开源站核验。</p>';
-    S.fedMeetings.forEach(function(f){
-      // A meeting whose decision date has passed is a concluded event: the
-      // pricing snapshot is historical context, not a live quote. Rendering it
-      // like a live row produced "stale pricing" alarms weeks after the decision.
-      var resolved = f.decisionDate && f.decisionDate <= new Date().toISOString().slice(0,10);
+    // 只保留尚未召开的会议（决议日 >= 今天），按日期升序取前两次：
+    // 已闭幕会议的价格是历史留档，不是「预测」，留在页面上会与在途定价混在一起读。
+    var today = new Date().toISOString().slice(0, 10);
+    var upcoming = (S.fedMeetings || [])
+      .filter(function(f){ return f.decisionDate && f.decisionDate >= today; })
+      .sort(function(a, b){ return String(a.decisionDate).localeCompare(String(b.decisionDate)); })
+      .slice(0, 2);
+    if (!upcoming.length) {
+      h += '<p class="lead-note">已无未召开会议记录；下一次日程公布后自动显示。日历见联邦公开市场委员会官网。</p>';
+    }
+    var srcTime = function(iso){ var d = new Date(iso); return isNaN(d) ? String(iso == null ? '—' : iso) : d.toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(0, 16); };
+    upcoming.forEach(function(f){
       h += '<div class="fedrow"><div class="fh"><span class="fm">' + esc(f.meetingDate) + '</span>' +
-        (resolved ? '<span class="fd">会议已闭幕 · 决议结果已落定</span>' : '') +
-        '<span class="fd">源站更新 ' + esc(f.dataDate) + '</span></div>';
-      if (resolved && f.probabilityBasis !== 'decision_outcome') {
-        h += '<p>该次会议已结束，以下为决议前定价留档。</p>';
-        (f.targetRanges || []).forEach(function(r){
-          h += r.probability === null ? '<p>' + esc(r.lower.toFixed(2)+'–'+r.upper.toFixed(2)+'%') + '：—</p>' : bar(r.lower.toFixed(2)+'–'+r.upper.toFixed(2)+'%',r.probability,'f-ink');
-        });
-      } else if (f.probabilityBasis === 'target_rate_distribution') {
-        if (Date.now()-Date.parse(f.sourceUpdatedAt)>36*3600000) h += '<p class="warn">快照超过36小时，请核验源站；周末也可能保留最近报价。</p>';
+        '<span class="fd">源站更新 ' + esc(srcTime(f.dataDate)) + ' 北京时间</span></div>';
+      if (f.probabilityBasis === 'target_rate_distribution') {
+        if (Date.now() - Date.parse(f.sourceUpdatedAt) > 36 * 3600000) h += '<p class="warn">快照超过36小时，请核验源站；周末也可能保留最近报价。</p>';
         h += '<p>目标利率区间 · 当前概率（不是单次会议加息概率）</p>';
         (f.targetRanges || []).forEach(function(r){
-          h += r.probability === null ? '<p>' + esc(r.lower.toFixed(2)+'–'+r.upper.toFixed(2)+'%') + '：—</p>' : bar(r.lower.toFixed(2)+'–'+r.upper.toFixed(2)+'%',r.probability,'f-ink');
-          h += '<p class="fed-comparison">前日 '+esc(r.previousDayProbability==null?'—':r.previousDayProbability.toFixed(1)+'%')+' · 前周 '+esc(r.previousWeekProbability==null?'—':r.previousWeekProbability.toFixed(1)+'%')+'</p>';
-        });
-      } else if (f.probabilityBasis === 'decision_outcome') {
-        // A resolved meeting has no hike/hold/cut odds to draw: the outcome is
-        // known. Rendering the legacy bars here produced width:NaN% because
-        // those fields are absent by design. Show the settled decision instead.
-        h += '<p>决议结果（该次会议已结束）</p>';
-        (f.targetRanges || []).forEach(function(r){
-          h += bar(r.lower.toFixed(2)+'–'+r.upper.toFixed(2)+'%', r.probability, 'f-ink');
+          h += r.probability === null ? '<p>' + esc(r.lower.toFixed(2) + '–' + r.upper.toFixed(2) + '%') + '：—</p>' : bar(r.lower.toFixed(2) + '–' + r.upper.toFixed(2) + '%', r.probability, 'f-ink');
+          h += '<p class="fed-comparison">前日 ' + esc(r.previousDayProbability == null ? '—' : r.previousDayProbability.toFixed(1) + '%') + ' · 前周 ' + esc(r.previousWeekProbability == null ? '—' : r.previousWeekProbability.toFixed(1) + '%') + '</p>';
         });
       } else {
-        // Only render a bar when the field actually exists; a missing value is
-        // an honest blank, not a NaN-width bar.
+        // 旧来源留存：只渲染实际存在的字段，缺失就是空白，不画 NaN 宽度的条
         h += '<p>旧来源留存：单次会议相对上次决议</p>';
         if (f.hikeProbability != null || f.holdProbability != null || f.cutProbability != null) {
           h += bar('加息', f.hikeProbability, 'f-up') + bar('不变', f.holdProbability, 'f-ink') + bar('降息', f.cutProbability, 'f-down');

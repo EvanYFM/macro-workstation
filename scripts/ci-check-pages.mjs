@@ -128,6 +128,21 @@ if(trendsInData&&trendsInData.trends){
   assert(sparks>=2,`trends data present but only ${sparks} sparkline(s) rendered`);
 }
 
+/* Day 8：CPI 分项拆解 + FOMC 只跟踪未召开会议。 */
+const bdRows=(rendered.match(/class="bd-row"/g)||[]).length;
+if(bdRows>0){
+  assert(bdRows===5,`CPI breakdown must render five rows (got ${bdRows})`);
+  assert(rendered.includes("核心服务 ex 住房"),"residual supercore row missing from breakdown");
+  assert(/class="bd-tag">残差</.test(rendered),"residual row must be tagged, never presented as an observation");
+  assert(rendered.includes("权重口径"),"breakdown must state the weight vintage");
+}
+// 已闭幕会议不得再以「预测表」形式出现（用户要求只跟踪未来两次会议）
+assert(!/会议已闭幕|决议前定价留档/.test(rendered),"concluded FOMC meetings must not render as pricing tables");
+assert(rendered.includes("未来两次会议定价"),"monetary page must title the section as the next two meetings");
+// 只按会议卡片计数判断（不要用日期字符串：复盘时间线里也会出现历史日期，会误伤）
+const fedRows=(rendered.match(/class="fedrow"/g)||[]).length;
+assert(fedRows>0&&fedRows<=2,`one or two upcoming FOMC meetings must render (got ${fedRows})`);
+
 const latest = JSON.parse(readFileSync(path.join(pagesDir, "data", "latest.json"), "utf8"));
 assert(manifest.latestDate === (observationDates(latest).at(-1) ?? null), "manifest.latestDate does not match data/latest.json");
 const hist = readdirSync(path.join(pagesDir, "data", "history"))

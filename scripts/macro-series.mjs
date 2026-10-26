@@ -1,5 +1,11 @@
 export const MACRO_SERIES = [
   {id:'cpi',group:'inflation',name:'CPI / 核心CPI',ids:['CPIAUCSL','CPILFESL','CPIAUCNS','CPILFENS'],mode:'inflation',frequency:'monthly',provider:'BLS via FRED',lag:20},
+  // CPI 同比分项拆解：食品/能源/核心商品/住房/超级核心服务 各自对总同比的贡献（pp）。
+  // 贡献 = 相对重要性权重 × 分项同比。**权重必须显式配置**（BLS 每年 12 月更新相对重要性），
+  // 直接拿分项指数相减是错的：各分项指数基期/覆盖不同，相减得到的不是可加总的支出份额指数。
+  // weights.source 写明来源与生效年份；缺失时不输出贡献（不虚构）。
+  {id:'cpiBreakdown',group:'inflation',name:'CPI 分项贡献',ids:['CPIAUCSL','CPIFABSL','CPIENGSL','CUSR0000SACL1E','CUSR0000SAH1','CPILFESL'],mode:'cpi-breakdown',frequency:'monthly',provider:'BLS via FRED',lag:20,
+    weights:{year:2024,source:'BLS CPI 相对重要性（2024 年 12 月），每年 12 月更新',food:13.719,energy:6.378,coreGoods:19.290,shelter:35.680,coreServices:60.653}},
   {id:'pce',group:'inflation',name:'PCE / 核心PCE',ids:['PCEPI','PCEPILFE'],mode:'inflation',frequency:'monthly',provider:'BEA via FRED',lag:35},
   {id:'nfp',group:'employment',name:'非农就业变化',ids:['PAYEMS'],mode:'difference',frequency:'monthly',provider:'BLS via FRED',lag:10},
   {id:'unemployment',group:'employment',name:'失业率 / Sahm',ids:['UNRATE','SAHMREALTIME'],mode:'pair',frequency:'monthly',provider:'BLS / Sahm via FRED',lag:10},
@@ -54,15 +60,52 @@ export function computeMacro(spec,series) {
     displayValue=yoy.map(v=>v.toFixed(1)+'%').join(' / ');
     change='月环比 '+mom.map(v=>v.toFixed(2)+'%').join(' / ');
     details={yoy,mom,core3mAnnualized};
+  } else if(spec.mode==='cpi-breakdown'){
+    // series: [CPIAUCSL 总, CPIFABSL 食品, CPIENGSL 能源, 核心商品, 住房, CPILFESL 核心]
+    // 四项（食品/能源/核心商品/住房）用「权重 × 同比」直接算贡献；
+    // 第五项「核心服务 ex 住房」BLS 无直接公布指数，只能用残差（总同比 − 四项）推算并显式标注，
+    // 不能用「核心CPI 同比」冒充（核心含核心商品，会把住房+商品的涨幅重复计入）。
+    const at=(rows,date)=>{const r=rows.find(x=>x.date===date);return r?r.value:NaN;};
+    const baseDate=monthDate(12);
+    const totalNow=at(series[0],latest), totalBase=at(series[0],baseDate);
+    if(!Number.isFinite(totalNow)||!Number.isFinite(totalBase)||totalBase<=0)throw new Error('Missing CPI total level for breakdown');
+    const w=spec.weights||null;
+    const pctOf=(rows)=>{const n=at(rows,latest),b=at(rows,baseDate);return Number.isFinite(n)&&Number.isFinite(b)?(n/b-1)*100:null;};
+    const part=(name,rows,weight)=>{const yoy=pctOf(rows);
+      return {name,note:'',yoy,weight:Number.isFinite(weight)?weight:null,
+        contrib:(w&&Number.isFinite(weight)&&yoy!=null)?weight/100*yoy:null,residual:false};};
+    const base=[part('食品',series[1],w?w.food:null),part('能源',series[2],w?w.energy:null),
+      part('核心商品',series[3],w?w.coreGoods:null),part('住房',series[4],w?w.shelter:null)];
+    const totalYoy=(totalNow/totalBase-1)*100;
+    const weightedSum=base.reduce((s,b)=>s+(b.contrib==null?0:b.contrib),0);
+    const missing=base.filter(b=>b.contrib==null).length;
+    const superWeight=(w&&Number.isFinite(w.coreServices)&&Number.isFinite(w.shelter))?(w.coreServices-w.shelter):null;
+    const residualContrib=(w&&missing===0)?totalYoy-weightedSum:null;
+    // 隐含同比：残差 ÷ 权重。它同时吸收「权重年度差」与「真实超级核心涨幅」，必须按残差口径读
+    const residualYoy=(Number.isFinite(superWeight)&&superWeight>0&&residualContrib!=null)?residualContrib/(superWeight/100):null;
+    const breakdown=[...base,{name:'核心服务 ex 住房',note:'残差推算 · BLS 无直接指数，含权重年度差异',yoy:residualYoy,
+      weight:superWeight,contrib:residualContrib,residual:true}];
+    displayValue=w?`权重合计 ${weightedSum.toFixed(2)}pp + 残差 ${residualContrib==null?'—':residualContrib.toFixed(2)}pp = 总 ${totalYoy.toFixed(2)}%`:`总 ${totalYoy.toFixed(2)}%（分项权重未配置）`;
+    change=w?(missing?`分项缺失 ${missing} 项`:`核心3M年化 ${(((1+pct(series[5],3)/100)**4-1)*100).toFixed(2)}%`):'权重未配置';
+    details={totalYoy,breakdown,weightedSum:missing===0?weightedSum:null,residual:residualContrib,
+      // gap 保留自检语义：四项权重合计与总同比的差 = 残差项；绝对值过大说明分项/权重/日期错位
+      gap:missing===0?weightedSum-totalYoy:null,missing,weightYear:w?w.year:null,weightSource:w?w.source:null,
+      core3mAnnualized:((1+pct(series[5],3)/100)**4-1)*100,
+      core6mAnnualized:((1+pct(series[5],6)/100)**2-1)*100};
   } else if(spec.mode==='difference'){displayValue=(values[0]-prev).toFixed(0)+'K';change='前期总量 '+prev.toFixed(0)+'K';}
   else if(spec.mode==='pair'){displayValue=values.map(v=>v.toFixed(2)).join(' / ');change=(values[0]-prev).toFixed(2)+'pp';}
   else if(spec.mode==='thousands'){displayValue=(values[0]/1000).toFixed(3)+'M';change=(values[0]-prev).toFixed(0)+'K';}
   else if(spec.mode==='claims'){displayValue=(values[0]/1000).toFixed(2)+'K';change=((values[0]-prev)/1000).toFixed(2)+'K';}
   else {displayValue=values[0].toLocaleString('en-US')+'bn';change='月环比 '+pct(series[0],1).toFixed(2)+'%';}
-  return {value:values[0],displayValue,change,period:spec.frequency==='monthly'?latest.slice(0,7):latest,
+  const interpretation = spec.mode==='inflation'
+    ? `CPI同比采用未季调系列，环比采用季调系列；PCE按BEA系列口径。核心3个月年化 ${details.core3mAnnualized.toFixed(2)}%。`
+    : spec.mode==='cpi-breakdown'
+      ? `季调 CPI 指数口径：分项贡献 =(分项本期指数−上年同期)/上年同期总指数×100，五项合计应等于总同比（结构校验差 ${details.gap==null?'—':details.gap.toFixed(2)+'pp'}）。核心服务=核心CPI−核心商品，超级核心=核心服务−住房；指数相减为 BLS 常用合成口径，非官方发布值。`
+      : '官方统计序列，需结合趋势与修订；不直接推导交易方向。';
+  return {value:spec.mode==='cpi-breakdown'?details.totalYoy:values[0],displayValue,change,period:spec.frequency==='monthly'?latest.slice(0,7):latest,
     dataDate:latest,dateBasis:'observation_period',frequencyKey:spec.frequency,details,
     source:{label:spec.provider+' · '+spec.ids.join('/'),url:'https://fred.stlouisfed.org/series/'+spec.ids[0]},
-    interpretation:spec.mode==='inflation'?`CPI同比采用未季调系列，环比采用季调系列；PCE按BEA系列口径。核心3个月年化 ${details.core3mAnnualized.toFixed(2)}%。`: '官方统计序列，需结合趋势与修订；不直接推导交易方向。',
+    interpretation,
     signal:'统计观测',comparisonDate:priorDate};
 }
 
