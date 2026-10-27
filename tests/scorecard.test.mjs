@@ -85,7 +85,7 @@ test('extractMetricInputs parses display strings without inventing', () => {
   const metrics = [
     { id: 'gdpnow', value: 3.6, displayValue: '3.6%' },
     { id: 'realConsumption', value: 16955.3, change: '月环比 0.55%' },
-    { id: 'ismMfg', value: 55.6, displayValue: '55.6' },
+    { id: 'mfgSurvey', displayValue: '25.50 / 20.90' },
     { id: 'nfp', displayValue: '29K', value: 159044 },
     { id: 'unemployment', value: 4.2, displayValue: '4.20 / 0.00' },
     { id: 'initialClaims4w', value: 198500, displayValue: '198.50K' },
@@ -95,7 +95,7 @@ test('extractMetricInputs parses display strings without inventing', () => {
   const m = extractMetricInputs(metrics);
   assert.equal(m.gdpnow, 3.6);
   assert.equal(m.realConsumptionMom, 0.55);
-  assert.equal(m.mfgPmi, 55.6);
+  assert.equal(m.mfgPmi, 23.2); // (25.50 + 20.90) / 2，地区联储扩散指数均值
   assert.equal(m.nfp, 29);
   assert.equal(m.unemployment, 4.2);
   assert.equal(m.sahm, 0);

@@ -416,7 +416,17 @@ export function buildScorecard(context = {}) {
 export function extractMetricInputs(metrics) {
   const cons = (metrics || []).find((m) => m.id === "realConsumption");
   const momMatch = String(cons?.change ?? "").match(/月环比\s*([+-]?\d+(?:\.\d+)?)%/);
-  const mfg = (metrics || []).find((m) => m.id === "ismMfg" && okNum(m.value)) ?? (metrics || []).find((m) => m.id === "usMfgPmi" && okNum(m.value));
+  // 制造业景气：地区联储调查均值（ISM / S&P PMI 已不可得，改用 NY + Philly 扩散指数）
+  const survey = (metrics || []).find((m) => m.id === "mfgSurvey");
+  const surveyValues = String(survey?.displayValue ?? "")
+    .split("/")
+    .map((x) => x.trim())
+    .filter((x) => x !== "" && x !== "—") // Number("") === 0，必须先剔除空串，否则会把缺失读成 0
+    .map(Number)
+    .filter((x) => Number.isFinite(x));
+  const mfg = surveyValues.length
+    ? { value: surveyValues.reduce((a, b) => a + b, 0) / surveyValues.length }
+    : undefined;
   return {
     gdpnow: metricValue(metrics, "gdpnow"),
     realConsumptionMom: momMatch ? Number(momMatch[1]) : null,

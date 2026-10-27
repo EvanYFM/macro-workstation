@@ -186,6 +186,38 @@ if(rrRows>0){
   assert(rrd.proxies.length===5,"three-factor proxies must all be listed (missing ones stay null)");
 }
 
+/* ===== 守卫 A：数据源全可得（用户要求「所有数据都要能取到」） =====
+   永久 manual / failed 的指标一旦恢复出现，说明有人把不可得的源又接回来了；
+   这类僵尸指标挂着旧值参与分析，比缺数据更危险。 */
+{
+  const snapObj = JSON.parse(snap[1]).snapshot;
+  const metrics = (snapObj.macroPulse || []).flatMap((g) => (g.metrics || []).map((m) => ({ group: g.id, ...m })));
+  const badAttempt = metrics.filter((m) => m.lastAttemptStatus === 'failed' || m.lastAttemptStatus === 'manual_verification_required');
+  assert(!badAttempt.length, `unavailable metrics must be retired, not left as manual/failed: ${badAttempt.map((m) => m.id).join(', ')}`);
+  const noPeriod = metrics.filter((m) => !m.period && !m.dataDate);
+  assert(!noPeriod.length, `metrics without observation period: ${noPeriod.map((m) => m.id).join(', ')}`);
+  const missingInd = (snapObj.indicators || []).filter((i) => i.status === 'missing' || i.status === 'failed');
+  assert(!missingInd.length, `indicators still missing/failed: ${missingInd.map((i) => i.id).join(', ')}`);
+}
+
+/* ===== 守卫 B：分析文案必须跟随数据（用户要求「不要数据更新了、分析还是旧话」） =====
+   每个变量页的「数据分析」区块必须引用具体日期。
+   若某页的分析通篇没有任何数据日期，说明它讲的是结构性套话而不是当期读数。 */
+{
+  const views = ['growth', 'inflation', 'monetary', 'fiscal', 'liquidity', 'dollar'];
+  const stale = [];
+  for (const vid of views) {
+    const start = rendered.indexOf(`id="view-${vid}"`);
+    if (start < 0) continue;
+    const seg = rendered.slice(start, start + 30000);
+    const daAt = seg.indexOf('class="da"');
+    if (daAt < 0) { stale.push(vid + '(无分析区块)'); continue; }
+    const daBlock = seg.slice(daAt, daAt + 6000);
+    if (!/\d{4}-\d{2}(-\d{2})?/.test(daBlock)) stale.push(vid + '(无数据日期)');
+  }
+  assert(!stale.length, `analysis text is out of sync with data (no date cited): ${stale.join(', ')}`);
+}
+
 const latest = JSON.parse(readFileSync(path.join(pagesDir, "data", "latest.json"), "utf8"));
 assert(manifest.latestDate === (observationDates(latest).at(-1) ?? null), "manifest.latestDate does not match data/latest.json");
 const hist = readdirSync(path.join(pagesDir, "data", "history"))

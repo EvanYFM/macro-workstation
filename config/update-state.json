@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "lastRunAt": "2026-10-27T06:02:58.260Z",
+  "lastRunAt": "2026-10-27T06:20:38.501Z",
   "lastCheckedAt": {
     "market_daily": "2026-09-09T08:43:21.397Z",
     "daily": "2026-09-09T08:43:21.397Z",
@@ -8,57 +8,38 @@
     "event": "2026-10-27T04:18:28.282Z"
   },
   "lastSelection": {
-    "scope": "market_daily,daily",
+    "scope": "monthly",
     "frequencies": [
-      "market_daily",
-      "daily"
+      "monthly"
     ],
     "sourceIds": [
-      "market.ndx",
-      "market.soxx",
-      "market.star50",
-      "market.hstech",
-      "market.kospi",
-      "market.gold",
-      "market.silver",
-      "market.brent",
-      "market.lmeTin",
-      "market.ust2",
-      "market.ust10",
-      "market.sofr3m",
-      "market.dxy",
-      "market.usdjpy",
-      "market.usdcnh",
-      "indicator.tips10",
-      "indicator.ust30",
-      "indicator.breakeven10",
-      "indicator.sofrIorb",
-      "indicator.move",
-      "indicator.vix",
-      "indicator.hy",
-      "indicator.cccOas",
-      "indicator.bbbOas",
-      "indicator.cccBbbOas",
-      "indicator.wti",
-      "indicator.rrp",
-      "indicator.tga",
-      "treasury.termPremium10",
-      "treasury.repo",
-      "market.sp500",
-      "market.copper",
-      "macro.cpiNowcast",
-      "macro.pceNowcast",
-      "market.ois1y"
+      "treasury.tic",
+      "macro.nfp",
+      "macro.unemployment",
+      "macro.jolts",
+      "macro.cpi",
+      "macro.pce",
+      "macro.realConsumption"
     ]
   },
   "lastResults": {
-    "highFrequency": "partial"
+    "monthly": "partial",
+    "spPmi": "retired",
+    "macro.jolts": "updated",
+    "macro.nfp": "updated",
+    "macro.realConsumption": "updated",
+    "macro.cpi": "updated",
+    "macro.unemployment": "updated",
+    "macro.cpiBreakdown": "updated",
+    "macro.pce": "updated",
+    "macro.mfgSurvey": "updated",
+    "ism": "retired"
   },
   "lastAttemptAt": {
     "market_daily": "2026-10-27T06:02:58.260Z",
     "daily": "2026-10-27T06:02:58.260Z",
     "weekly": "2026-10-26T06:48:35.306Z",
-    "monthly": "2026-10-27T04:19:32.734Z",
+    "monthly": "2026-10-27T06:20:38.501Z",
     "quarterly": "2026-10-26T03:48:38.413Z",
     "event": "2026-10-27T04:18:28.282Z"
   },
@@ -69,7 +50,7 @@
     "market_daily": "2026-10-27T07:02:58.260Z",
     "daily": "2026-10-27T07:02:58.260Z",
     "weekly": "2026-10-26T07:48:35.306Z",
-    "monthly": "2026-10-27T05:19:32.734Z",
+    "monthly": "2026-10-27T07:20:38.501Z",
     "quarterly": "2026-10-27T03:48:38.413Z"
   }
 }

@@ -687,8 +687,9 @@ let vixData = null;
 try { vixData = await cboeVix(); } catch (error) { console.warn(`CBOE VIX fell back to FRED: ${error.message}`); }
 let proxyData = null;
 try { proxyData = await proxyFundsRate(); } catch (error) { console.warn(error.message); }
-let auctionData = null;
-try { auctionData = await treasuryAuctions(); } catch (error) { console.warn(error.message); }
+// Treasury auctions_query 自 2026-08 起不再返回新记录（10Y/30Y 最新仅到 08-12/08-13），
+// 源头停更即停用：挂着两个月前的拍卖值参与长端供给判断，比没有更危险。
+const auctionData = null;
 let repoData = null;
 try { repoData = await repoUsage(); } catch (error) { console.warn(error.message); }
 let dieselData = null;

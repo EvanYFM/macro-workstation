@@ -44,7 +44,13 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
       d.setUTCDate(d.getUTCDate() + span - 1);
       return d.toISOString().slice(0,10);
     };
-    const effectiveStamp = isObservation && date ? periodEnd(date)+'T00:00:00Z' : stamp;
+    // 当月数据（period = 本月）的 periodEnd 会落在未来，直接算会触发下面的 age<-1「未来数据」判据，
+    // 把当月刚发布的调查标记成 stale。把期末封顶到今天：本月数据 = 0 天龄，天然 fresh。
+    const rawPeriodEnd = isObservation && date ? periodEnd(date) : null;
+    const cappedPeriodEnd = rawPeriodEnd && Date.parse(rawPeriodEnd + 'T00:00:00Z') > now
+      ? new Date(now).toISOString().slice(0, 10)
+      : rawPeriodEnd;
+    const effectiveStamp = cappedPeriodEnd ? cappedPeriodEnd+'T00:00:00Z' : stamp;
     const dayOf = (value) => {
       // Callers may pass a Date, an ISO string, or an epoch millisecond
       // number — `now` is already normalized to a number above, while the

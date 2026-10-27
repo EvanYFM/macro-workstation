@@ -287,8 +287,15 @@ if (frequencies.has("event")) {
 }
 
 if (frequencies.has("monthly")) {
-  for(const group of snapshot.macroPulse) for(const metric of group.metrics) if(['ismMfg','globalMfgPmi','ismServices'].includes(metric.id)) metric.lastAttemptStatus='manual_verification_required';
-  auditResults.monthly="partial";
+  // ISM 与 S&P Global PMI 已确认不可得（ISM 收回版权致 FRED 400；mql5 页面解析失效）。
+  // 直接移除，不留「永久 manual」的僵尸指标——挂着过期值参与分析比缺数据更危险。
+  const RETIRED = new Set(['ismMfg', 'ismServices', 'usMfgPmi', 'usServicesPmi', 'globalMfgPmi']);
+  for (const group of snapshot.macroPulse) {
+    const before = group.metrics.length;
+    group.metrics = group.metrics.filter((m) => !RETIRED.has(m.id));
+    if (group.metrics.length !== before) console.warn(`[retired] removed ${before - group.metrics.length} unavailable PMI metric(s) from ${group.id}`);
+  }
+  auditResults.monthly = "partial";
 }
 
 /* S&P Global (Markit) US PMI via the mql5 economic calendar.
@@ -337,16 +344,9 @@ async function updateSpGlobalPmi({ slug, id, name, kind }) {
   auditResults[id] = "updated";
 }
 
-if (frequencies.has("monthly")) {
-  for (const cfg of [
-    { slug: "markit-manufacturing-pmi", id: "usMfgPmi", name: "美国制造业PMI(S&P Global)", kind: "制造业" },
-    { slug: "markit-services-pmi", id: "usServicesPmi", name: "美国服务业PMI(S&P Global)", kind: "服务业" },
-  ]) {
-    checks.push(updateSpGlobalPmi(cfg)
-      .then(() => `${cfg.name} updated from mql5`)
-      .catch((error) => { auditResults[cfg.id] = "manual"; return `${cfg.name} kept for manual verification: ${error.message}`; }));
-  }
-}
+// S&P Global PMI 抓取停用：mql5 页面结构变更后长期解析失败，数据停在 4 个月前。
+// 与 ISM 一起退役，增长侧景气改用地区联储扩散指数（mfgSurvey，当月可得）。
+auditResults.spPmi = "retired";
 if (frequencies.has("quarterly")) {
   auditResults.quarterly="manual_verification_required";
 }
@@ -354,7 +354,8 @@ if (frequencies.has("quarterly")) {
 const results = await Promise.all(checks);
 Object.assign(auditResults, await updateMacroSeries(snapshot,frequencies,fetchText));
 if(frequencies.has('monthly')) {
-  try {Object.assign(auditResults,await updateIsm(snapshot,fetchText));}catch(error){for(const metric of snapshot.macroPulse.flatMap(g=>g.metrics).filter(m=>['ismMfg','ismServices'].includes(m.id))){metric.lastAttemptStatus='failed';metric.lastError=error.message;}auditResults.ism='failed';}
+  // ISM 抓取已停用：来源不可得（FRED 400 / 版权收回）。保留注释以便日后有新源时恢复。
+  auditResults.ism = 'retired';
 }
 if(frequencies.has('weekly')) auditResults.weekly=Object.entries(auditResults).some(([k,v])=>k==='macro.initialClaims4w' && v==='failed')?'failed':'updated';
 const registry=JSON.parse(await readFile(new URL('../config/data-sources.json',import.meta.url),'utf8'));

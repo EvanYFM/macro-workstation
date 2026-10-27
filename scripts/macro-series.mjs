@@ -11,6 +11,10 @@ export const MACRO_SERIES = [
   {id:'unemployment',group:'employment',name:'失业率 / Sahm',ids:['UNRATE','SAHMREALTIME'],mode:'pair',frequency:'monthly',provider:'BLS / Sahm via FRED',lag:10},
   {id:'jolts',group:'employment',name:'JOLTS职位空缺',ids:['JTSJOL'],mode:'thousands',frequency:'monthly',provider:'BLS via FRED',lag:40},
   {id:'realConsumption',group:'growth',name:'实际个人消费',ids:['PCEC96'],mode:'growth',frequency:'monthly',provider:'BEA via FRED',lag:35},
+  // ISM 自 2023 年起收回版权，FRED 已下架（400 Bad Request）、mql5 解析也失效，
+  // 改用纽约联储与费城联储的制造业景气扩散指数：同为月频季调、当月可得，>0 表示扩张。
+  // 注意：这是「地区联储调查均值」，不是全国 ISM/S&P PMI，页面上必须如实标注。
+  {id:'mfgSurvey',group:'growth',name:'制造业景气（NY/Philly 联储）',ids:['GACDISA066MSFRBNY','GACDFSA066MSFRBPHI'],mode:'pair',frequency:'monthly',provider:'NY Fed / Philadelphia Fed via FRED',lag:40},
   {id:'initialClaims4w',group:'employment',name:'初请失业金4周均值',ids:['IC4WSA'],mode:'claims',frequency:'weekly',provider:'U.S. DOL via FRED',lag:7},
 ];
 

@@ -852,7 +852,7 @@ function varHeadline(v){
   var num=function(id){ var n=parseFloat(f[id] && f[id].value); return Number.isFinite(n)?n:null; };
   var dv=function(id){ return f[id] && f[id].value ? f[id].value : '\u2014'; };
   if (v.id==='growth'){
-    var g=num('gdpnow'), ms=[num('ismMfg'), num('usMfgPmi')].filter(function(x){ return x!=null; });
+    var g=num('gdpnow'), ms=[num('mfgSurvey')].filter(function(x){ return x!=null; }); // 制造业景气：地区联储扩散指数
     var avg=ms.length ? ms.reduce(function(a,b){ return a+b; },0)/ms.length : null;
     var dir = g==null ? '\u589e\u957f\u8bfb\u6570\u5f85\u8865'
       : g>2.5 ? '\u589e\u957f\u52a8\u80fd\u504f\u5f3a' : g>1 ? '\u589e\u957f\u6e29\u548c\u6269\u5f20'
@@ -1697,19 +1697,27 @@ function dataAnalysis(v){
   var staleIds = v.evidence.filter(function(e){ return e.health && e.health !== 'fresh' && e.health !== 'manual'; }).map(function(e){ return e.name; });
   var s = [];
   if (v.id === 'growth'){
-    var g = num('gdpnow'), m = num('ismMfg'), um = num('usMfgPmi');
+    var g = num('gdpnow'), m = num('mfgSurvey');
     if (g != null) s.push('亚特兰大联储 GDPNow 预估 ' + g.toFixed(1) + '%（' + dt('gdpnow') + '），' + (g > 2 ? '指向增长偏强，收紧门槛较高' : g > 0 ? '增长温和，需硬数据确认' : '已进入收缩区间，需警惕衰退交易'));
-    if (m != null) s.push('ISM 制造业 PMI ' + m.toFixed(1) + '（' + dt('ismMfg') + '），' + (m > 50 ? '制造业处于扩张区' : '制造业仍在收缩区'));
-    if (um != null) s.push('美国制造业 PMI（S&P Global）' + um.toFixed(1) + '（' + dt('usMfgPmi') + '），与 ISM 口径互相印证方向');
+    if (m != null) {
+      // 两个地区的扩散指数分别列出，不做「跨体系平均」——那是审计明确否决的做法
+      var surveyParts = String(f['mfgSurvey'].value || '').split('/').map(function(x){ return parseFloat(x); });
+      var nyVal = surveyParts[0], phVal = surveyParts[1];
+      var avg = surveyParts.filter(function(x){ return isFinite(x); });
+      avg = avg.length ? avg.reduce(function(a,b){ return a+b; },0) / avg.length : null;
+      s.push('制造业景气：纽约联储 ' + (isFinite(nyVal) ? nyVal.toFixed(1) : '—') + '、费城联储 ' + (isFinite(phVal) ? phVal.toFixed(1) : '—') +
+        '（' + dt('mfgSurvey') + '，扩散指数 >0 为扩张）' + (avg == null ? '' : '，两区均值 ' + avg.toFixed(1)) +
+        '；这是区域性调查，不等同全国 ISM/S&P PMI');
+    }
     if (f['initialClaims4w']) s.push('初请失业金 4 周均值 ' + f['initialClaims4w'].value + '，劳动力需求需与非农、JOLTS 交叉确认');
     var gSyn=[];
     if (g!=null) gSyn.push(g>2.5?'GDPNow 指向增长偏强':g>0?'GDPNow 指向温和扩张':'GDPNow 指向收缩');
-    if (m!=null) gSyn.push(m>50?'ISM 制造业落在扩张区':'ISM 制造业仍在收缩区');
+    if (m!=null) gSyn.push(m>0?'区域制造业调查落在扩张区':'区域制造业调查仍在收缩区');
     if (gSyn.length) s.push('综合：' + gSyn.join('，') + '。' +
-      (g!=null && m!=null && (g>2.5) !== (m>50)
+      (g!=null && m!=null && (g>2.5) !== (m>0)
         ? '景气调查（软数据）与 GDPNow（模型估计，非官方预测）方向不一致，属于典型分化期，宜等非农、零售销售、工业生产等统计型硬数据确认。'
         : '两者方向一致，增长叙事相对清晰，但仍需就业侧确认需求端是否同步。'));
-    s.push('就业侧（非农、失业率、JOLTS、初请）与需求侧（GDPNow、PMI）共同构成增长判断；单看模型预估容易高估动能，单看景气调查容易低估惯性。');
+    s.push('就业侧（非农、失业率、JOLTS、初请）与需求侧（GDPNow、区域景气调查）共同构成增长判断；单看模型预估容易高估动能，单看景气调查容易低估惯性。');
   } else if (v.id === 'inflation'){
     var cpi = f['cpi'], pce = f['pce'], cn = f['cpiNowcast'], be = num('breakeven10');
     var cnMonth = (function(){ var d = cn && (cn.date || cn.period); var m = String(d || '').match(/^(\d{4})-(\d{2})/); return m ? (parseInt(m[2], 10) + ' 月') : '下一期'; })();

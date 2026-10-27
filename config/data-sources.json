@@ -302,15 +302,6 @@
       "note": "2026-09-20 switched from FRED WTREGEN (weekly average) to the official daily closing balance. The two constructions are not interchangeable; indicators.tga.seriesBreak records the transition date."
     },
     {
-      "id": "treasury.auctions",
-      "target": "treasuryObservations.auction-absorption",
-      "frequency": "event",
-      "provider": "U.S. Treasury Fiscal Data",
-      "series": "10Y and 30Y auction results",
-      "url": "https://fiscaldata.treasury.gov/datasets/treasury-securities-auctions-data/treasury-securities-auctions-data",
-      "publicationLagDays": 0
-    },
-    {
       "id": "treasury.termPremium10",
       "target": "treasuryObservations.term-premium",
       "frequency": "daily",
@@ -337,17 +328,6 @@
       "publicationLagDays": 45
     },
     {
-      "id": "treasury.tic",
-      "target": "treasuryObservations.tic",
-      "frequency": "monthly",
-      "provider": "U.S. Treasury",
-      "series": "Treasury International Capital",
-      "url": "https://home.treasury.gov/data/treasury-international-capital-tic-system",
-      "publicationLagDays": 60,
-      "retrievalMode": "manual_verification_required",
-      "note": "TIC 跨境资金线索尚无自动取数器，人工核验后录入"
-    },
-    {
       "id": "macro.gdpnow",
       "target": "macroPulse.growth.gdpnow",
       "frequency": "event",
@@ -355,24 +335,6 @@
       "series": "GDPNow",
       "url": "https://www.atlantafed.org/research-and-data/data/gdpnow",
       "publicationLagDays": 5
-    },
-    {
-      "id": "macro.ismMfg",
-      "target": "macroPulse.growth.ismMfg",
-      "frequency": "monthly",
-      "provider": "ISM via FRED NAPM, ismworld fallback",
-      "series": "Manufacturing PMI",
-      "url": "https://fred.stlouisfed.org/series/NAPM",
-      "publicationLagDays": 15
-    },
-    {
-      "id": "macro.usMfgPmi",
-      "target": "macroPulse.growth.usMfgPmi",
-      "frequency": "monthly",
-      "provider": "S&P Global US Manufacturing PMI via mql5 (自动, curl 回退)",
-      "series": "US Manufacturing PMI",
-      "url": "https://www.mql5.com/zh/economic-calendar/united-states/markit-manufacturing-pmi",
-      "publicationLagDays": 7
     },
     {
       "id": "macro.nfp",
@@ -458,16 +420,6 @@
       "series": "IC4WSA",
       "url": "https://fred.stlouisfed.org/series/IC4WSA",
       "retrievalMode": "official_series"
-    },
-    {
-      "id": "macro.ismServices",
-      "target": "macroPulse.growth.ismServices",
-      "frequency": "monthly",
-      "publicationLagDays": 15,
-      "provider": "Institute for Supply Management via Trading Economics (人工核验)",
-      "series": "Services PMI",
-      "url": "https://tradingeconomics.com/united-states/non-manufacturing-pmi",
-      "retrievalMode": "manual_verification_required"
     },
     {
       "id": "market.sp500",
