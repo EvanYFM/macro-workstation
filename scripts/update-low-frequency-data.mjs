@@ -3,7 +3,7 @@ import { updateMacroSeries } from "./macro-series.mjs";
 import { assessSnapshot, evaluateRules } from "./snapshot-health.mjs";
 import { FED_SOURCE, parseInvestingFed, applyInvestingFed } from "./investing-fed.mjs";
 import { parseGdpNow } from "./data-integrity.mjs";
-import { buildEvents } from "./event-calendar.mjs";
+import { buildEvents, fetchOfficialReleases } from "./event-calendar.mjs";
 import { buildScorecard, extractMetricInputs, twoStageRegime } from "./scorecard.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 
@@ -372,7 +372,11 @@ const registry=JSON.parse(await readFile(new URL('../config/data-sources.json',i
 // C7 event calendar: refresh from verified schedules every run so the
 // overview "next event" can never go stale (the previous hand-typed FOMC
 // row sat there for weeks after the meeting had concluded).
-snapshot.events = buildEvents({ snapshot, asOf: snapshot.asOf });
+const { loadFredKey: loadFredKeyForCalendar } = await import("./fred-api.mjs");
+const officialReleases = await fetchOfficialReleases(
+  async (url) => await (await fetch(url, { headers: { "user-agent": "Mozilla/5.0" } })).text(), await loadFredKeyForCalendar(),
+).catch((error) => { console.warn(`Official release calendar unavailable: ${error.message}`); return null; });
+snapshot.events = buildEvents({ snapshot, asOf: snapshot.asOf, officialReleases });
 snapshot.dataHealth=assessSnapshot(snapshot,registry);
 
 // P1-6 + 反证上探：与 update-daily-data 同源逻辑（scorecard.mjs 纯函数），低频跑完宏观数字后

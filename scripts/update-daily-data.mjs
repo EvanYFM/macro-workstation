@@ -3,7 +3,7 @@ import { loadFredKey, fetchFredRows, fetchNyFedRefRate } from "./fred-api.mjs";
 import { alignedDifference, curveDescription, assessSnapshot, sourceLabelDrift, evaluateRules } from "./snapshot-health.mjs";
 import { parseFutuSnapshot, applyFutuQuotes, loadFutuSnapshot } from "./futu-quote.mjs";
 import { bpMove, bpLevel, dirOf, deriveDirection, directionClause } from "./snapshot-text.mjs";
-import { buildEvents } from "./event-calendar.mjs";
+import { buildEvents, fetchOfficialReleases } from "./event-calendar.mjs";
 import { buildScorecard, extractMetricInputs, twoStageRegime } from "./scorecard.mjs";
 import { buildRealRateDecomp } from "./real-rate.mjs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -837,6 +837,8 @@ try {
   if (tgaDaily.source) indicatorMap.get("tga").source = tgaDaily.source;
   indicatorMap.get("tga").frequency = "日频";
   indicatorMap.get("tga").lag = "最新可得";
+  // 名称必须跟着口径走：数据源已是 DTS 日终余额，旧名「周平均余额」会误导
+  indicatorMap.get("tga").name = "TGA（日终余额）";
 } catch (error) {
   console.warn(`Treasury TGA daily unavailable: ${error.message}; falling back to FRED WTREGEN weekly average`);
   try {
@@ -931,7 +933,7 @@ Object.assign(commodityByName.get("黄金"), { change:`黄金 ${byId.gold.change
 Object.assign(commodityByName.get("白银"), { change:`白银 ${byId.silver.change}，与黄金${Math.sign(byId.silver.pctChange) === Math.sign(byId.gold.pctChange) ? "同向" : "背离"}；科技和工业金属信号仍需确认。`, trigger:"金银继续同涨、工业金属企稳且 TIPS 下行；反证为银强金弱或风险资产转跌。", direction:byId.silver.pctChange > 0 ? "中性偏多" : "中性偏空" });
 Object.assign(commodityByName.get("原油"), { change:`Brent ${byId.brent.change} 至 ${byId.brent.displayValue}，库存与月差仍需新增确认。`, trigger:`EIA 去库或近月升水扩大且 Brent 守住 ${brentHold}；反证为跌回 ${brentFailure} 下方并累库。`, direction:byId.brent.pctChange > 0 ? "中性偏多" : "中性偏空" });
 
-const triggerCurrent = { "10Y TIPS":indicatorMap.get("tips10").displayValue, "SOFR-IORB":indicatorMap.get("sofrIorb").displayValue, MOVE:indicatorMap.get("move").displayValue, "HY OAS":indicatorMap.get("hy").displayValue, VIX:indicatorMap.get("vix").displayValue, Brent:byId.brent.displayValue };
+const triggerCurrent = { "10Y TIPS":indicatorMap.get("tips10").displayValue, "SOFR-IORB":indicatorMap.get("sofrIorb").displayValue, MOVE:indicatorMap.get("move").displayValue, "HY OAS":indicatorMap.get("hy").displayValue, VIX:indicatorMap.get("vix").displayValue, Brent:byId.brent.displayValue, "Proxy-EFFR":indicatorMap.get("proxy").displayValue };
 for (const trigger of snapshot.triggers) if (triggerCurrent[trigger.indicator]) trigger.current = triggerCurrent[trigger.indicator];
 
 const insightById = new Map(snapshot.insights.map((item) => [item.indicatorId, item]));
@@ -1106,7 +1108,11 @@ if (dieselData) {
 // C7: rebuild the verified event calendar on every daily run so the overview
 // never shows a concluded event as "next" just because the monthly updater
 // has not been due yet.
-snapshot.events = buildEvents({ snapshot, asOf: snapshot.asOf });
+// 官方发布日程（FRED release calendar 转发 BLS/BEA）：优先于按节奏推算，取不到时 buildEvents 自动回退估算
+const officialReleases = await fetchOfficialReleases(
+  async (url) => await (await fetchWithRetry(url)).text(), fredKey,
+).catch((error) => { console.warn(`Official release calendar unavailable: ${error.message}`); return null; });
+snapshot.events = buildEvents({ snapshot, asOf: snapshot.asOf, officialReleases });
 snapshot.dataHealth=assessSnapshot(snapshot,JSON.parse(await readFile(new URL("../config/data-sources.json",import.meta.url),"utf8")));
 
 // P1-6 六变量合成层 + P0/反证上探：scorecard 与 triggeredAlerts 都从本次快照派生。

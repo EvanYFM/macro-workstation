@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildTrends, summariseTrends } from './aggregate-trends.mjs';
+import { buildTrends, buildIndicatorTrend, summariseTrends } from './aggregate-trends.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const historyDir = path.join(root, 'public', 'data', 'history');
@@ -18,6 +18,7 @@ const docs = files.map((f) => ({
 })).filter((d) => d.snapshot);
 
 const trends = buildTrends(docs);
+trends.indicatorTrend = buildIndicatorTrend(docs); // 指标直取序列（覆盖到最新快照）
 const summary = summariseTrends(trends);
 const payload = { generatedAt: new Date().toISOString(), source: 'public/data/history', series: Object.keys(trends), trends, summary };
 

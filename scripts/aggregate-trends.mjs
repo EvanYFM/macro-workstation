@@ -33,6 +33,34 @@ const SERIES = {
 };
 
 /**
+ * 指标序列：直接从每份历史快照的 indicators / instruments 里取「当时的读数」，
+ * 不依赖 snapshot.trend 这种派生数组。原始 trend 字段在 8 月后不再写入，
+ * 导致 Brent 序列停在 7-20；指标序列能一路覆盖到最新快照。
+ */
+const INDICATOR_IDS = { tips10: "tips10", ust10: "ust10", vix: "vix", brent: "brent", ust2: "ust2" };
+
+export function buildIndicatorTrend(docs) {
+  const rows = new Map();
+  for (const doc of docs) {
+    const snapshot = doc.snapshot ?? doc;
+    const date = String(snapshot?.asOf ?? doc.date ?? "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const items = [
+      ...(snapshot.indicators ?? []),
+      ...(snapshot.marketGroups ?? []).flatMap((g) => g.instruments ?? []),
+    ];
+    const row = rows.get(date) ?? { date };
+    let added = false;
+    for (const [field, id] of Object.entries(INDICATOR_IDS)) {
+      const item = items.find((x) => x.id === id);
+      if (item && Number.isFinite(item.value)) { row[field] = item.value; added = true; }
+    }
+    if (added) rows.set(date, row);
+  }
+  return [...rows.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
  * Normalise a history row's date token to a full ISO date.
  * Rows store `MM-DD`; the enclosing snapshot's asOf carries the year.
  */

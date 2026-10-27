@@ -1,12 +1,12 @@
 export const MACRO_SERIES = [
-  {id:'cpi',group:'inflation',name:'CPI / 核心CPI',ids:['CPIAUCSL','CPILFESL','CPIAUCNS','CPILFENS'],mode:'inflation',frequency:'monthly',provider:'BLS via FRED',lag:20},
+  {id:'cpi',group:'inflation',name:'CPI（总体 / 核心）',ids:['CPIAUCSL','CPILFESL','CPIAUCNS','CPILFENS'],mode:'inflation',frequency:'monthly',provider:'BLS via FRED',lag:20},
   // CPI 同比分项拆解：食品/能源/核心商品/住房/超级核心服务 各自对总同比的贡献（pp）。
   // 贡献 = 相对重要性权重 × 分项同比。**权重必须显式配置**（BLS 每年 12 月更新相对重要性），
   // 直接拿分项指数相减是错的：各分项指数基期/覆盖不同，相减得到的不是可加总的支出份额指数。
   // weights.source 写明来源与生效年份；缺失时不输出贡献（不虚构）。
   {id:'cpiBreakdown',group:'inflation',name:'CPI 分项贡献',ids:['CPIAUCSL','CPIFABSL','CPIENGSL','CUSR0000SACL1E','CUSR0000SAH1','CPILFESL'],mode:'cpi-breakdown',frequency:'monthly',provider:'BLS via FRED',lag:20,
     weights:{year:2024,source:'BLS CPI 相对重要性（2024 年 12 月），每年 12 月更新',food:13.719,energy:6.378,coreGoods:19.290,shelter:35.680,coreServices:60.653}},
-  {id:'pce',group:'inflation',name:'PCE / 核心PCE',ids:['PCEPI','PCEPILFE'],mode:'inflation',frequency:'monthly',provider:'BEA via FRED',lag:35},
+  {id:'pce',group:'inflation',name:'PCE（总体 / 核心）',ids:['PCEPI','PCEPILFE'],mode:'inflation',frequency:'monthly',provider:'BEA via FRED',lag:35},
   {id:'nfp',group:'employment',name:'非农就业变化',ids:['PAYEMS'],mode:'difference',frequency:'monthly',provider:'BLS via FRED',lag:10},
   {id:'unemployment',group:'employment',name:'失业率 / Sahm',ids:['UNRATE','SAHMREALTIME'],mode:'pair',frequency:'monthly',provider:'BLS / Sahm via FRED',lag:10},
   {id:'jolts',group:'employment',name:'JOLTS职位空缺',ids:['JTSJOL'],mode:'thousands',frequency:'monthly',provider:'BLS via FRED',lag:40},
@@ -126,7 +126,8 @@ export async function updateMacroSeries(snapshot,frequencies,fetchText,now=new D
       // PublishedAt stays unknown unless verified separately; a fetch time is not a release time.
       const revised=metric.period===value.period && metric.displayValue!==value.displayValue;
       const oldValue=metric.displayValue;
-      Object.assign(metric,value,{publishedAt:null,nextExpectedRelease:null,lastAttemptStatus:'updated',lastSuccessAt:now.toISOString(),revised});
+      // name 每次随 spec 覆写：展示名（如「CPI（总体 / 核心）」）属于代码约定，不能靠首次入库时就固定下来
+      Object.assign(metric,value,{name:spec.name,publishedAt:null,nextExpectedRelease:null,lastAttemptStatus:'updated',lastSuccessAt:now.toISOString(),revised});
       if(revised)metric.revision={previousDisplayValue:oldValue,detectedAt:now.toISOString()};
       delete metric.lastError;results['macro.'+spec.id]='updated';
     } catch(error){metric.lastAttemptStatus='failed';metric.lastError=error.message;results['macro.'+spec.id]='failed';}

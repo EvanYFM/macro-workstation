@@ -1468,7 +1468,14 @@ function dataAnalysis(v){
   if (!usable.length) return '';
   var f = {}; v.evidence.forEach(function(e){ f[e.id] = e; });
   var num = function(id){ var n = parseFloat(f[id] && f[id].value); return Number.isFinite(n) ? n : null; };
-  var dt = function(id){ return f[id] ? (f[id].period || f[id].date || '') : ''; };
+  // 时效标注：非 fresh 的读数在出处后缀「待更新」，避免旧值被读成当期观测
+  var dt = function(id){
+    if (!f[id]) return '';
+    var base = f[id].period || f[id].date || '';
+    var stale = f[id].health && f[id].health !== 'fresh' && f[id].health !== 'manual';
+    return base + (stale ? ' · 待更新' : '');
+  };
+  var staleIds = v.evidence.filter(function(e){ return e.health && e.health !== 'fresh' && e.health !== 'manual'; }).map(function(e){ return e.name; });
   var s = [];
   if (v.id === 'growth'){
     var g = num('gdpnow'), m = num('ismMfg'), um = num('usMfgPmi');
@@ -1481,27 +1488,51 @@ function dataAnalysis(v){
     if (m!=null) gSyn.push(m>50?'ISM 制造业落在扩张区':'ISM 制造业仍在收缩区');
     if (gSyn.length) s.push('综合：' + gSyn.join('，') + '。' +
       (g!=null && m!=null && (g>2.5) !== (m>50)
-        ? '软数据（模型预估）与硬数据（制造业景气）方向不一致，属于典型分化期，宜等非农、零售销售等硬数据确认再定方向。'
+        ? '景气调查（软数据）与 GDPNow（模型估计，非官方预测）方向不一致，属于典型分化期，宜等非农、零售销售、工业生产等统计型硬数据确认。'
         : '两者方向一致，增长叙事相对清晰，但仍需就业侧确认需求端是否同步。'));
     s.push('就业侧（非农、失业率、JOLTS、初请）与需求侧（GDPNow、PMI）共同构成增长判断；单看模型预估容易高估动能，单看景气调查容易低估惯性。');
   } else if (v.id === 'inflation'){
     var cpi = f['cpi'], pce = f['pce'], cn = f['cpiNowcast'], be = num('breakeven10');
-    if (cn) s.push('克利夫兰联储 Nowcast 预估 9 月 CPI 环比 ' + cn.value + '、同比 ' + (cn.change || '').replace('12个月 ', '') + '，官方 9 月值发布前以此跟踪方向');
-    if (cpi) s.push('官方 CPI/核心 CPI ' + cpi.value + '（' + dt('cpi') + '），' + (parseFloat(cpi.value) > 3 ? '同比仍在 3% 上方，压降通胀尚未完成' : '同比已到 3% 附近或以下'));
-    if (pce) s.push('PCE/核心 PCE ' + pce.value + '（' + dt('pce') + '），美联储口径的核心通胀需结合 nowcast 看边际方向');
+    var cnMonth = (function(){ var d = cn && (cn.date || cn.period); var m = String(d || '').match(/^(\d{4})-(\d{2})/); return m ? (parseInt(m[2], 10) + ' 月') : '下一期'; })();
+    if (cn) s.push('克利夫兰联储 Nowcast 预估 ' + cnMonth + ' CPI 环比 ' + cn.value + '、同比 ' + (cn.change || '').replace('12个月 ', '') + '，官方数据发布前以此跟踪方向（预估非官方值）');
+    // 展示口径一律写明「总体 / 核心」，不把两个数混成一个
+    if (cpi) s.push('官方 CPI 总体 / 核心 ' + cpi.value + '（' + dt('cpi') + '），' + (parseFloat(cpi.value) > 3 ? '总体同比仍在 3% 上方，压降通胀尚未完成' : '总体同比已到 3% 附近或以下'));
+    if (pce) s.push('PCE 总体 / 核心 ' + pce.value + '（' + dt('pce') + '），美联储关注核心口径，需结合 nowcast 看边际方向');
     if (be != null) s.push('10Y Breakeven ' + be.toFixed(2) + '%，' + (be > 2.3 ? '市场长期通胀补偿偏高' : '市场长期通胀补偿温和'));
     var cNum = cpi ? parseFloat(cpi.value) : NaN, pNum = pce ? parseFloat(pce.value) : NaN;
     if (Number.isFinite(cNum) && Number.isFinite(pNum)) s.push('综合：CPI ' + cNum.toFixed(1) + '% 与 PCE ' + pNum.toFixed(1) + '% 的差距反映篮子和权重差异，美联储更看重 PCE；' +
       (cNum > pNum ? 'CPI 高于 PCE 属常见结构（住房权重更高），不必然指向通胀反弹。' : 'PCE 不低于 CPI，需警惕服务价格黏性。'));
     if (cn) s.push('方向判断以 Nowcast 的环比边际变化为准，同比读数受基数影响大，不宜直接线性外推。');
   } else if (v.id === 'monetary'){
-    var u2 = f['ust2'], s3 = f['sofr3m'], tp = f['tips10'], fm = (S.fedMeetings || [])[0];
-    if (u2) s.push('美国 2Y 国债利率 ' + u2.value + '（' + (u2.change || '') + '，' + dt('ust2') + '），短端 ' + ((parseFloat(u2.change) > 0) ? '上行反映紧缩预期升温' : '回落反映宽松预期升温'));
-    if (s3) s.push('三个月 SOFR ' + s3.value + '（' + dt('sofr3m') + '），资金利率锚定政策路径');
+    // 只取未召开的会议：已闭幕会议的定价是历史留档，不能当「下次会议」引用
+    var today0 = new Date().toISOString().slice(0, 10);
+    var fm = (S.fedMeetings || []).filter(function(x){ return x.decisionDate && x.decisionDate >= today0; })
+      .sort(function(a, b){ return String(a.decisionDate).localeCompare(String(b.decisionDate)); })[0];
+    var u2 = f['ust2'], s3 = f['sofr3m'], tp = f['tips10'];
+    if (u2) {
+      // 单看 2Y 不足以判定政策预期：2Y 同时含政策路径与期限溢价，必须与 3M 资金利率对照
+      var u2Dir = parseFloat(u2.change) || 0;
+      var s3Dir = s3 ? parseFloat(s3.change) : null;
+      var sameDir = (s3Dir == null || !isFinite(s3Dir)) ? null
+        : (u2Dir !== 0 && s3Dir !== 0 && Math.sign(u2Dir) === Math.sign(s3Dir));
+      s.push('美国 2Y 国债利率 ' + u2.value + '（' + (u2.change || '') + '，' + dt('ust2') + '），短端' +
+        (u2Dir > 0 ? '回升' : u2Dir < 0 ? '回落' : '持平') +
+        (sameDir === true ? '，且 3M 资金利率同向，短端定价方向一致'
+          : sameDir === false ? '，但 3M 资金利率反向，短端工具口径分歧，政策预期是否整体转向仍需会议合约确认'
+          : '，单看 2Y 不足以判定政策预期'));
+    }
+    if (s3) s.push('三个月 SOFR ' + s3.value + '（' + dt('sofr3m') + '）' +
+      ((/Term SOFR/.test(String(s3.interpretation || '')) || /Term SOFR/.test(String((s3.source && s3.source.label) || '')))
+        ? '，当前为即期 Term SOFR 回退口径（非期货隐含），只能作期限利率参考，不能替代会议合约定价'
+        : '，资金利率锚定政策路径'));
     var o1 = f['ois1y'];
-    if (o1) s.push('1Y 利率掉期 ' + o1.value + '（' + dt('ois1y') + '），未来一年政策路径的定价中枢，与 2Y 的差主要就是期限溢价');
+    if (o1) s.push('1Y 利率掉期 ' + o1.value + '（' + dt('ois1y') + '）' +
+      ((/Term SOFR/.test(String(o1.interpretation || '')) || /Term SOFR/.test(String((o1.source && o1.source.label) || '')))
+        ? '，为 12M Term SOFR 即期回退值，与真正的 OIS 固定端存在基差，仅作方向参考'
+        : '，未来一年政策路径的定价中枢') +
+      '；它与 2Y 的差由期限跨度、预期短率路径、基差与工具属性共同决定，不能简单等同于期限溢价');
     if (tp) s.push('10Y TIPS 实际利率 ' + tp.value + '（' + dt('tips10') + '），实际贴现率是长久期资产的共同约束');
-    if (fm) s.push('下次会议 ' + fm.meetingDate + ' 市场定价 ' + fm.displayProbability + ' 为最可能区间，定价波动本身就是政策不确定性');
+    if (fm) s.push('下次未召开会议 ' + fm.meetingDate + ' 市场定价 ' + fm.displayProbability + ' 为最可能区间（自算近似，未经 CME 官方核验），定价波动本身就是政策不确定性');
     if (u2 && s3) s.push('综合：2Y ' + u2.value + ' 与 3M SOFR ' + s3.value + ' 的利差反映市场对政策路径与期限溢价的分解；' +
       (parseFloat(u2.value) > parseFloat(s3.value) ? '2Y 高于 3M，曲线近端已计入后续加息，政策收紧预期尚未逆转。' : '2Y 不高于 3M，近端对进一步收紧的定价有限。'));
     if (tp) s.push('实际利率（TIPS）是政策与增长共同作用的结果，单看名义利率会混淆通胀预期与实际约束。');
@@ -1521,7 +1552,7 @@ function dataAnalysis(v){
     if (rr) s.push('银行准备金 ' + rr.value + '（' + dt('reserves') + '），决定流动性底座');
     if (hy) s.push('HY OAS ' + hy.value + '（' + dt('hy') + '），信用利差走阔需与 CCC-BBB 分层同步确认');
     var bc = f['bankCredit'];
-    if (bc && rr) s.push('银行信贷 ' + bc.value + '（' + dt('bankCredit') + '）与准备金 ' + rr.value + ' 同看：信贷同步扩张说明准备金在被投放，信贷停滞而准备金上升则说明资金滞留在银行体系内、未进入实体，两种情形对风险资产的含义完全不同。');
+    if (bc && rr) s.push('银行信贷 ' + bc.value + '（' + dt('bankCredit') + '）与准备金 ' + rr.value + ' 需分开解读：准备金主要用于银行间结算与监管缓冲，信贷创造来自放贷行为本身（贷款创造存款），因此不能用这两条总量序列互相证明「准备金是否流入实体」。信用创造看贷款标准、贷款需求与信贷增速；结算与融资条件看准备金与回购利差。');
     if (vx && mv) s.push('VIX ' + vx.value + '、MOVE ' + mv.value + '，权益与债券波动尚未共振升级前不定义为系统性压力');
     var cc = f['cccOas'], bb = f['bbbOas'];
     if (cc && bb) s.push('综合：CCC OAS ' + cc.value + ' 与 BBB OAS ' + bb.value + ' 需同步观察；' +
@@ -1533,8 +1564,23 @@ function dataAnalysis(v){
     if (jy) s.push('USDJPY ' + jy.value + '，美日利差与套息交易动向需同步观察');
     if (cn2) s.push('USDCNH ' + cn2.value + '，离岸人民币压力是对中国资产的直接约束');
     s.push('跨币种基差未接入，美元融资溢价缺口需另行核验');
-    if (dx && jy) s.push('综合：DXY ' + dx.value + ' 与 USDJPY ' + jy.value + ' 同向走强，说明美元强势由利差驱动、套息交易仍在运行；' +
-      '若两者背离（美元指数走强而日元也走强），通常意味着风险偏好恶化、避险资金回流，性质完全不同。');
+    if (dx && jy) {
+      // 方向必须由数据判断：DXY 与 USDJPY 各自变化符号一致才算「同向」
+      var dDxy = parseFloat(dx.change), dJpy = parseFloat(jy.change);
+      var haveBoth = isFinite(dDxy) && isFinite(dJpy);
+      var aligned = haveBoth && dDxy !== 0 && dJpy !== 0 && Math.sign(dDxy) === Math.sign(dJpy);
+      if (aligned) {
+        s.push('综合：DXY ' + dx.value + '（' + dx.change + '）与 USDJPY ' + jy.value + '（' + jy.change + '）同向' +
+          (dDxy > 0 ? '走强，属利差驱动型美元强势，套息交易仍在运行' : '走弱，属风险偏好改善或利差收窄') +
+          '；前提是跨币种基差稳定，基差未接入前只能描述价格方向。');
+      } else if (haveBoth) {
+        s.push('综合：DXY ' + dx.value + '（' + dx.change + '）与 USDJPY ' + jy.value + '（' + jy.change + '）方向' +
+          (dDxy === 0 || dJpy === 0 ? '不一致或一端持平' : '相反') +
+          '，不构成「美元全面走强/弱」的证据；美元指数是一篮子汇率，不能单独证明离岸融资紧张。');
+      } else {
+        s.push('综合：DXY 与 USDJPY 的变动幅度不完整，暂不做同向判断。');
+      }
+    }
     if (cn2) s.push('USDCNH 是离岸风险偏好的高频温度计，其波动幅度往往大于在岸；对中国资产而言，离岸人民币压力比美元指数本身更直接。');
   }
   if (!s.length) return '';
@@ -1544,7 +1590,7 @@ function dataAnalysis(v){
   var off = v.evidence.filter(function(e){ return e.status !== 'fresh'; });
   h += '<p class="da-note">' + (off.length
     ? '时效提示：' + off.map(function(e){ return e.name + '\uff08' + (e.period || e.date || '\u672a\u63a5\u5165') + '\uff09'; }).join('\u3001') +
-      ' \u5df2\u8d85\u51fa\u89c2\u5bdf\u7a97\u53e3\uff0c\u4e0a\u8ff0\u89e3\u91ca\u4ee5\u5176\u4f59\u6700\u65b0\u8bfb\u6570\u4e3a\u4e3b\uff1b\u8fc7\u671f\u9879\u4ecd\u4e3a\u5f53\u524d\u6700\u65b0\u53ef\u5f97\u503c\u3002'
+      ' \u5df2\u8d85\u51fa\u89c2\u5bdf\u7a97\u53e3\uff1a\u53ea\u4f5c\u4e3a\u6700\u65b0\u53ef\u5f97\u503c\u5c55\u793a\uff0c\u4e0d\u4f5c\u4e3a\u5f53\u524d\u7ed3\u8bba\u7684\u4f9d\u636e\u3002'
     : '\u5168\u90e8\u8bfb\u6570\u5747\u5728\u65f6\u6548\u7a97\u53e3\u5185\u3002') +
     '\u6570\u636e\u89e3\u91ca\u4e0d\u6784\u6210\u4ea4\u6613\u6307\u4ee4\u3002</p>';
   h += '</div>';

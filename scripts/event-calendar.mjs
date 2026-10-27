@@ -42,6 +42,43 @@ export const EVENT_PATTERNS = {
   },
 };
 
+/**
+ * FRED 发布日历（转发 BLS/BEA 官方日程）。BLS 站点对脚本直连返回 403（bot 拦截），
+ * FRED 的 /fred/release/dates 提供同一口径的官方发布日期，是唯一可编程的官方来源。
+ * release_id：10=CPI，50=Employment Situation（非农），54=Personal Income & Outlays（PCE）。
+ */
+export const FRED_RELEASES = [
+  { releaseId: 10, kind: "cpi", name: "美国 CPI（BLS）", source: "https://www.bls.gov/schedule/news_release/cpi.htm" },
+  { releaseId: 50, kind: "employment", name: "美国非农就业（BLS）", source: "https://www.bls.gov/schedule/news_release/ces.htm" },
+  { releaseId: 54, kind: "pce", name: "美国 PCE 物价指数（BEA）", source: "https://www.bea.gov/news/schedule" },
+];
+
+/** 抓取某个 release 的未来发布日（ISO 升序，最多 limit 条）。失败返回空数组，由估算兜底。 */
+export async function fetchReleaseDates(fetchText, releaseId, key, { now = Date.now(), limit = 4 } = {}) {
+  const today = new Date(now).toISOString().slice(0, 10);
+  const url = `https://api.stlouisfed.org/fred/release/dates?release_id=${releaseId}&api_key=${encodeURIComponent(key)}&file_type=json&include_release_dates_with_no_data=true&limit=30&sort_order=desc`;
+  const payload = JSON.parse(await fetchText(url));
+  const dates = (payload?.release_dates ?? [])
+    .map((row) => String(row.date ?? ""))
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= today)
+    .sort();
+  return dates.slice(0, limit);
+}
+
+/** 汇总三个 release 的官方日程；任一项失败时该项为空数组（不伪造日期）。 */
+export async function fetchOfficialReleases(fetchText, key, opts = {}) {
+  const out = {};
+  await Promise.all(FRED_RELEASES.map(async (r) => {
+    try {
+      out[r.kind] = await fetchReleaseDates(fetchText, r.releaseId, key, opts);
+    } catch (error) {
+      console.warn(`FRED release ${r.releaseId} (${r.kind}) unavailable: ${error.message}`);
+      out[r.kind] = [];
+    }
+  }));
+  return out;
+}
+
 const DAY_MS = 86_400_000;
 
 const isoDay = (d) => d.toISOString().slice(0, 10);
@@ -101,7 +138,7 @@ function expired(time, nowMs) {
  * Build the snapshot.events list from verified schedules + live FOMC rows.
  * Idempotent: same inputs produce the same list, ordered by time.
  */
-export function buildEvents({ snapshot, asOf, now = Date.now() } = {}) {
+export function buildEvents({ snapshot, asOf, now = Date.now(), officialReleases = null } = {}) {
   const nowMs = Number(new Date(now));
   // `asOf` is a "+08:00" local stamp; slice(0,10) is the Beijing calendar
   // day, which is the day the release schedule is read against.
@@ -143,18 +180,41 @@ export function buildEvents({ snapshot, asOf, now = Date.now() } = {}) {
     months.push([anchor.getUTCFullYear(), anchor.getUTCMonth()]);
     months.push([anchor.getUTCFullYear(), anchor.getUTCMonth() + 1]);
   }
+  // 官方日程优先：有 FRED release 日期就直接用（cpi/employment 8:30 ET = 13:30 UTC，pce 8:30 ET = 12:30 UTC）
+  const officialUsed = new Set();
+  for (const kind of ["cpi", "employment", "pce"]) {
+    const days = (officialReleases && officialReleases[kind]) || [];
+    for (const day of days) {
+      const time = `${day}T${kind === "pce" ? "12" : "13"}:30:00Z`;
+      if (expired(time, nowMs)) continue;
+      const pattern = EVENT_PATTERNS[kind];
+      push({
+        name: pattern.name,
+        time,
+        basis: "official",
+        rule: "官方发布日程（FRED release calendar）",
+        source: pattern.source,
+        windowEnd: null,
+        consensus: null,
+        actual: null,
+      });
+      officialUsed.add(kind + "|" + day.slice(0, 7));
+    }
+  }
   for (const [year, monthIndex] of months) {
     for (const kind of ["cpi", "employment", "pce"]) {
       const candidates = projectMonthly(kind, year, monthIndex)
         .map((day) => ({ day, time: `${day}T${kind === "pce" ? "12" : "13"}:30:00Z` }))
         .filter((c) => !expired(c.time, nowMs));
       if (!candidates.length) continue;
+      const monthKey = kind + "|" + candidates[0].day.slice(0, 7);
+      if (officialUsed.has(monthKey)) continue; // 官方日程已覆盖该月，不再叠加估算
       const pattern = EVENT_PATTERNS[kind];
       push({
         name: pattern.name,
         time: candidates[0].time,
         basis: "projected",
-        rule: pattern.rule,
+        rule: pattern.rule + "（按发布节奏推算，官方日程未取得）",
         source: pattern.source,
         // 窗口只跨多个候选日才标注；单日（非农）不给 windowEnd，避免误导。
         windowEnd: candidates.length > 1 ? candidates[candidates.length - 1].day : null,
