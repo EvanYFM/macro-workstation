@@ -138,6 +138,13 @@ if(payloadAll.snapshot&&payloadAll.snapshot.fiscalPulse){
   assert(rendered.includes("财政收支脉冲"),"fiscal pulse data present but section missing");
   assert(/class="fp-bar/.test(rendered),"fiscal pulse bars missing");
 }
+if(payloadAll.snapshot&&payloadAll.snapshot.chinaMacro&&(payloadAll.snapshot.chinaMacro.metrics||[]).length){
+  assert(rendered.includes("中国宏观"),"china macro data present but view missing");
+  const cnCards=(rendered.match(/class="cn-card"/g)||[]).length;
+  assert(cnCards>=4,);
+  assert(rendered.includes("以原始发布方为准"),"china view must disclose that Eastmoney is a relay source");
+  assert(rendered.includes("第二步"),"not-yet-wired items (industry/FAI/LPR) must be disclosed, not silently omitted");
+}
 if(payloadAll.snapshot&&payloadAll.snapshot.cipBasis){
   assert(rendered.includes("离岸美元基差"),"CIP basis data present but section missing");
   assert(/class="cip-big/.test(rendered),"CIP basis headline value missing");

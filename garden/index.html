@@ -349,6 +349,17 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .cip-note{grid-column:1/-1;font-size:11.5px;color:var(--gray);line-height:1.85;border-top:1px solid var(--line);padding-top:10px}
 @media(max-width:900px){.cip{grid-template-columns:1fr;gap:12px}}
 
+/* 中国宏观 */
+.cn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:14px}
+.cn-card{background:var(--paper);padding:16px 18px}
+.cn-nm{font-size:12px;color:var(--gray);letter-spacing:.04em}
+.cn-v{font-family:var(--serif);font-size:24px;line-height:1.2;margin-top:6px;font-variant-numeric:tabular-nums}
+.cn-meta{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--charcoal);margin-top:6px}
+.cn-note{font-size:11.5px;color:var(--gray);line-height:1.7;margin-top:8px;border-top:1px solid var(--line);padding-top:7px}
+.cn-src{font-size:11px;margin-top:6px}
+.cn-src a{color:var(--gray);text-decoration:none;border-bottom:1px solid var(--line)}
+.view-sub{font-size:13px;color:var(--gray);margin-top:6px}
+
 /* 财政收支脉冲 */
 .fp{margin-top:14px}
 .fp-bars{display:flex;align-items:flex-end;gap:10px;height:150px;border-bottom:1px solid var(--line-strong)}
@@ -910,6 +921,7 @@ VAR_DEFS.forEach(function(v){
 /* ---------- 标签页 ---------- */
 var TABS = [{id:'overview', label:'\u516d\u53d8\u91cf\u603b\u89c8'}]
   .concat(VAR_DEFS.map(function(v){ return {id:v.id, label:v.name.replace(' / ','/').replace(' /','/')}; }))
+  .concat([{id:'china', label:'\u4e2d\u56fd'}])   // 中国宏观独立成页：它同时影响增长/通胀/货币/财政，塞进六变量会重现跨维度借分
   .concat([{id:'review', label:'\u5386\u53f2\u590d\u76d8'}]);
 var tabRow = $('#tabRow');
 TABS.forEach(function(t){
@@ -1856,6 +1868,67 @@ function bar(label, val, cls){
 
 /* ============ 历史复盘 ============ */
 var curDate = DATA.historyIndex.length ? DATA.historyIndex[DATA.historyIndex.length-1].date : '';
+/* ============ 中国宏观 ============ */
+function chinaMetricCard(m){
+  return '<article class="cn-card">' +
+    '<div class="cn-nm">' + esc(m.name || m.id) + '</div>' +
+    '<div class="cn-v">' + esc(m.displayValue || '—') + '</div>' +
+    '<div class="cn-meta"><span>' + esc(m.period || '') + '</span>' + (m.change ? '<span>' + esc(m.change) + '</span>' : '') + '</div>' +
+    (m.interpretation ? '<div class="cn-note">' + esc(m.interpretation) + '</div>' : '') +
+    (m.source ? '<div class="cn-src"><a href="' + esc(m.source.url) + '" target="_blank" rel="noreferrer">' + esc(m.source.label) + '</a></div>' : '') +
+    '</article>';
+}
+function renderChina(){
+  var cm = S.chinaMacro;
+  var h = '<div class="view" id="view-china">';
+  h += '<div class="view-intro"><h1>中国宏观</h1><p class="view-sub">增长 / 通胀 / 货币 / 外部实物 · 与六变量并列读，不并入合成评分</p></div>';
+  if (!cm || !cm.metrics || !cm.metrics.length) {
+    h += '<section class="blk"><p class="lead-note">中国宏观数据尚未入库：需东财宏观接口、EIA、上航所三处同日可得。</p></section></div>';
+    return h;
+  }
+  var order = ['增长', '通胀', '货币与流动性', '外部与实物'];
+  order.forEach(function(g){
+    var items = cm.metrics.filter(function(m){ return m.group === g; });
+    if (!items.length) return;
+    h += '<section class="blk rv"><div class="line-head"><h2>' + esc(g) + '</h2></div>';
+    h += '<div class="cn-grid">' + items.map(chinaMetricCard).join('') + '</div></section>';
+  });
+  // 分析文字：全部从数据派生，并带观察期（守卫 B 要求引用日期）
+  var by = {}; cm.metrics.forEach(function(m){ by[m.id] = m; });
+  var s = [];
+  if (by.cnGdp) s.push('中国 GDP ' + by.cnGdp.displayValue + '（' + by.cnGdp.period + '，累计同比）' + (by.cnGdp.change ? '，' + by.cnGdp.change : ''));
+  if (by.cnRetail) s.push('社零 ' + by.cnRetail.displayValue + '（' + by.cnRetail.period + '，当月同比）' + (by.cnRetail.change ? '，' + by.cnRetail.change : ''));
+  if (by.cnPmiMfg) s.push('官方 PMI 制造业 / 非制造业 ' + by.cnPmiMfg.displayValue + '（' + by.cnPmiMfg.period + '，50 为荣枯线）');
+  if (by.cnCpi) s.push('CPI ' + by.cnCpi.displayValue + '（' + by.cnCpi.period + '）' + (by.cnCpi.change ? '，' + by.cnCpi.change : ''));
+  var cnPmi = by.cnPmiMfg ? parseFloat(String(by.cnPmiMfg.value)) : null;
+  // 美国 CPI 要取同比（details.yoy[0]），不能取 metric.value —— 那是指数水平（约 336），不是百分比
+  var usCpi = (function(){
+    var g = pulse('inflation');
+    var m = g && g.metrics.filter(function(x){ return x.id === 'cpi'; })[0];
+    if (!m) return null;
+    if (m.details && m.details.yoy && m.details.yoy.length) return Number(m.details.yoy[0]);
+    var v = parseFloat(String(m.displayValue));
+    return Number.isFinite(v) ? v : null;
+  })();
+  if (cnPmi != null && Number.isFinite(cnPmi)) {
+    s.push('中国增长侧：PMI ' + cnPmi.toFixed(1) + (cnPmi >= 50 ? ' 落在扩张区' : ' 仍在收缩区') +
+      (by.cnRetail ? '，社零 ' + by.cnRetail.displayValue + (parseFloat(by.cnRetail.displayValue) < 2 ? ' 显示消费端仍弱' : ' 边际改善') : '') +
+      '；单季总量不能代替终端需求，需工业与固投同向确认。');
+  }
+  if (usCpi != null && by.cnCpi) {
+    s.push('中美对照：中国 CPI ' + by.cnCpi.displayValue + '、美国 CPI ' + usCpi.toFixed(1) + '%，' +
+      (usCpi > parseFloat(by.cnCpi.displayValue) + 1 ? '通胀压力明显在美国一侧' : '两地通胀压力接近') +
+      '；两国货币政策因此处在不同相位，不能共用一个紧缩叙事。');
+  }
+  if (by.eiaCrude) s.push('实物侧：美国商业原油库存 ' + by.eiaCrude.displayValue + '（' + by.eiaCrude.period + '），这是美国库存证据，不等于全球供需缺口。');
+  if (by.scfis) s.push('SCFIS 欧线 ' + by.scfis.displayValue + '（' + by.scfis.period + '，' + by.scfis.change + '）为结算运价指数，不是 EC 期货价格。');
+  if (cm.failures && cm.failures.length) s.push('未接入/失败：' + cm.failures.join('、') + '；这些项不参与判断。');
+  s.push('工业增加值、固定资产投资、LPR、OMO/DR007 属第二步（Python 抓取统计局与货币网），当前不展示，也不以其他指标替代。');
+  h += '<section class="blk rv"><div class="line-head"><h2>数据解读</h2><span class="en">Data Read</span><span class="note">全部从当前读数派生，转发源以原始发布方为准</span></div>';
+  h += '<div class="da"><p class="da-lead">' + esc(s[0]) + '</p><ul>' + s.slice(1).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div></section>';
+  h += '</div>';
+  return h;
+}
 function renderReview(){
   var h = '<div class="view" id="view-review">';
   h += '<section class="plead rv">';
@@ -1998,6 +2071,7 @@ function creditChart(){
 var app = $('#app');
 var html = renderOverview();
 VAR_DEFS.forEach(function(v){ html += renderVariable(v); });
+html += renderChina();
 html += renderReview();
 app.innerHTML = html;
 

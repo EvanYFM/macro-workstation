@@ -7,6 +7,7 @@ import { buildEvents, fetchOfficialReleases } from "./event-calendar.mjs";
 import { buildScorecard, extractMetricInputs, twoStageRegime } from "./scorecard.mjs";
 import { buildRealRateDecomp } from "./real-rate.mjs";
 import { buildCipProxy, contractSymbol } from "./cip-basis.mjs";
+import { fetchChinaMacro } from "./china-macro.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -662,7 +663,7 @@ try {
 const fredIds = [
   "DGS2", "DGS10", "DGS30", "DFII10", "T10YIE", "SOFR", "IORB", "EFFR",
   "RRPONTSYD", "VIXCLS", "BAMLH0A0HYM2", "BAMLH0A3HYC", "BAMLC0A4CBBB", "DCOILWTICO",
-  "WALCL", "WRESBAL", "WTREGEN", "THREEFYTP10", "TOTBKCR", "ECBDFR",
+  "WALCL", "WRESBAL", "WTREGEN", "THREEFYTP10", "TOTBKCR", "ECBDFR", "CCSA",
 ];
 // Per-series tolerance: one unreachable series must not wipe out the whole
 // FRED batch (the old all-or-nothing Promise.all turned a single timeout into
@@ -1146,6 +1147,44 @@ snapshot.treasuryObservations = [
   } : priorTreasury["repo-stress"],
   ...["issuance-guidance", "tic"].map(id => priorTreasury[id] ? {...priorTreasury[id], lastAttemptStatus:"manual"} : null),
 ].filter(Boolean);
+
+// 中国宏观 + 实物侧（东财转发统计局 / EIA / 上航所）：任一源失败只记录，不阻断美国侧更新
+try {
+  const chinaFetchText = async (url) => await (await fetchWithRetry(url, { headers: { "user-agent": BROWSER_UA } }, 2)).text();
+  snapshot.chinaMacro = await fetchChinaMacro(chinaFetchText, { eiaKey: process.env.EIA_API_KEY });
+  if (snapshot.chinaMacro.failures?.length) {
+    console.warn(`China macro partial: ${snapshot.chinaMacro.failures.join(' | ')}`);
+  }
+} catch (error) {
+  console.warn(`China macro unavailable: ${error.message}`);
+}
+
+// 美国续请失业金（CCSA）：与初请互补——初请看裁员速度，续请看再就业难度
+try {
+  const ccsa = fredResults.get("CCSA");
+  if (ccsa && Number.isFinite(ccsa.value)) {
+    const map = snapshot.indicators ?? [];
+    let row = map.find((x) => x.id === "continuingClaims");
+    if (!row) {
+      row = { id: "continuingClaims", name: "续请失业金", unit: "万人" };
+      map.push(row);
+    }
+    const prev = ccsa.previous;
+    Object.assign(row, {
+      value: ccsa.value / 10000,
+      previous: Number.isFinite(prev) ? prev / 10000 : null,
+      displayValue: (ccsa.value / 10000).toFixed(1) + " 万人",
+      change: Number.isFinite(prev) ? (((ccsa.value - prev) / 10000) >= 0 ? "+" : "") + ((ccsa.value - prev) / 10000).toFixed(1) + " 万人" : "—",
+      dataDate: ccsa.date,
+      frequency: "周频",
+      status: "fresh",
+      interpretation: "续请（持续领取）人数反映再就业难度；与初请观察周不同，两者需分开读。",
+      source: { label: "U.S. DOL via FRED · CCSA", url: "https://fred.stlouisfed.org/series/CCSA" },
+    });
+  }
+} catch (error) {
+  console.warn(`Continuing claims unavailable: ${error.message}`);
+}
 
 // 财政脉冲（MTS）：取不到就保留上一期，不阻断主流程
 try {
