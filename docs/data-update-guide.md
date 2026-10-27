@@ -24,7 +24,7 @@ node scripts/update-data.mjs --scope=all # 强制全量
 1. `UPDATE_RESULT=...` 输出：`updated` 为佳；`partial` 时逐条看 console.warn 的 `Xxx fallback failed` / `FRED ... unavailable` 行。
 2. `public/data/latest.json` 的 `dataHealth.counts`：fresh 应 ≥ 48（58 项总量，2026-09-21 基线为 50）；对照 `dataHealth.records` 中非 fresh 项逐个判断（见第四节）。**不要为了提高 fresh 数去改阈值或补数据**——阈值代表"来源是否还有机会再发布一次"，改它只是自欺。
 3. 行情部分抽查 2–3 项的 `dataDate` 是否为最近交易日。
-4. `npm test` 必须全绿（当前 33 项）。
+4. `npm test` 必须全绿（当前 95 项 + `check:pages` DOM 断言）。
 
 判读要点：某项 stale 但 `lastAttemptStatus=updated`，通常是**发布时效**而非采集故障（OAS/SOFR 官方 T+1/T+2，EIA 现货滞后 1–2 日）。只有 `lastAttemptStatus=failed` 才是真的采不到。
 
