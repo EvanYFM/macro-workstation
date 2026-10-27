@@ -138,6 +138,12 @@ if(payloadAll.snapshot&&payloadAll.snapshot.fiscalPulse){
   assert(rendered.includes("财政收支脉冲"),"fiscal pulse data present but section missing");
   assert(/class="fp-bar/.test(rendered),"fiscal pulse bars missing");
 }
+if(payloadAll.snapshot&&payloadAll.snapshot.cipBasis){
+  assert(rendered.includes("离岸美元基差"),"CIP basis data present but section missing");
+  assert(/class="cip-big/.test(rendered),"CIP basis headline value missing");
+  assert(rendered.includes("短端代理"),"CIP basis must disclose that it is a futures-based proxy");
+  assert(!/seriesReliable":true/.test(rendered)||!rendered.includes("基差趋势"),"unreliable CIP series must not be presented as a trend");
+}
 if(payloadAll.verdictReview){
   assert(rendered.includes("判断检验"),"verdict review data present but section missing");
   assert(/class="vr-row"/.test(rendered),"verdict review table missing");

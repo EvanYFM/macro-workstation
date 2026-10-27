@@ -335,6 +335,20 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .radar-note b{color:var(--charcoal);font-weight:400}
 @media(max-width:900px){.radar-wrap{grid-template-columns:1fr;gap:14px}.radar-svg{max-width:236px;margin:0 auto}}
 
+/* 离岸美元基差（CIP 代理） */
+.cip{margin-top:14px;display:grid;grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr);gap:26px}
+.cip-main{display:flex;flex-direction:column;gap:6px}
+.cip-big{font-family:var(--serif);font-size:34px;line-height:1.1;font-variant-numeric:tabular-nums}
+.cip-tight{color:var(--up)} .cip-loose{color:var(--down)}
+.cip-lb{font-size:13px;color:var(--charcoal)}
+.cip-na{font-size:11.5px;color:var(--gray)}
+.cip-tbl{display:flex;flex-direction:column}
+.cip-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--gray)}
+.cip-row b{font-weight:400;color:var(--charcoal);font-variant-numeric:tabular-nums}
+.cip-row.cip-diff{border-bottom:none;border-top:1px solid var(--line-strong);margin-top:2px;padding-top:10px;color:var(--ink)}
+.cip-note{grid-column:1/-1;font-size:11.5px;color:var(--gray);line-height:1.85;border-top:1px solid var(--line);padding-top:10px}
+@media(max-width:900px){.cip{grid-template-columns:1fr;gap:12px}}
+
 /* 财政收支脉冲 */
 .fp{margin-top:14px}
 .fp-bars{display:flex;align-items:flex-end;gap:10px;height:150px;border-bottom:1px solid var(--line-strong)}
@@ -1433,6 +1447,31 @@ function renderFiscalPulse(){
     '<span class="fp-na">' + esc(fp.note || '') + '</span></div>';
   return h + '</div>';
 }
+/* ---------- 离岸美元基差（CIP 偏离代理，流动性页） ---------- */
+function renderCipBasis(){
+  var c = S.cipBasis;
+  if (!c) return '<p class="lead-note">基差代理尚未生成（需 EUR/USD 即期、CME 6E 期货与 SOFR/ECB 利率同日可得）。</p>';
+  var cls = c.basisBp < 0 ? 'cip-tight' : 'cip-loose';
+  var h = '<div class="cip">';
+  h += '<div class="cip-main"><span class="cip-big ' + cls + '">' + (c.basisBp > 0 ? '+' : '') + c.basisBp + 'bp</span>' +
+    '<span class="cip-lb">' + (c.basisBp <= -25 ? '合成借美元明显偏贵 · 离岸美元趋紧'
+      : c.basisBp < -5 ? '合成借美元略贵 · 压力轻微'
+      : c.basisBp <= 5 ? '接近平价 · 离岸融资压力不显著'
+      : '合成借美元偏便宜 · 离岸压力缓解') + '</span>' +
+    '<span class="cip-na">' + esc(c.asOf) + ' · ' + esc(c.contract || '') + ' · 距到期 ' + c.days + ' 天</span></div>';
+  h += '<div class="cip-tbl">';
+  h += '<div class="cip-row"><span>EUR/USD 即期</span><b>' + c.spot.toFixed(5) + '</b></div>';
+  h += '<div class="cip-row"><span>6E 近月期货</span><b>' + c.futures.toFixed(5) + '</b></div>';
+  h += '<div class="cip-row"><span>远期点年化</span><b>' + c.fwdAnnualPct.toFixed(2) + '%</b></div>';
+  h += '<div class="cip-row"><span>期货隐含利差</span><b>' + c.impliedDiffBp + 'bp</b></div>';
+  h += '<div class="cip-row"><span>实际利差（SOFR ' + c.rates.usdPct.toFixed(2) + '% − ECB ' + c.rates.eurPct.toFixed(2) + '%）</span><b>' + c.actualDiffBp + 'bp</b></div>';
+  h += '<div class="cip-row cip-diff"><span>偏离（基差）</span><b class="' + cls + '">' + (c.basisBp > 0 ? '+' : '') + c.basisBp + 'bp</b></div>';
+  h += '</div>';
+  h += '<p class="cip-note">' + esc(c.note || '') +
+    ' 利率端用 ECB 存款便利利率（政策利率）而非 €STR，会低估基差绝对值，读数偏保守。 ' +
+    esc(c.seriesNote || '') + '</p>';
+  return h + '</div>';
+}
 /* ---------- 历史判断检验（复盘页） ---------- */
 function renderVerdictReview(){
   var v = DATA.verdictReview;
@@ -1544,6 +1583,12 @@ function renderVariable(v){
     h += '</section>';
   }
 
+  if (v.id === 'liquidity' && S.cipBasis){
+    h += '<section class="blk rv d1" id="cip-basis">';
+    h += lineHead('离岸美元基差（CIP 代理）', 'Offshore USD Basis', '负值走阔 = 用欧元抵押合成借美元变贵 = 离岸美元趋紧');
+    h += renderCipBasis();
+    h += '</section>';
+  }
   if (v.id === 'monetary'){
     h += '<section class="blk rv d1" id="real-rate">';
     h += lineHead('10Y 利率三分解', 'Rate Decomposition', '名义 = 实际 + 通胀预期（Fisher）· 实际再分层看期限溢价 · 只读分解，不推交易方向');

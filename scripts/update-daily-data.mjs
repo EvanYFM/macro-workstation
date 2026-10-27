@@ -6,6 +6,7 @@ import { bpMove, bpLevel, dirOf, deriveDirection, directionClause } from "./snap
 import { buildEvents, fetchOfficialReleases } from "./event-calendar.mjs";
 import { buildScorecard, extractMetricInputs, twoStageRegime } from "./scorecard.mjs";
 import { buildRealRateDecomp } from "./real-rate.mjs";
+import { buildCipProxy, contractSymbol } from "./cip-basis.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -79,6 +80,36 @@ const moveWord = (value) => value > 0 ? "上涨" : value < 0 ? "下跌" : "持�
 
 function price(value, digits = 2, prefix = "") {
   return value === null || !Number.isFinite(value) ? "未读取" : `${prefix}${value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
+/**
+ * 取单条 Yahoo 日频序列（近 3 个月），用于 CIP 代理：EUR/USD 即期与 6E 近月期货。
+ * 与 yahooBatch 分开写是因为这里要「时间戳 + 收盘价」对齐，而批量接口只回最新报价。
+ */
+async function yahooDailySeries(symbol) {
+  const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(symbol) + '?range=3mo&interval=1d';
+  const headers = { "user-agent": BROWSER_UA, "accept": "application/json" };
+  let text;
+  try {
+    text = await (await fetchWithRetry(url, { headers }, 2)).text();
+  } catch (error) {
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const result = await promisify(execFile)("curl", ["-s", "--compressed", "-A", BROWSER_UA, "-H", "accept: application/json", url], { timeout: 45_000, maxBuffer: 20_000_000 });
+    text = result.stdout;
+  }
+  const payload = JSON.parse(text);
+  const result = payload?.chart?.result?.[0];
+  const ts = result?.timestamp ?? [];
+  const closes = result?.indicators?.quote?.[0]?.close ?? [];
+  const rows = [];
+  for (let i = 0; i < ts.length; i++) {
+    const value = closes[i];
+    if (!Number.isFinite(value)) continue;
+    rows.push({ date: new Date(ts[i] * 1000).toISOString().slice(0, 10), value });
+  }
+  if (rows.length < 2) throw new Error(`Yahoo series ${symbol} returned <2 usable rows`);
+  return rows;
 }
 
 async function yahooBatch(symbols) {
@@ -631,7 +662,7 @@ try {
 const fredIds = [
   "DGS2", "DGS10", "DGS30", "DFII10", "T10YIE", "SOFR", "IORB", "EFFR",
   "RRPONTSYD", "VIXCLS", "BAMLH0A0HYM2", "BAMLH0A3HYC", "BAMLC0A4CBBB", "DCOILWTICO",
-  "WALCL", "WRESBAL", "WTREGEN", "THREEFYTP10", "TOTBKCR",
+  "WALCL", "WRESBAL", "WTREGEN", "THREEFYTP10", "TOTBKCR", "ECBDFR",
 ];
 // Per-series tolerance: one unreachable series must not wipe out the whole
 // FRED batch (the old all-or-nothing Promise.all turned a single timeout into
@@ -1221,6 +1252,32 @@ snapshot.realRateDecomp = buildRealRateDecomp({
   tic: snapshot.treasuryObservations?.find((t) => t.id === "tic") ?? null,
   auction: snapshot.treasuryObservations?.find((t) => t.id === "auction-absorption") ?? null,
 });
+
+// 离岸美元基差（CIP 偏离代理）：EUR/USD 即期 + 6E 近月期货 + SOFR − ECB 存款便利利率。
+// 无免费 XCCY 报价（BBG/Refinitiv 付费），故用期货反推，只作方向与边际判断。
+try {
+  const eurSpot = await yahooDailySeries('EURUSD=X');
+  // 优先具体合约（无换月跳变）；取不到才退回连续合约，并在 note 里标注趋势不可用
+  let eurFut = null, contract = null;
+  try {
+    contract = contractSymbol(new Date());
+    eurFut = await yahooDailySeries(contract);
+  } catch (error) {
+    console.warn(`CIP contract ${contract ?? '?'} unavailable (${error.message}); falling back to 6E=F`);
+    eurFut = await yahooDailySeries('6E=F');
+    contract = '6E=F（连续合约，跨换月趋势不可用）';
+  }
+  snapshot.cipBasis = buildCipProxy({
+    spotRows: eurSpot,
+    futuresRows: eurFut,
+    usdRatePct: fredResults.get('SOFR')?.value,
+    eurRatePct: fredResults.get('ECBDFR')?.value,
+  });
+  if (snapshot.cipBasis) snapshot.cipBasis.contract = contract;
+  else console.warn('CIP basis proxy could not be computed (missing rates or series)');
+} catch (error) {
+  console.warn(`CIP basis proxy unavailable: ${error.message}`);
+}
 
 // Provenance check: a value may be refreshed while its source label is left
 // behind, which no freshness number can detect. Warn (never fail the run) so
