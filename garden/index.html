@@ -1898,6 +1898,8 @@ function renderChina(){
   var s = [];
   if (by.cnGdp) s.push('中国 GDP ' + by.cnGdp.displayValue + '（' + by.cnGdp.period + '，累计同比）' + (by.cnGdp.change ? '，' + by.cnGdp.change : ''));
   if (by.cnRetail) s.push('社零 ' + by.cnRetail.displayValue + '（' + by.cnRetail.period + '，当月同比）' + (by.cnRetail.change ? '，' + by.cnRetail.change : ''));
+  if (by.cnIndustry) s.push('工业增加值 ' + by.cnIndustry.displayValue + '（' + by.cnIndustry.period + '，当月同比）' + (by.cnIndustry.change ? '，' + by.cnIndustry.change : ''));
+  if (by.cnFai) s.push('固定资产投资 ' + by.cnFai.displayValue + '（' + by.cnFai.period + '，东财当月同比）' + (by.cnFai.change ? '，' + by.cnFai.change : '') + '；官方累计同比以统计局原文为准');
   if (by.cnPmiMfg) s.push('官方 PMI 制造业 / 非制造业 ' + by.cnPmiMfg.displayValue + '（' + by.cnPmiMfg.period + '，50 为荣枯线）');
   if (by.cnCpi) s.push('CPI ' + by.cnCpi.displayValue + '（' + by.cnCpi.period + '）' + (by.cnCpi.change ? '，' + by.cnCpi.change : ''));
   var cnPmi = by.cnPmiMfg ? parseFloat(String(by.cnPmiMfg.value)) : null;
@@ -1913,7 +1915,10 @@ function renderChina(){
   if (cnPmi != null && Number.isFinite(cnPmi)) {
     s.push('中国增长侧：PMI ' + cnPmi.toFixed(1) + (cnPmi >= 50 ? ' 落在扩张区' : ' 仍在收缩区') +
       (by.cnRetail ? '，社零 ' + by.cnRetail.displayValue + (parseFloat(by.cnRetail.displayValue) < 2 ? ' 显示消费端仍弱' : ' 边际改善') : '') +
-      '；单季总量不能代替终端需求，需工业与固投同向确认。');
+      '；' + (by.cnIndustry && parseFloat(String(by.cnIndustry.displayValue)) > 4
+        ? '工业增加值 ' + by.cnIndustry.displayValue + ' 显示生产端在改善'
+        : '工业生产端未见明显改善') +
+      (by.cnFai ? '，但固投 ' + by.cnFai.displayValue + ' 仍在收缩，增长与投资背离' : '') + '；单季总量不能代替终端需求。');
   }
   if (usCpi != null && by.cnCpi) {
     s.push('中美对照：中国 CPI ' + by.cnCpi.displayValue + '、美国 CPI ' + usCpi.toFixed(1) + '%，' +
@@ -1923,7 +1928,10 @@ function renderChina(){
   if (by.eiaCrude) s.push('实物侧：美国商业原油库存 ' + by.eiaCrude.displayValue + '（' + by.eiaCrude.period + '），这是美国库存证据，不等于全球供需缺口。');
   if (by.scfis) s.push('SCFIS 欧线 ' + by.scfis.displayValue + '（' + by.scfis.period + '，' + by.scfis.change + '）为结算运价指数，不是 EC 期货价格。');
   if (cm.failures && cm.failures.length) s.push('未接入/失败：' + cm.failures.join('、') + '；这些项不参与判断。');
-  s.push('工业增加值、固定资产投资、LPR、OMO/DR007 属第二步（Python 抓取统计局与货币网），当前不展示，也不以其他指标替代。');
+  var stillMissing = [];
+  if (!by.cnLpr) stillMissing.push('LPR');
+  if (!by.cnOmo) stillMissing.push('OMO / DR007');
+  if (stillMissing.length) s.push('未接入：' + stillMissing.join('、') + '（中国货币网接口尚未打通，不以其他指标替代）。');
   h += '<section class="blk rv"><div class="line-head"><h2>数据解读</h2><span class="en">Data Read</span><span class="note">全部从当前读数派生，转发源以原始发布方为准</span></div>';
   h += '<div class="da"><p class="da-lead">' + esc(s[0]) + '</p><ul>' + s.slice(1).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div></section>';
   h += '</div>';

@@ -13,6 +13,10 @@ const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
 const EM_SERIES = [
   { id: "cnGdp", report: "RPT_ECONOMY_GDP", name: "GDP（累计同比）", group: "增长", unit: "%" },
   { id: "cnRetail", report: "RPT_ECONOMY_TOTAL_RETAIL", name: "社会消费品零售（当月同比）", group: "增长", unit: "%" },
+  // 工业增加值与固投的报表名来自东财 cjsj 页面的数据 JS（newstatic/js/cjsj/cn/gyzjz.js / gdzctz.js），
+  // 页面 HTML 不暴露，只能从 JS bundle 里取；这两个名字是逆向所得，改版后需重查。
+  { id: "cnIndustry", report: "RPT_ECONOMY_INDUS_GROW", name: "工业增加值（当月同比）", group: "增长", unit: "%" },
+  { id: "cnFai", report: "RPT_ECONOMY_ASSET_INVEST", name: "固定资产投资（当月同比）", group: "增长", unit: "%" },
   { id: "cnPmiMfg", report: "RPT_ECONOMY_PMI", name: "制造业 PMI", group: "增长", unit: "" },
   { id: "cnCpi", report: "RPT_ECONOMY_CPI", name: "CPI（全国同比）", group: "通胀", unit: "%" },
 ];
@@ -50,6 +54,28 @@ export function parseEastmoneyRow(id, report, row) {
       change: Number.isFinite(num(row.RETAIL_TOTAL)) ? `当月 ${(num(row.RETAIL_TOTAL) / 10000).toFixed(2)} 万亿元` : "—",
       value: yoy,
       interpretation: "当月同比。东财的 SEQUENTIAL 字段口径不明（实测值与环比不符），不采用。",
+    };
+  }
+  if (id === "cnIndustry") {
+    const yoy = num(row.BASE_SAME), acc = num(row.BASE_ACCUMULATE);
+    if (!Number.isFinite(yoy)) return null;
+    return {
+      ...base,
+      displayValue: yoy.toFixed(1) + "%",
+      change: Number.isFinite(acc) ? "累计同比 " + acc.toFixed(1) + "%" : "—",
+      value: yoy,
+      interpretation: "当月同比（规模以上工业）。生产端改善需要订单、库存与终端消耗配合验证。",
+    };
+  }
+  if (id === "cnFai") {
+    const yoy = num(row.BASE_SAME), accAmt = num(row.BASE_ACCUMULATE);
+    if (!Number.isFinite(yoy)) return null;
+    return {
+      ...base,
+      displayValue: yoy.toFixed(1) + "%",
+      change: Number.isFinite(accAmt) ? "累计 " + (accAmt / 10000).toFixed(2) + " 万亿元" : "—",
+      value: yoy,
+      interpretation: "东财当月同比口径；官方发布的累计同比（如 1—9 月）需以统计局原文为准，本站不用金额自算替代。",
     };
   }
   if (id === "cnPmiMfg") {
