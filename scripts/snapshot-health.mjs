@@ -79,14 +79,16 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
     // meetings are labelled `resolved` and excluded from stale/missing counts.
     if(category==='policy') limit=1.5;
     const resolved = category==='policy' && item.decisionDate && item.decisionDate <= new Date(now).toISOString().slice(0,10);
+    // 已排期但未到定价窗口的会议：不是过期数据，是「窗口未开」，不能计 stale
+    const awaitingWindow = category==='policy' && item.healthStatus === 'scheduled';
     const releaseOverdue = item.nextExpectedRelease && now > Date.parse(item.nextExpectedRelease)+86400000;
     const missing = !date || item.displayValue==='—' || (item.value===null && !item.displayValue);
     const failed = item.lastAttemptStatus==='failed' || (category==='policy' && snapshot.fedPricingStatus?.status==='failed');
     const manual = ['manual','manual_verification_required'].includes(item.lastAttemptStatus);
-    const status = resolved ? 'resolved' : missing ? 'missing' : !Number.isFinite(age) || age < -1 || age>limit || releaseOverdue ? 'stale' : 'fresh';
+    const status = resolved ? 'resolved' : awaitingWindow ? 'scheduled' : missing ? 'missing' : !Number.isFinite(age) || age < -1 || age>limit || releaseOverdue ? 'stale' : 'fresh';
     const health = resolved ? 'resolved' : failed ? 'failed' : missing ? 'missing' : status==='stale' ? 'stale' : manual ? 'manual' : 'fresh';
     item.status=status; item.healthStatus=health;
-    item.lag=health==='resolved'?'会议已闭幕，决议结果已落定':health==='failed'?'最近采集失败；保留原值':health==='missing'?'未接入':health==='stale'?'超过观察时效，请核验发布':health==='manual'?'待人工核验':'窗口内可用，非实时承诺';
+    item.lag=health==='resolved'?'会议已闭幕，决议结果已落定':health==='scheduled'?'未到定价窗口（决议前 14 天起自算）':health==='failed'?'最近采集失败；保留原值':health==='missing'?'未接入':health==='stale'?'超过观察时效，请核验发布':health==='manual'?'待人工核验':'窗口内可用，非实时承诺';
     rows.push({key:source?.id || category+'.'+id,id,name:item.name || 'FOMC '+id,category,frequency,date:date||null,status,health,source:item.source,reason:item.lag});
   });
   add(snapshot.indicators,'indicator');

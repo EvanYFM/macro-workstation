@@ -259,10 +259,21 @@ async function updateCmeFedPricing() {
   // Farther meetings: no far-contract feed is wired, so keep prior data but
   // mark manual instead of implying freshness — unless the farther meeting
   // carries a verified official value, which we leave untouched.
-  for (const farther of meetings.slice(1)) {
-    if (farther.source?.label?.includes("核验") || farther.source?.label?.includes("FedWatch")) continue;
-    farther.healthStatus = "manual";
-    farther.interpretation = "远月合约未接入自动计算；CME 官方页面对脚本封锁，请人工打开 FedWatch 工具核验后更新。";
+  // 其余未来会议：不在 14 天自算窗口内，不给概率（ZQ 主连尚未锚定该会议月）。
+  // 标 scheduled 而不是 stale/manual：既不是「数据过期」，也不是「需要人工核验」，
+  // 而是「定价窗口未开」——决议前 14 天会自动接管，不需要人介入。
+  for (const later of meetings.slice(1)) {
+    const laterDays = Math.round((new Date(later.decisionDate + 'T12:00:00Z') - new Date()) / 86_400_000);
+    const windowStart = new Date(Date.parse(later.decisionDate + 'T12:00:00Z') - FOMC_SELF_CALC_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
+    later.status = 'scheduled';
+    later.healthStatus = 'scheduled';
+    later.probabilityBasis = 'awaiting_window';
+    later.displayProbability = '—';
+    later.dataDate = new Date().toISOString().slice(0, 10);
+    later.interpretation = laterDays > 0
+      ? `决议尚有 ${laterDays} 天：${windowStart} 起进入自算窗口（决议前 ${FOMC_SELF_CALC_WINDOW_DAYS} 天，ZQ 主连届时锚定 ${later.decisionDate.slice(0, 7)} 月）；现在不给概率，避免用未锚定的主连推算。`
+      : '该会议已过定价窗口，等待核验。';
+    later.source = { label: 'CME FedWatch（待窗口内自算）', url: 'https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html' };
   }
   snapshot.fedPricingStatus = { provider: CME_FED_SOURCE.label, status: "updated", checkedAt: new Date().toISOString() };
   auditResults.fedMeetings = "updated";

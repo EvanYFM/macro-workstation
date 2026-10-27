@@ -1611,7 +1611,10 @@ function renderVariable(v){
     upcoming.forEach(function(f){
       h += '<div class="fedrow"><div class="fh"><span class="fm">' + esc(f.meetingDate) + '</span>' +
         '<span class="fd">源站更新 ' + esc(srcTime(f.dataDate)) + ' 北京时间</span></div>';
-      if (f.probabilityBasis === 'target_rate_distribution') {
+      if (f.probabilityBasis === 'awaiting_window' || f.status === 'scheduled') {
+        // 未到 14 天自算窗口：不给概率，说明何时自动接管（避免用未锚定的 ZQ 主连造数）
+        h += '<p class="fed-await">待定价窗口 · 不发概率</p>';
+      } else if (f.probabilityBasis === 'target_rate_distribution') {
         if (Date.now() - Date.parse(f.sourceUpdatedAt) > 36 * 3600000) h += '<p class="warn">快照超过36小时，请核验源站；周末也可能保留最近报价。</p>';
         h += '<p>目标利率区间 · 当前概率（不是单次会议加息概率）</p>';
         (f.targetRanges || []).forEach(function(r){
