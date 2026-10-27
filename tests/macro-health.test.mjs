@@ -81,7 +81,7 @@ test('triggered alerts carry structured name/value/threshold/meaning for front-e
       {id:'hy',value:3.23,displayValue:'3.23%',dataDate:'2026-10-15',healthStatus:'fresh'},
     ],
     validationRules:[
-      {id:'gold-real-yield',name:'黄金原计划实际利率反证',indicatorId:'tips',operator:'gt',threshold:2.4,unit:'%',rationale:'实际利率走高压制金银',validUntil:null},
+      {id:'gold-real-yield',name:'黄金 vs 实际利率',indicatorId:'tips',operator:'gt',threshold:2.4,unit:'%',rationale:'实际利率走高压制金银',validUntil:null},
       {id:'credit-stress',name:'信用压力反证',indicatorId:'hy',operator:'gt',threshold:2.9,unit:'%',rationale:'利差走阔指向信用压力',validUntil:null},
     ],
   };
