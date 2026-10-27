@@ -1,6 +1,6 @@
 # AGENTS.md — macro-workstation
 
-宏观交易工作台：私有源码仓（Next.js/TS + garden 静态前端 + 数据更新脚本），构建产物镜像发布到公开仓 `EvanYFM/macro-workstation-site`（GitHub Pages，线上 https://evanyfm.github.io/macro-workstation-site/）。
+观澜：私有源码仓（Next.js/TS + garden 静态前端 + 数据更新脚本），构建产物镜像发布到公开仓 `EvanYFM/macro-workstation-site`（GitHub Pages，线上 https://evanyfm.github.io/macro-workstation-site/）。
 
 ## 怎么跑
 
