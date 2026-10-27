@@ -1,84 +1,60 @@
 {
   "version": 1,
-  "lastRunAt": "2026-10-26T06:48:35.306Z",
+  "lastRunAt": "2026-10-27T04:19:32.734Z",
   "lastCheckedAt": {
     "market_daily": "2026-09-09T08:43:21.397Z",
     "daily": "2026-09-09T08:43:21.397Z",
     "weekly": "2026-09-09T08:43:21.397Z",
-    "event": "2026-10-26T03:48:38.413Z"
+    "event": "2026-10-27T04:18:28.282Z"
   },
   "lastSelection": {
-    "scope": "market_daily,daily,weekly",
+    "scope": "monthly",
     "frequencies": [
-      "market_daily",
-      "daily",
-      "weekly"
+      "monthly"
     ],
     "sourceIds": [
-      "market.ndx",
-      "market.soxx",
-      "market.star50",
-      "market.hstech",
-      "market.kospi",
-      "market.gold",
-      "market.silver",
-      "market.brent",
-      "market.lmeTin",
-      "market.ust2",
-      "market.ust10",
-      "market.sofr3m",
-      "market.dxy",
-      "market.usdjpy",
-      "market.usdcnh",
-      "indicator.tips10",
-      "indicator.ust30",
-      "indicator.breakeven10",
-      "indicator.sofrIorb",
-      "indicator.move",
-      "indicator.vix",
-      "indicator.hy",
-      "indicator.cccOas",
-      "indicator.bbbOas",
-      "indicator.cccBbbOas",
-      "indicator.wti",
-      "indicator.rrp",
-      "indicator.proxy",
-      "indicator.walcl",
-      "indicator.reserves",
-      "indicator.bankCredit",
-      "indicator.tga",
-      "treasury.termPremium10",
-      "treasury.repo",
-      "macro.dieselRetail",
-      "macro.initialClaims4w",
-      "market.sp500",
-      "market.copper",
-      "macro.cpiNowcast",
-      "macro.pceNowcast",
-      "market.ois1y"
+      "treasury.tic",
+      "macro.ismMfg",
+      "macro.usMfgPmi",
+      "macro.nfp",
+      "macro.unemployment",
+      "macro.jolts",
+      "macro.cpi",
+      "macro.pce",
+      "macro.realConsumption",
+      "macro.ismServices"
     ]
   },
   "lastResults": {
-    "highFrequency": "partial",
-    "weekly": "partial",
-    "macro.initialClaims4w": "updated"
+    "monthly": "partial",
+    "usMfgPmi": "manual",
+    "usServicesPmi": "manual",
+    "macro.realConsumption": "updated",
+    "macro.jolts": "updated",
+    "macro.unemployment": "updated",
+    "macro.nfp": "updated",
+    "macro.pce": "updated",
+    "macro.cpi": "updated",
+    "macro.cpiBreakdown": "updated",
+    "macro.ismMfg": "manual",
+    "macro.ismServices": "manual"
   },
   "lastAttemptAt": {
-    "market_daily": "2026-10-26T06:48:35.306Z",
-    "daily": "2026-10-26T06:48:35.306Z",
+    "market_daily": "2026-10-27T04:18:28.282Z",
+    "daily": "2026-10-27T04:18:28.282Z",
     "weekly": "2026-10-26T06:48:35.306Z",
-    "monthly": "2026-10-26T06:19:01.551Z",
+    "monthly": "2026-10-27T04:19:32.734Z",
     "quarterly": "2026-10-26T03:48:38.413Z",
-    "event": "2026-10-26T03:48:38.413Z"
+    "event": "2026-10-27T04:18:28.282Z"
   },
   "lastSuccessAt": {
-    "event": "2026-10-26T03:48:38.413Z"
+    "event": "2026-10-27T04:18:28.282Z"
   },
   "retryAfter": {
-    "market_daily": "2026-10-26T07:48:35.306Z",
-    "daily": "2026-10-26T07:48:35.306Z",
+    "market_daily": "2026-10-27T05:18:28.282Z",
+    "daily": "2026-10-27T05:18:28.282Z",
     "weekly": "2026-10-26T07:48:35.306Z",
-    "monthly": "2026-10-26T07:19:01.551Z",
+    "monthly": "2026-10-27T05:19:32.734Z",
     "quarterly": "2026-10-27T03:48:38.413Z"
   }
 }
