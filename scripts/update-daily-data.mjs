@@ -247,6 +247,55 @@ async function treasuryTgaDaily() {
   };
 }
 
+/**
+ * 财政脉冲（MTS 月度收支）：Treasury Fiscal Data 的 mts_table_1 按月给出当月赤字/盈余。
+ * 只取最新 record_date 那一批「本财年月份行」，跨财年不混合——财年切换会让月度口径断裂。
+ */
+async function fiscalPulse() {
+  const url = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/mts/mts_table_1"
+    + "?sort=-record_date&page%5Bsize%5D=300";
+  const payload = await (await fetchWithRetry(url)).json();
+  const rows = payload.data ?? [];
+  const latestRecord = rows[0]?.record_date;
+  if (!latestRecord) throw new Error("MTS returned no rows");
+  // 只取最新财年那批月份行：同一 record_date 下可能同时带两个财年的月份，混在一起会把去年 10-12 月算成今年
+  const latestFy = rows.find((r) => r.record_date === latestRecord)?.record_fiscal_year;
+  const MONTHS = { January:1, February:2, March:3, April:4, May:5, June:6, July:7, August:8, September:9, October:10, November:11, December:12 };
+  const recMonth = Number(String(latestRecord).slice(5, 7));
+  const recYear = Number(String(latestRecord).slice(0, 4));
+  const pick = rows
+    .filter((r) => r.record_date === latestRecord)
+    .filter((r) => r.record_type_cd === 'MTH') // 只要月度行：SL 是财年累计/汇总行
+    // seq 1.x 是「上年同期对照行」（值固定、跨月重复），2.x 才是当期——必须区分，否则每月出现两个值
+    .filter((r) => String(r.sequence_number_cd || '').startsWith('2.'))
+    .filter((r) => !latestFy || r.record_fiscal_year === latestFy)
+    .map((r) => {
+      const m = MONTHS[String(r.classification_desc ?? "").trim()];
+      const amt = Number(r.current_month_dfct_sur_amt);
+      if (!m || !String(r.current_month_dfct_sur_amt ?? "").match(/^-?\d+(\.\d+)?$/)) return null;
+      // 财年从 10 月开始：record_month < 10 时，10-12 月属于上一年
+      const year = (m >= 10 && recMonth < 10) ? recYear - 1 : recYear;
+      // 财年顺序：10,11,12,1,...,9
+      const order = (m - 10 + 12) % 12;
+      return { month: `${year}-${String(m).padStart(2, "0")}`, order, deficitBn: amt / 1e9 };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.order - b.order);
+  if (!pick.length) throw new Error("MTS monthly deficit rows not parseable");
+  const latest = pick.at(-1);
+  const prior = pick.at(-2);
+  return {
+    asOf: latestRecord,
+    fiscalYear: latestFy ?? null,
+    months: pick.map((x) => ({ month: x.month, deficitBn: Math.round(x.deficitBn * 10) / 10 })),
+    latestMonth: latest.month,
+    latestDeficitBn: Math.round(latest.deficitBn * 10) / 10,
+    momChangeBn: prior ? Math.round((latest.deficitBn - prior.deficitBn) * 10) / 10 : null,
+    source: { label: "U.S. Treasury Fiscal Data · MTS Table 1（月度收支）", url: "https://fiscaldata.treasury.gov/datasets/monthly-treasury-statement/" },
+    note: "赤字为正、盈余为负；按财年（10 月起）排序，跨财年不混合；MTS 月度数据通常滞后约 1 个月。",
+  };
+}
+
 async function repoUsage() {
   const url = "https://markets.newyorkfed.org/api/rp/repo/all/results/lastTwoWeeks.json";
   const operations = (await (await fetchWithRetry(url)).json()).repo.operations;
@@ -1066,6 +1115,13 @@ snapshot.treasuryObservations = [
   ...["issuance-guidance", "tic"].map(id => priorTreasury[id] ? {...priorTreasury[id], lastAttemptStatus:"manual"} : null),
 ].filter(Boolean);
 
+// 财政脉冲（MTS）：取不到就保留上一期，不阻断主流程
+try {
+  snapshot.fiscalPulse = await fiscalPulse();
+} catch (error) {
+  console.warn(`Fiscal MTS unavailable: ${error.message}`);
+}
+
 // Cleveland Fed inflation nowcasts lead official releases; they are estimates,
 // never substitutes for published values.
 try {
@@ -1135,7 +1191,9 @@ const scoreContext = {
   metrics: extractMetricInputs(snapshot.macroPulse.flatMap((g) => g.metrics)),
 };
 snapshot.scorecard = buildScorecard(scoreContext);
-snapshot.regime = twoStageRegime(snapshot.scorecard, marketRegime);
+// 架构决策（2026-10-27）：合成总分不再进入主论断。regime 只描述市场结果，
+// 六维分项在总览以雷达呈现；composite 仅留作历史追踪字段。
+snapshot.regime = marketRegime;
 snapshot.triggeredAlerts = evaluateRules(snapshot)
   .filter((r) => r.triggered)
   .map((r) => ({

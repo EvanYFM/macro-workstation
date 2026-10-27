@@ -91,9 +91,19 @@ if(slaNow.overdueDays>0){
 
 /* Day 5 surfaces: 合成水位 + 反证上探。两条都必须由数据驱动渲染，
    否则「反证触发只在页面下半部可见」的缺陷会悄悄回归。 */
-assert(rendered.includes("Composite Score"),"scorecard section missing from overview");
-const scCells=(rendered.match(/class="sc-cell /g)||[]).length;
-assert(scCells===6,`scorecard must render six dimension cells (got ${scCells})`);
+// 架构决策（2026-10-27）：合成总分不再作为主判断，改为六维雷达 + 分项证据
+assert(rendered.includes("Six-Dimension Radar"),"score radar section missing from overview");
+const radarItems=(rendered.match(/class="rl-item"/g)||[]).length;
+assert(radarItems===6,`radar must list six dimensions (got ${radarItems})`);
+assert(/class="rshape"/.test(rendered),"radar polygon missing");
+assert(rendered.includes("不做等权合成"),"radar must state that no equal-weight composite is produced");
+assert(rendered.includes("不输出「合成总分」"),"page must say the composite is not used as a verdict");
+// 统一结论模板（审计第九节）：八个字段可缺失但标题必须在
+for(const k of ["支持证据","反对证据","传导假说","已计价程度","下一验证","失效条件"]){
+  assert(rendered.includes(k),`thesis template missing field: ${k}`);
+}
+// 卡阵指示灯只反映时效，不得再跨维度借分
+assert(!/SIG_DIM/.test(html),"variable card lights must not map to scorecard dimensions (cross-dimension borrowing)");
 assert(/class="alert-strip"/.test(rendered),"thesis block must carry the triggered-alert strip");
 assert(/id="rules"/.test(rendered),"rules panel must expose an #rules anchor for the alert strip");
 const latestSnapshot=JSON.parse(snap[1]).snapshot;
@@ -122,6 +132,18 @@ assert(/class="hbar"/.test(rendered),"health bar missing");
   const cardSection=rendered.slice(rendered.indexOf("var-grid"));
   assert(!/undefined|NaN/.test(cardSection.slice(0,cardSection.indexOf("</section"))),"variable cards leaked undefined/NaN");
 }
+// 新增模块：财政脉冲（MTS）与判断检验（verdict review）——有数据就必须渲染出来
+const payloadAll=JSON.parse(snap[1]);
+if(payloadAll.snapshot&&payloadAll.snapshot.fiscalPulse){
+  assert(rendered.includes("财政收支脉冲"),"fiscal pulse data present but section missing");
+  assert(/class="fp-bar/.test(rendered),"fiscal pulse bars missing");
+}
+if(payloadAll.verdictReview){
+  assert(rendered.includes("判断检验"),"verdict review data present but section missing");
+  assert(/class="vr-row"/.test(rendered),"verdict review table missing");
+  assert(rendered.includes("中性不计分"),"verdict review must state that neutral calls are not scored");
+}
+
 const trendsInData=JSON.parse(snap[1]).trends;
 if(trendsInData&&trendsInData.trends){
   const sparks=(rendered.match(/<svg class="chart"/g)||[]).length;

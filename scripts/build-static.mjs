@@ -58,7 +58,13 @@ async function loadGardenData() {
   } catch {
     console.warn("[build-static] trends.json 缺失，六变量卡阵 sparkline 将显示「积累中」");
   }
-  return { snapshot: latest, historyIndex: index.entries, history, registry, researchViews, trends };
+  let verdictReview = null;
+  try {
+    verdictReview = JSON.parse(await readFile(path.join(dataDir, "verdict-review.json"), "utf8"));
+  } catch {
+    console.warn("[build-static] verdict-review.json 缺失，复盘页判断检验将显示「待生成」");
+  }
+  return { snapshot: latest, historyIndex: index.entries, history, registry, researchViews, trends, verdictReview };
 }
 
 /** Inject the snapshot into the garden template and verify it round-trips. */

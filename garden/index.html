@@ -305,6 +305,60 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
   .rr-proxy .pr{grid-template-columns:1fr;gap:6px}
 }
 
+/* 统一结论模板（thesis 内） */
+.tmpl{margin-top:16px;border-top:1px solid var(--line);padding-top:2px}
+.tmpl-row{display:grid;grid-template-columns:78px minmax(0,1fr);gap:14px;padding:7px 0;border-bottom:1px dotted var(--line);font-size:12.5px;line-height:1.75}
+.tmpl-row:last-child{border-bottom:none}
+.tmpl-k{color:var(--gray);letter-spacing:.08em;font-size:11.5px;padding-top:1px}
+.tmpl-v{color:var(--charcoal)}
+.tmpl-v.tmpl-na{color:var(--gray)}
+@media(max-width:640px){.tmpl-row{grid-template-columns:1fr;gap:2px}}
+
+/* 六维分项雷达（替代单一合成总分） */
+.radar-wrap{display:grid;grid-template-columns:236px minmax(0,1fr);gap:26px;align-items:start;margin-top:14px}
+.radar-svg{width:100%;height:auto;display:block}
+.radar-svg .rshape{fill:color-mix(in srgb,var(--cinnabar) 10%,transparent);stroke:var(--cinnabar);stroke-width:1.2}
+.radar-svg .rd-loose{fill:var(--down)} .radar-svg .rd-tight{fill:var(--up)} .radar-svg .rd-neut{fill:var(--gray)}
+.radar-svg .rlab{font-family:var(--sans);font-size:9.5px;fill:var(--charcoal);letter-spacing:.02em}
+.radar-list{display:flex;flex-direction:column}
+.rl-item{padding:9px 0;border-bottom:1px solid var(--line)}
+.rl-item:first-child{padding-top:0}
+.rl-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:13px}
+.rl-top b{font-family:var(--serif);font-size:13.5px;font-weight:600}
+.rl-tight,.sc-cell.tight .sv{color:var(--cinnabar)}
+.rl-loose{color:var(--down)}
+.rl-top .sc-cell{display:none}
+.rl-cf{margin-left:auto;font-size:11px;color:var(--gray)}
+.rl-q{font-size:11.5px;color:var(--gray);margin-top:3px}
+.rl-ev{font-size:11.5px;color:var(--charcoal);margin-top:3px;line-height:1.65}
+.radar-note{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--gray);line-height:1.85}
+.radar-note b{color:var(--charcoal);font-weight:400}
+@media(max-width:900px){.radar-wrap{grid-template-columns:1fr;gap:14px}.radar-svg{max-width:236px;margin:0 auto}}
+
+/* 财政收支脉冲 */
+.fp{margin-top:14px}
+.fp-bars{display:flex;align-items:flex-end;gap:10px;height:150px;border-bottom:1px solid var(--line-strong)}
+.fp-col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;min-width:0}
+.fp-v{font-size:10.5px;color:var(--charcoal);font-variant-numeric:tabular-nums;margin-bottom:3px;white-space:nowrap}
+.fp-bar{width:60%;max-width:46px;display:block}
+.fp-bar.def{background:var(--up)} .fp-bar.sur{background:var(--down)}
+.fp-m{font-size:10.5px;color:var(--gray);padding:5px 0 0}
+.fp-foot{display:flex;gap:20px;flex-wrap:wrap;padding-top:10px;font-size:12.5px;color:var(--charcoal)}
+.fp-foot b{font-weight:400;color:var(--ink);font-variant-numeric:tabular-nums}
+.fp-foot .fp-na{color:var(--gray);font-size:11.5px}
+/* 判断检验 */
+.vr{margin-top:14px}
+.vr-head{display:flex;gap:20px;flex-wrap:wrap;align-items:baseline;font-size:13px;color:var(--charcoal);padding-bottom:10px;border-bottom:1px solid var(--line)}
+.vr-head b{font-weight:400;color:var(--ink);font-variant-numeric:tabular-nums;font-family:var(--serif);font-size:15px}
+.vr-head .vr-na{color:var(--gray);font-size:11.5px}
+.vr-tbl{margin-top:6px}
+.vr-row{display:grid;grid-template-columns:96px 96px 64px 96px 84px 56px;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12.5px;align-items:baseline}
+.vr-row span:nth-child(5),.vr-row span:nth-child(6){text-align:right}
+.vr-th{font-size:11px;color:var(--gray);letter-spacing:.08em;border-bottom:1px solid var(--line-strong)}
+.vr-hit{color:var(--down)} .vr-miss{color:var(--up)}
+.vr-note{font-size:11.5px;color:var(--gray);line-height:1.85;padding-top:10px}
+@media(max-width:640px){.vr-row{grid-template-columns:1fr 1fr 1fr;gap:4px 8px}.vr-th{display:none}}
+
 /* CPI 分项拆解（通胀页） */.cpi-bd{border:1px solid var(--line);padding:6px 20px 16px;margin-top:16px}
 .bd-head,.bd-row{display:grid;grid-template-columns:150px minmax(0,1fr) 78px 74px 64px;gap:14px;align-items:center}
 .bd-head{padding:12px 0 8px;border-bottom:1px solid var(--line-strong);font-size:11px;color:var(--gray);letter-spacing:.1em}
@@ -935,6 +989,47 @@ function ruleStatusLabel(r){
   if (r.status === 'unverified') return '数据待核验';
   return '反证未触发（监控中）';
 }
+/* ---------- 统一结论模板（审计第九节）：判断→观察期→支持/反对→传导→已计价→下一验证→失效 ---------- */
+function renderThesisTemplate(){
+  var dims = (S.scorecard && S.scorecard.dimensions) || [];
+  var sup = [], opp = [];
+  // 支持：方向性关键变化（tone 标了松/紧的） + 评分维度中的单向证据
+  (S.keyChanges || []).forEach(function(k){ if (k.tone === 'loose' || k.tone === 'tight') sup.push(k.title); });
+  dims.forEach(function(d){ if (d.score >= 1) sup.push(d.name + ' ' + fmtScore(d.score) + '（' + d.label + '）'); });
+  dims.forEach(function(d){ if (d.score <= -1) opp.push(d.name + ' ' + fmtScore(d.score) + '（' + d.label + '）'); });
+  // 反对：跨变量冲突里明确写「背离/分化/抵消」的条目
+  (S.crossAssetRelations || []).forEach(function(r){
+    if (/背离|分化|抵消|不一致/.test(String(r.title) + String(r.evidence))) opp.push(r.title);
+  });
+  var uniq = function(a){ var seen = {}; return a.filter(function(x){ if (seen[x]) return false; seen[x] = 1; return true; }); };
+  sup = uniq(sup).slice(0, 4); opp = uniq(opp).slice(0, 4);
+
+  var today = new Date().toISOString().slice(0, 10);
+  var nextEvent = (S.events || []).filter(function(e){ return Date.parse(e.time) > Date.now(); })
+    .sort(function(a, b){ return Date.parse(a.time) - Date.parse(b.time); })[0];
+  var invalidations = (S.validationRules || []).map(function(r){
+    return r.name + '：' + (r.operator === 'gt' ? '>' : r.operator === 'gte' ? '≥' : r.operator === 'lt' ? '<' : '≤') + r.threshold + (r.unit || '');
+  });
+  var transmit = (S.crossAssetRelations && S.crossAssetRelations[0]) ? S.crossAssetRelations[0].implication : '';
+
+  var h = '<div class="tmpl">';
+  h += '<div class="tmpl-row"><span class="tmpl-k">判断</span><span class="tmpl-v">' + esc(S.mainConflict || '—') + '</span></div>';
+  h += '<div class="tmpl-row"><span class="tmpl-k">观察期</span><span class="tmpl-v">' +
+    esc(S.comparisonDate || '—') + ' → ' + esc(String(S.asOf || '').slice(0, 10)) +
+    '（跨市场数据日期可能不同，过期证据不形成交易结论）</span></div>';
+  h += '<div class="tmpl-row"><span class="tmpl-k">支持证据</span><span class="tmpl-v">' +
+    (sup.length ? sup.map(esc).join('；') : '暂无方向一致的分项证据') + '</span></div>';
+  h += '<div class="tmpl-row"><span class="tmpl-k">反对证据</span><span class="tmpl-v">' +
+    (opp.length ? opp.map(esc).join('；') : '本期未识别到明确反向证据（不等于没有，见各变量页限制）') + '</span></div>';
+  h += '<div class="tmpl-row"><span class="tmpl-k">传导假说</span><span class="tmpl-v">' +
+    (transmit ? esc(transmit) : '未形成可检验的传导链') + '</span></div>';
+  h += '<div class="tmpl-row"><span class="tmpl-k">已计价程度</span><span class="tmpl-v tmpl-na">未接入共识预期与定价数据，暂不评估（不猜测已被计价的比例）</span></div>';
+  h += '<div class="tmpl-row"><span class="tmpl-k">下一验证</span><span class="tmpl-v">' +
+    (nextEvent ? esc(nextEvent.name) + ' · ' + esc(nextEvent.time.slice(0, 10)) + '（' + esc(nextEvent.basis === 'official' ? '官方日程' : '按节奏推算') + '）' : '事件日历待补充') + '</span></div>';
+  h += '<div class="tmpl-row"><span class="tmpl-k">失效条件</span><span class="tmpl-v">' +
+    (invalidations.length ? invalidations.map(esc).join('；') : '尚未登记反证阈值，判断缺少可证伪条件') + '</span></div>';
+  return h + '</div>';
+}
 /* 主论断条：反证触发时必须在此可见，不埋在页面下半部。 */
 function renderAlertStrip(){
   var trig = triggeredRules();
@@ -972,28 +1067,57 @@ function renderReviewSlaFlag(){
 function renderScorecard(){
   var sc = S.scorecard;
   if (!sc || !sc.dimensions || !sc.dimensions.length) return '';
+  var dims = sc.dimensions, n = dims.length;
+  // 六维雷达：每轴独立评分，不做等权合成。中心 = −2（最紧），外圈 = +2（最松）。
+  var CX = 150, CY = 112, R = 76;
+  function pt(i, r){ var a = (-90 + i * (360 / n)) * Math.PI / 180; return [CX + r * Math.cos(a), CY + r * Math.sin(a)]; }
+  var rings = [0.25, 0.5, 0.75, 1].map(function(k){
+    var ring = [];
+    for (var i = 0; i < n; i++) ring.push(pt(i, R * k).map(function(v){ return v.toFixed(1); }).join(','));
+    return '<polygon points="' + ring.join(' ') + '" fill="none" stroke="var(--line)" stroke-width="0.7"/>';
+  }).join('');
+  var spokes = dims.map(function(_, i){
+    var p2 = pt(i, R);
+    return '<line x1="' + CX + '" y1="' + CY + '" x2="' + p2[0].toFixed(1) + '" y2="' + p2[1].toFixed(1) + '" stroke="var(--line)" stroke-width="0.7"/>';
+  }).join('');
+  var shape = dims.map(function(d, i){
+    var r = R * (Math.max(-2, Math.min(2, d.score)) + 2) / 4;
+    var p2 = pt(i, r);
+    return p2[0].toFixed(1) + ',' + p2[1].toFixed(1);
+  }).join(' ');
+  var dots = dims.map(function(d, i){
+    var r = R * (Math.max(-2, Math.min(2, d.score)) + 2) / 4;
+    var p2 = pt(i, r);
+    var cls = d.score > 0 ? 'rd-loose' : d.score < 0 ? 'rd-tight' : 'rd-neut';
+    return '<circle class="' + cls + '" cx="' + p2[0].toFixed(1) + '" cy="' + p2[1].toFixed(1) + '" r="3.2"/>';
+  }).join('');
+  var labels = dims.map(function(d, i){
+    var p2 = pt(i, R + 17);
+    var anchor = Math.abs(p2[0] - CX) < 6 ? 'middle' : (p2[0] > CX ? 'start' : 'end');
+    return '<text class="rlab" x="' + p2[0].toFixed(1) + '" y="' + (p2[1] + 3).toFixed(1) + '" text-anchor="' + anchor + '">' +
+      esc(d.name) + ' ' + fmtScore(d.score) + '</text>';
+  }).join('');
   var h = '<section class="blk rv" id="scorecard">';
-  h += lineHead('合成水位', 'Composite Score', '六变量加权合成 · 紧→松标度 −2（最紧）… +2（最松）');
-  h += '<div class="sc">';
-  sc.dimensions.forEach(function(d){
-    h += '<div class="sc-cell ' + scoreCellClass(d.score) + '">' +
-      '<span class="nm">' + esc(d.name) + '</span>' +
-      '<span class="sv">' + fmtScore(d.score) + '</span>' +
-      '<span class="lb">' + esc(d.label) + '</span>' +
-      '<span class="cf">置信 ' + esc(d.confidence) + (d.missingCount ? ' · 缺 ' + d.missingCount + ' 项' : '') + '</span>' +
-      '</div>';
+  h += lineHead('六维分项雷达', 'Six-Dimension Radar', '每维独立评估 · 不做等权合成 · 中心 −2（最紧）外圈 +2（最松）');
+  h += '<div class="radar-wrap"><svg class="radar-svg" viewBox="0 0 300 224" role="img" aria-label="六维分项雷达">' +
+    rings + spokes + '<polygon class="rshape" points="' + shape + '"/>' + dots + labels + '</svg>';
+  h += '<div class="radar-list">';
+  dims.forEach(function(d){
+    h += '<div class="rl-item"><div class="rl-top"><b>' + esc(d.name) + '</b>' +
+      '<span class="' + scoreCellClass(d.score) + '">' + fmtScore(d.score) + ' ' + esc(d.label || '') + '</span>' +
+      '<span class="rl-cf">置信 ' + esc(d.confidence) + (d.missingCount ? ' · 缺 ' + d.missingCount + ' 项' : '') + '</span></div>' +
+      '<div class="rl-q">' + esc(d.question || '') + '</div>' +
+      '<div class="rl-ev">' + esc(d.reason) + '</div></div>';
   });
-  h += '</div>';
+  h += '</div></div>';
   var c = sc.composite || {};
-  h += '<div class="sc-comp"><span class="big">' + fmtScore(c.score) + '</span>' +
-    '<span class="lbl">' + esc(c.label || '—') + '</span>' +
-    '<span class="note">' + esc(c.note || '') + (c.confidence ? ' · 合成置信 ' + esc(c.confidence) : '') + '</span></div>';
-  h += '<details class="sc-details"><summary>展开逐项推导（阈值表可审：每项证据 → 分值）</summary>';
-  sc.dimensions.forEach(function(d){
-    h += '<p><b>' + esc(d.name) + '</b> ' + fmtScore(d.score) + '（' + esc(d.label) + '，置信 ' + esc(d.confidence) + '）· ' + esc(d.reason) + '</p>';
-  });
-  h += '<p>' + esc(sc.scale && sc.scale.note ? sc.scale.note : '') + '</p>';
-  h += '</details></section>';
+  h += '<p class="radar-note">这六个维度是评分体系的分项口径，<b>与页面六个变量页签不是同一套划分</b>：例如「财政 / 供给」页签不借用估值维度的分数。' +
+    '因此本区不输出「合成总分」作为判断，只保留各维证据与方向；' +
+    (c.score == null ? '' : '合成分 <b>' + fmtScore(c.score) + '</b> 仅作为历史追踪值记录变化，不构成结论。') +
+    '</p>';
+  h += '<details class="sc-details"><summary>展开阈值依据（每维证据 → 分值，可审计）</summary>';
+  dims.forEach(function(d){ h += '<p><b>' + esc(d.name) + '</b> ' + fmtScore(d.score) + '（' + esc(d.label) + '）· ' + esc(d.reason) + '</p>'; });
+  h += '<p>' + esc(sc.scale && sc.scale.note ? sc.scale.note : '') + '</p></details></section>';
   return h;
 }
 /* ---------- 六变量卡阵（方案A）：信号灯 + 3 指标 + sparkline ---------- */
@@ -1006,8 +1130,8 @@ var CARD_METRICS = {
   liquidity:  [['sofrIorb','SOFR-IORB'],['cccBbbOas','CCC-BBB'],['move','MOVE']],
   dollar:     [['dxy','DXY'],['usdjpy','USDJPY'],['usdcnh','USDCNH']]
 };
-/* scorecard 维度 → 卡上信号灯（合成水位在总览已有一整块，这里只做每卡的倾向提示） */
-var SIG_DIM = { growth:'real', inflation:'triangle', monetary:'policy', fiscal:'pricing', liquidity:'credit', dollar:null };
+/* 卡上指示灯只反映「这组依据的时效」，不再借用评分维度的分数——
+   两套分类不是同一套体系，跨维度借分正是审计指出的错配来源。 */
 /* sparkline 数据源（DATA.trends，aggregate-trends 产物） */
 var SPARK_MAP = {
   growth:null,
@@ -1046,15 +1170,11 @@ function sparkSvg(values, up){
     + '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="2.6" fill="' + col + '"/></svg>';
 }
 function cardSig(v){
-  var dimId = SIG_DIM[v.id];
-  var dim = dimId && S.scorecard ? (S.scorecard.dimensions || []).filter(function(d){ return d.id === dimId; })[0] : null;
-  if (dim && dim.confidence !== '低') {
-    var cls = dim.score > 0 ? 's-loose' : dim.score < 0 ? 's-tight' : 's-neut';
-    return '<span class="sig ' + cls + '"><i></i>' + esc(dim.label) + '</span>';
-  }
-  // 无对应维度（如全球美元）：退化为依据时效标签，保持诚实
-  var s = evidenceState(v);
-  return '<span class="sig s-neut"><i></i>' + esc(s.label) + '</span>';
+  // 只用证据时效：可用 / 部分待核验 / 留存待核验 / 未接入
+  var st = evidenceState(v);
+  var fresh = st.fresh, total = st.total;
+  var cls = !total ? 's-neut' : fresh === total ? 's-loose' : fresh >= total / 2 ? 's-warn' : 's-neut';
+  return '<span class="sig ' + cls + '"><i></i>' + esc(st.label) + '</span>';
 }
 function renderVarCards(){
   var h = '<div class="var-grid">';
@@ -1136,6 +1256,7 @@ function renderOverview(){
     h += '</div>';
   }
   h += renderAlertStrip();
+  h += renderThesisTemplate();
   h += renderReviewSlaFlag();
   var metaInd = ['tips10','sofrIorb','hy'].map(function(id){
     var it = IDX[id];
@@ -1290,6 +1411,52 @@ function renderRealRateDecomp(){
   }
   return h;
 }
+/* ---------- 财政收支脉冲（MTS 月度赤字） ---------- */
+function renderFiscalPulse(){
+  var fp = S.fiscalPulse;
+  if (!fp || !fp.months || !fp.months.length) return '<p class="lead-note">财政收支序列尚未入库（MTS 月度数据通常滞后约 1 个月）。</p>';
+  var months = fp.months.slice(-8);
+  var maxAbs = 1;
+  months.forEach(function(m){ maxAbs = Math.max(maxAbs, Math.abs(m.deficitBn)); });
+  var h = '<div class="fp">';
+  h += '<div class="fp-bars">';
+  months.forEach(function(m){
+    var w = Math.max(3, Math.abs(m.deficitBn) / maxAbs * 100);
+    h += '<div class="fp-col"><span class="fp-v">' + (m.deficitBn > 0 ? '+' : '') + m.deficitBn.toFixed(1) + '</span>' +
+      '<span class="fp-bar ' + (m.deficitBn >= 0 ? 'def' : 'sur') + '" style="height:' + w.toFixed(1) + '%"></span>' +
+      '<span class="fp-m">' + esc(m.month.slice(5)) + '月</span></div>';
+  });
+  h += '</div>';
+  h += '<div class="fp-foot"><span>最新 ' + esc(fp.latestMonth) + '：' + (fp.latestDeficitBn >= 0 ? '赤字' : '盈余') +
+    ' <b>$' + Math.abs(fp.latestDeficitBn).toFixed(1) + 'bn</b></span>' +
+    (fp.momChangeBn == null ? '' : '<span>较上月 <b>' + (fp.momChangeBn > 0 ? '+' : '') + fp.momChangeBn.toFixed(1) + 'bn</b></span>') +
+    '<span class="fp-na">' + esc(fp.note || '') + '</span></div>';
+  return h + '</div>';
+}
+/* ---------- 历史判断检验（复盘页） ---------- */
+function renderVerdictReview(){
+  var v = DATA.verdictReview;
+  if (!v || !v.samples || !v.samples.length) return '<p class="lead-note">判断检验数据待生成（历史阶段的资产方向标签不足时不评分）。</p>';
+  var sm = v.summary || {};
+  var h = '<div class="vr">';
+  h += '<div class="vr-head"><span>命中 <b>' + (sm.hits == null ? '—' : sm.hits) + '/' + (sm.total == null ? '—' : sm.total) + '</b></span>' +
+    '<span>命中率 <b>' + (sm.hitRate == null ? '—' : sm.hitRate + '%') + '</b></span>' +
+    '<span class="vr-na">' + esc(v.horizonNote || '') + ' · 只给有方向标签的判断打分，中性不计分</span></div>';
+  h += '<div class="vr-tbl"><div class="vr-row vr-th"><span>判定日</span><span>检验日</span><span>资产</span><span>当时判定</span><span>事后涨跌</span><span>结果</span></div>';
+  v.samples.slice(-12).reverse().forEach(function(s){
+    s.rows.forEach(function(r){
+      h += '<div class="vr-row"><span>' + esc(s.date) + '</span><span>' + esc(s.checkDate) + '</span>' +
+        '<span>' + esc(r.name) + '</span><span>' + esc(r.callLabel) + '</span>' +
+        '<span class="' + (r.changePct > 0 ? 'up' : r.changePct < 0 ? 'down' : '') + '">' +
+        (r.changePct > 0 ? '+' : '') + r.changePct.toFixed(2) + '%</span>' +
+        '<span class="' + (r.hit ? 'vr-hit' : 'vr-miss') + '">' + (r.hit ? '命中' : '未中') + '</span></div>';
+    });
+  });
+  h += '</div>';
+  h += '<p class="vr-note">样本 n=' + (sm.total == null ? 0 : sm.total) + '，规模不足以做统计推断；债券按收益率方向取反判断。' +
+    '命中率只反映「方向标签与事后走势是否一致」，不评价推理过程质量。</p>';
+  return h + '</div>';
+}
 /* ---------- CPI 分项拆解（通胀页） ---------- */
 function cpiBreakdownData(){
   var g = pulse('inflation');
@@ -1370,6 +1537,13 @@ function renderVariable(v){
     h += renderCpiBreakdown();
     h += '</section>';
   }
+  if (v.id === 'fiscal' && S.fiscalPulse){
+    h += '<section class="blk rv d1" id="fiscal-pulse">';
+    h += lineHead('财政收支脉冲', 'Fiscal Pulse', 'MTS 月度收支 · 赤字为正、盈余为负 · 不跨财年混合');
+    h += renderFiscalPulse();
+    h += '</section>';
+  }
+
   if (v.id === 'monetary'){
     h += '<section class="blk rv d1" id="real-rate">';
     h += lineHead('10Y 利率三分解', 'Rate Decomposition', '名义 = 实际 + 通胀预期（Fisher）· 实际再分层看期限溢价 · 只读分解，不推交易方向');
@@ -1635,6 +1809,10 @@ function renderReview(){
   h += '<div class="pm"><span>\u5f53\u671f\u6307\u6807\u4e0e\u8d44\u4ea7\u4ef7\u683c\u4e0d\u5728\u8fd9\u91cc\u91cd\u590d\u5c55\u793a\u3002<b style="font-family:var(--serif)"></b></span></div>';
   h += '</section>';
   h += '<section class="blk rv d1">';
+  h += '<section class="blk rv d1" id="verdict-review">';
+  h += lineHead('判断检验', 'Verdict Review', '方向判定 vs 事后第 5 份快照 · 中性不计分');
+  h += renderVerdictReview();
+  h += '</section>';
   h += lineHead('\u5386\u53f2\u62a5\u544a\u65f6\u95f4\u7ebf', 'Report Timeline');
   h += '<div class="tl" id="tl">';
   DATA.historyIndex.forEach(function(e){

@@ -399,7 +399,9 @@ const marketRegime = (() => {
   const m = r.match(/合成 [^·]+· (.+)$/);
   return m ? m[1] : r;
 })();
-snapshot.regime = twoStageRegime(snapshot.scorecard, marketRegime);
+// 架构决策（2026-10-27）：合成总分不再进入主论断。regime 只描述市场结果，
+// 六维分项在总览以雷达呈现；composite 仅留作历史追踪字段。
+snapshot.regime = marketRegime;
 snapshot.triggeredAlerts = evaluateRules(snapshot)
   .filter((r) => r.triggered)
   .map((r) => ({
