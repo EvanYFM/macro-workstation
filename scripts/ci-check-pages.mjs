@@ -143,7 +143,9 @@ if(payloadAll.snapshot&&payloadAll.snapshot.chinaMacro&&(payloadAll.snapshot.chi
   const cnCards=(rendered.match(/class="cn-card"/g)||[]).length;
   assert(cnCards>=4,);
   assert(rendered.includes("以原始发布方为准"),"china view must disclose that Eastmoney is a relay source");
-  assert(rendered.includes("第二步"),"not-yet-wired items (industry/FAI/LPR) must be disclosed, not silently omitted");
+  // 未接入项必须显式披露（文案随接入进度变化，故只断言「未接入」与其具体项）
+  assert(rendered.includes("未接入"),"not-yet-wired items must be disclosed, not silently omitted");
+  assert(/未接入：.*LPR/.test(rendered),"LPR must be named among the not-yet-wired items");
 }
 if(payloadAll.snapshot&&payloadAll.snapshot.cipBasis){
   assert(rendered.includes("离岸美元基差"),"CIP basis data present but section missing");
