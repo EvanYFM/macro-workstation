@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "lastRunAt": "2026-10-28T03:57:59.920Z",
+  "lastRunAt": "2026-10-28T23:05:08.209Z",
   "lastCheckedAt": {
     "market_daily": "2026-09-09T08:43:21.397Z",
     "daily": "2026-09-09T08:43:21.397Z",
     "weekly": "2026-09-09T08:43:21.397Z",
-    "event": "2026-10-28T03:57:59.920Z"
+    "event": "2026-10-28T23:05:08.209Z"
   },
   "lastSelection": {
     "scope": "all",
@@ -78,34 +78,34 @@
     "quarterly": "manual_verification_required",
     "gdpnow": "updated",
     "fedMeetings": "updated",
+    "macro.realConsumption": "updated",
+    "macro.initialClaims4w": "updated",
     "macro.nfp": "updated",
     "macro.jolts": "updated",
-    "macro.unemployment": "updated",
-    "macro.initialClaims4w": "updated",
-    "macro.pce": "updated",
-    "macro.realConsumption": "updated",
-    "macro.cpi": "updated",
     "macro.mfgSurvey": "updated",
+    "macro.pce": "updated",
+    "macro.unemployment": "updated",
     "macro.cpiBreakdown": "updated",
+    "macro.cpi": "updated",
     "ism": "retired",
     "event": "updated"
   },
   "lastAttemptAt": {
-    "market_daily": "2026-10-28T03:57:59.920Z",
-    "daily": "2026-10-28T03:57:59.920Z",
-    "weekly": "2026-10-28T03:57:59.920Z",
-    "monthly": "2026-10-28T03:57:59.920Z",
-    "quarterly": "2026-10-28T03:57:59.920Z",
-    "event": "2026-10-28T03:57:59.920Z"
+    "market_daily": "2026-10-28T23:05:08.209Z",
+    "daily": "2026-10-28T23:05:08.209Z",
+    "weekly": "2026-10-28T23:05:08.209Z",
+    "monthly": "2026-10-28T23:05:08.209Z",
+    "quarterly": "2026-10-28T23:05:08.209Z",
+    "event": "2026-10-28T23:05:08.209Z"
   },
   "lastSuccessAt": {
-    "event": "2026-10-28T03:57:59.920Z"
+    "event": "2026-10-28T23:05:08.209Z"
   },
   "retryAfter": {
-    "market_daily": "2026-10-28T04:57:59.920Z",
-    "daily": "2026-10-28T04:57:59.920Z",
-    "weekly": "2026-10-28T04:57:59.920Z",
-    "monthly": "2026-10-28T04:57:59.920Z",
-    "quarterly": "2026-10-29T03:57:59.920Z"
+    "market_daily": "2026-10-29T00:05:08.209Z",
+    "daily": "2026-10-29T00:05:08.209Z",
+    "weekly": "2026-10-29T00:05:08.209Z",
+    "monthly": "2026-10-29T00:05:08.209Z",
+    "quarterly": "2026-10-29T23:05:08.209Z"
   }
 }
