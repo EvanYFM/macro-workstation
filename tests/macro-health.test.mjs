@@ -140,6 +140,29 @@ test('ISM extracts year and correct headline, never a subindex',()=>{
   const p=parseIsm('<h1>Services PMI® at 55.4%</h1><h2>August 2026 ISM® Services PMI® Report</h2><p>New Orders 60.9</p>','Services');assert.equal(p.value,55.4);assert.equal(p.period,'2026-08');
 });
 
+test('a meeting awaiting its pricing window is scheduled, not fresh or stale',()=>{
+  // 12-09 is six weeks out: no far contract is wired, so there is no probability
+  // to report. Filing it under `fresh` overstates coverage, and once the 1.5-day
+  // pricing window ages out a deliberate "window not open" turns into a stale
+  // alarm the reader learns to ignore. Only probabilityBasis is reliable here:
+  // the upstream guard can return before healthStatus is stamped (2026-10-28).
+  const reg={sources:[{id:'policy.fedMeetings',frequency:'event'}],frequencies:{event:{freshnessDays:45}}};
+  const s={fedMeetings:[
+    {decisionDate:'2026-10-28',dataDate:'2026-10-28T00:00:00Z'},
+    {decisionDate:'2026-12-09',dataDate:'2026-10-27',probabilityBasis:'awaiting_window',displayProbability:'—'},
+  ]};
+  const h=assessSnapshot(s,reg,'2026-10-28T03:05:00Z');
+  const later=h.records.find(r=>r.id==='2026-12-09');
+  assert.equal(later.health,'scheduled');
+  assert.equal(later.reason,'未到定价窗口（决议前 14 天起自算）');
+  assert.equal(h.counts.scheduled,1);
+  assert.equal(s.fedMeetings[1].healthStatus,'scheduled');
+  // Neither stale nor missing: the header must not charge it against freshness.
+  assert.equal(h.counts.stale,0);
+  assert.equal(h.counts.missing,0);
+  assert.equal(s.staleCount,0);
+});
+
 test('a concluded FOMC meeting is resolved, never a stale alarm',()=>{
   // The 1.5-day policy window exists to police the *pricing* of an upcoming
   // decision. Once the decision date has passed the outcome is a fact and will
@@ -163,6 +186,8 @@ test('a concluded FOMC meeting is resolved, never a stale alarm',()=>{
   // An upcoming meeting keeps the normal pricing window (a fresh quote is
   // fresh; only a quote left untouched for 2+ days flips to stale).
   assert.equal(h.records.find(r=>r.id==='2026-10-28').health,'stale');
-  // On the decision date itself the meeting is already concluded.
-  assert.equal(assessSnapshot({fedMeetings:[{decisionDate:'2026-10-22',dataDate:'2026-10-21T18:10:00+08:00'}]},reg,'2026-10-22T02:00:00Z').records[0].health,'resolved');
+  // On the decision date itself the meeting is still pricing until the
+  // statement is out (14:00 ET ≈ 18:00–19:00Z); from 20:00Z it is a fact.
+  assert.equal(assessSnapshot({fedMeetings:[{decisionDate:'2026-10-22',dataDate:'2026-10-21T18:10:00+08:00'}]},reg,'2026-10-22T02:00:00Z').records[0].health,'fresh');
+  assert.equal(assessSnapshot({fedMeetings:[{decisionDate:'2026-10-22',dataDate:'2026-10-21T18:10:00+08:00'}]},reg,'2026-10-22T21:00:00Z').records[0].health,'resolved');
 });

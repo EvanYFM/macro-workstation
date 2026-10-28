@@ -179,6 +179,14 @@ assert(rendered.includes("未来两次会议定价"),"monetary page must title t
 // 只按会议卡片计数判断（不要用日期字符串：复盘时间线里也会出现历史日期，会误伤）
 const fedRows=(rendered.match(/class="fedrow"/g)||[]).length;
 assert(fedRows>0&&fedRows<=2,`one or two upcoming FOMC meetings must render (got ${fedRows})`);
+// 窗口未开的会议必须是 scheduled，且不得带概率（2026-10-28：Guard A 提前 return 时
+// 远端会议被漏标，退化成 fresh，次日会被 1.5 天窗口判成 stale 假告警）
+{
+  const snapObj=JSON.parse(snap[1]).snapshot;
+  const awaiting=(snapObj.fedMeetings||[]).filter((m)=>m.probabilityBasis==="awaiting_window");
+  assert(awaiting.every((m)=>m.healthStatus==="scheduled"&&m.displayProbability==="—"),
+    `meetings awaiting the pricing window must stay scheduled without a probability: ${awaiting.map((m)=>`${m.decisionDate}:${m.healthStatus}/${m.displayProbability}`).join(", ")}`);
+}
 
 /* Day 9：10Y 利率三分解（Fisher + 期限溢价层 + 三因子代理）。 */
 const rrRows=(rendered.match(/class="rr-row"/g)||[]).length;

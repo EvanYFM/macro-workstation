@@ -98,9 +98,31 @@ async function updateCmeFedPricing() {
   const d = new Date(next.decisionDate + "T12:00:00Z");
   const daysToMeeting = Math.round((d - new Date()) / 86_400_000);
 
+  // 其余未来会议：不在 14 天自算窗口内，不给概率（ZQ 主连尚未锚定该会议月）。
+  // 标 scheduled 而不是 stale/manual：既不是「数据过期」，也不是「需要人工核验」，
+  // 而是「定价窗口未开」——决议前 14 天会自动接管，不需要人介入。
+  // 必须在 Guard A/B 之前执行：两处都可能在近端会议被拦下时提前 return，
+  // 若标记放在函数尾部，近端被拦当天远端会议就会丢失 scheduled 状态
+  // （2026-10-28 事故：12-09 退化为 fresh，明天会被 1.5 天窗口判成 stale）。
+  for (const later of meetings.slice(1)) {
+    const laterDays = Math.round((new Date(later.decisionDate + 'T12:00:00Z') - new Date()) / 86_400_000);
+    const windowStart = new Date(Date.parse(later.decisionDate + 'T12:00:00Z') - FOMC_SELF_CALC_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
+    later.status = 'scheduled';
+    later.healthStatus = 'scheduled';
+    later.probabilityBasis = 'awaiting_window';
+    later.displayProbability = '—';
+    later.dataDate = new Date().toISOString().slice(0, 10);
+    later.interpretation = laterDays > 0
+      ? `决议尚有 ${laterDays} 天：${windowStart} 起进入自算窗口（决议前 ${FOMC_SELF_CALC_WINDOW_DAYS} 天，ZQ 主连届时锚定 ${later.decisionDate.slice(0, 7)} 月）；现在不给概率，避免用未锚定的主连推算。`
+      : '该会议已过定价窗口，等待核验。';
+    later.source = { label: 'CME FedWatch（待窗口内自算）', url: 'https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html' };
+  }
+
   // Guard A — a freshly verified official FedWatch value always wins, so the
   // verified line is not churned by futures noise the same week it was checked.
-  const isVerified = next.source?.label?.includes("核验") || next.source?.label?.includes("FedWatch");
+  // 「自算」标签不算核验值：它自身就是期货推导的近似，若被当成官方核验会冻结重算
+  // （2026-10-28 事故：10-26 自算 77.5% 因标签含 FedWatch 被锁在决议日不再更新）。
+  const isVerified = next.source?.label?.includes("核验") || (next.source?.label?.includes("FedWatch") && !next.source?.label?.includes("自算"));
   const verifiedAgeDays = next.checkedAt ? (Date.now() - new Date(next.checkedAt).getTime()) / 86_400_000 : Infinity;
   if (isVerified && verifiedAgeDays < FOMC_VERIFIED_FRESH_DAYS) {
     snapshot.fedPricingStatus = {
@@ -256,25 +278,8 @@ async function updateCmeFedPricing() {
     checkedAt: new Date().toISOString(), source: CME_FED_SOURCE, confidence: "中",
     interpretation: `基于 30 天联邦基金期货（ZQ 最新 ${price.toFixed(3)}，隐含月均 EFFR ${implied.toFixed(3)}%）按 FedWatch 算法自算（决议前 ${FOMC_SELF_CALC_WINDOW_DAYS} 天窗口内，主连锚定会议月）：最可能区间 ${modal.lower.toFixed(2)}–${modal.upper.toFixed(2)}%，概率 ${modal.probability.toFixed(1)}%。pre 决议日按当前区间中点 ${mid.toFixed(3)}% 近似，现货参考 ${effrSource}。`,
   });
-  // Farther meetings: no far-contract feed is wired, so keep prior data but
-  // mark manual instead of implying freshness — unless the farther meeting
-  // carries a verified official value, which we leave untouched.
-  // 其余未来会议：不在 14 天自算窗口内，不给概率（ZQ 主连尚未锚定该会议月）。
-  // 标 scheduled 而不是 stale/manual：既不是「数据过期」，也不是「需要人工核验」，
-  // 而是「定价窗口未开」——决议前 14 天会自动接管，不需要人介入。
-  for (const later of meetings.slice(1)) {
-    const laterDays = Math.round((new Date(later.decisionDate + 'T12:00:00Z') - new Date()) / 86_400_000);
-    const windowStart = new Date(Date.parse(later.decisionDate + 'T12:00:00Z') - FOMC_SELF_CALC_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
-    later.status = 'scheduled';
-    later.healthStatus = 'scheduled';
-    later.probabilityBasis = 'awaiting_window';
-    later.displayProbability = '—';
-    later.dataDate = new Date().toISOString().slice(0, 10);
-    later.interpretation = laterDays > 0
-      ? `决议尚有 ${laterDays} 天：${windowStart} 起进入自算窗口（决议前 ${FOMC_SELF_CALC_WINDOW_DAYS} 天，ZQ 主连届时锚定 ${later.decisionDate.slice(0, 7)} 月）；现在不给概率，避免用未锚定的主连推算。`
-      : '该会议已过定价窗口，等待核验。';
-    later.source = { label: 'CME FedWatch（待窗口内自算）', url: 'https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html' };
-  }
+  // Farther meetings are labelled `scheduled` at the top of this function —
+  // before Guard A/B can return — so the label survives a refused near meeting.
   snapshot.fedPricingStatus = { provider: CME_FED_SOURCE.label, status: "updated", checkedAt: new Date().toISOString() };
   auditResults.fedMeetings = "updated";
 }

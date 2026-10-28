@@ -78,15 +78,22 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
     // decision), which trains the reader to ignore the health panel. Resolved
     // meetings are labelled `resolved` and excluded from stale/missing counts.
     if(category==='policy') limit=1.5;
-    const resolved = category==='policy' && item.decisionDate && item.decisionDate <= new Date(now).toISOString().slice(0,10);
-    // 已排期但未到定价窗口的会议：不是过期数据，是「窗口未开」，不能计 stale
-    const awaitingWindow = category==='policy' && item.healthStatus === 'scheduled';
+    // 只在决议真正公布后才算 closed：声明 14:00 ET = 18:00Z（夏令）/19:00Z（冬令）。
+    // 原先只比日期，导致决议日 00:00Z 起就把当天会议写成「决议落地」——
+    // 2026-10-28 页面在声明前 7 小时宣称已落地。20:00Z 是季节无关的上界，
+    // 日更（北京时间 07:00 ≈ 23:00Z）仍能在当晚结清，成本只是当天多留一行「窗口内」。
+    const decidedAtMs = category==='policy' && item.decisionDate ? Date.parse(item.decisionDate+'T20:00:00Z') : NaN;
+    const resolved = Number.isFinite(decidedAtMs) && new Date(now).getTime() >= decidedAtMs;
+    // 已排期但未到定价窗口的会议：不是过期数据，是「窗口未开」，不能计 stale。
+    // 三个信号任一命中即认：本轮写出的 healthStatus/status，或数据层留下的
+    // probabilityBasis=awaiting_window（上游被 Guard 提前 return 时的兜底）。
+    const awaitingWindow = category==='policy' && (item.healthStatus === 'scheduled' || item.status === 'scheduled' || item.probabilityBasis === 'awaiting_window');
     const releaseOverdue = item.nextExpectedRelease && now > Date.parse(item.nextExpectedRelease)+86400000;
     const missing = !date || item.displayValue==='—' || (item.value===null && !item.displayValue);
     const failed = item.lastAttemptStatus==='failed' || (category==='policy' && snapshot.fedPricingStatus?.status==='failed');
     const manual = ['manual','manual_verification_required'].includes(item.lastAttemptStatus);
     const status = resolved ? 'resolved' : awaitingWindow ? 'scheduled' : missing ? 'missing' : !Number.isFinite(age) || age < -1 || age>limit || releaseOverdue ? 'stale' : 'fresh';
-    const health = resolved ? 'resolved' : failed ? 'failed' : missing ? 'missing' : status==='stale' ? 'stale' : manual ? 'manual' : 'fresh';
+    const health = resolved ? 'resolved' : awaitingWindow ? 'scheduled' : failed ? 'failed' : missing ? 'missing' : status==='stale' ? 'stale' : manual ? 'manual' : 'fresh';
     item.status=status; item.healthStatus=health;
     item.lag=health==='resolved'?'会议已闭幕，决议结果已落定':health==='scheduled'?'未到定价窗口（决议前 14 天起自算）':health==='failed'?'最近采集失败；保留原值':health==='missing'?'未接入':health==='stale'?'超过观察时效，请核验发布':health==='manual'?'待人工核验':'窗口内可用，非实时承诺';
     rows.push({key:source?.id || category+'.'+id,id,name:item.name || 'FOMC '+id,category,frequency,date:date||null,status,health,source:item.source,reason:item.lag});
@@ -96,10 +103,10 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
   add((snapshot.macroPulse||[]).flatMap(g=>g.metrics||[]),'macro');
   add(snapshot.treasuryObservations,'treasury');add(snapshot.fedMeetings,'policy');
   // One source displayed twice counts once; retain the worse state.
-  const rank={fresh:0,resolved:0,manual:1,stale:2,missing:3,failed:4}; const unique=new Map();
+  const rank={fresh:0,resolved:0,scheduled:1,manual:1,stale:2,missing:3,failed:4}; const unique=new Map();
   rows.forEach(r=>{const key=r.category==='policy'?r.key+'.'+r.id:r.id;const old=unique.get(key);if(!old || rank[r.health]>rank[old.health])unique.set(key,r);});
-  const records=[...unique.values()];const counts={fresh:0,stale:0,missing:0,failed:0,manual:0};records.forEach(r=>{if(r.health!=='resolved')counts[r.health]++;});
-  snapshot.staleCount=records.filter(r=>r.health!=='fresh'&&r.health!=='resolved').length;
+  const records=[...unique.values()];const counts={fresh:0,stale:0,missing:0,failed:0,manual:0,scheduled:0};records.forEach(r=>{if(r.health!=='resolved')counts[r.health]++;});
+  snapshot.staleCount=records.filter(r=>!['fresh','resolved','scheduled'].includes(r.health)).length;
   for(const group of snapshot.macroPulse||[]) {
     const metrics=group.metrics||[];
     const off=metrics.filter(m=>m.healthStatus&&m.healthStatus!=='fresh');

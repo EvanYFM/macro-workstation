@@ -251,7 +251,7 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .hbar{display:flex;height:10px;margin-top:14px;border:1px solid var(--line)}
 .hbar span{display:block;height:100%}
 .hbar .f{background:var(--down)} .hbar .s{background:#b3862a}
-.hbar .m{background:var(--gray)} .hbar .a{background:var(--up)}
+.hbar .m{background:var(--gray)} .hbar .a{background:var(--up)} .hbar .p{background:#6b7f92}
 .hlegend{display:flex;gap:16px;margin-top:10px;font-size:11.5px;color:var(--gray);flex-wrap:wrap}
 .hlegend b{font-weight:400;color:var(--charcoal)}
 .stale-list{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:12px;color:var(--gray);line-height:2}
@@ -1245,16 +1245,18 @@ function renderTgPanel(){
 }
 function renderHealthBox(){
   var c = HEALTH.counts;
-  var total = Math.max(1, c.fresh + c.stale + c.missing + c.failed + c.manual);
+  var sched = c.scheduled || 0;
+  var total = Math.max(1, c.fresh + c.stale + c.missing + c.failed + c.manual + sched);
   var pct = function(n){ return (100 * n / total).toFixed(1) + '%'; };
   var stale = HEALTH.records.filter(function(r){ return r.health === 'stale'; });
   var missing = HEALTH.records.filter(function(r){ return r.health === 'missing'; });
   var staleNames = stale.slice(0, 8).map(function(r){ return r.name; }).join('、') + (stale.length > 8 ? ' 等' + stale.length + '项' : '');
   var missingNames = missing.slice(0, 4).map(function(r){ return r.name; }).join('、') + (missing.length > 4 ? ' 等' + missing.length + '项' : '');
   var h = '<div class="health-box"><h3>数据健康<span class="en">DATA HEALTH</span></h3>';
-  h += '<div class="hbar"><span class="f" style="width:' + pct(c.fresh) + '"></span><span class="s" style="width:' + pct(c.stale) + '"></span><span class="m" style="width:' + pct(c.missing + c.failed) + '"></span></div>';
+  h += '<div class="hbar"><span class="f" style="width:' + pct(c.fresh) + '"></span><span class="s" style="width:' + pct(c.stale) + '"></span><span class="m" style="width:' + pct(c.missing + c.failed) + '"></span><span class="p" style="width:' + pct(sched) + '"></span></div>';
   h += '<div class="hlegend"><span>可用 <b>' + c.fresh + '</b></span><span>过期 <b>' + c.stale + '</b></span>'
-    + '<span>缺失' + (c.failed ? '/失败' : '') + ' <b>' + (c.missing + c.failed) + '</b></span><span>待核验 <b>' + c.manual + '</b></span></div>';
+    + '<span>缺失' + (c.failed ? '/失败' : '') + ' <b>' + (c.missing + c.failed) + '</b></span><span>待核验 <b>' + c.manual + '</b></span>'
+    + (sched ? '<span>待定价 <b>' + sched + '</b></span>' : '') + '</div>';
   if (stale.length) h += '<div class="stale-list"><b>过期 ' + stale.length + ' 项：</b>' + esc(staleNames) + '</div>';
   if (missing.length) h += '<div class="stale-list"><b>缺失 ' + missing.length + ' 项：</b>' + esc(missingNames) + '</div>';
   h += '<div class="stale-list">按各指标观察期与频率核验；最近检查 ' + esc(S.asOf) + '，此时间不代表全站成功更新。</div>';
