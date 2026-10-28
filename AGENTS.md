@@ -23,7 +23,7 @@
 
 - `scripts/` 数据管线（update-daily / update-low-frequency / build-static / ci-check-pages / publish-pages / futu-quote / snapshot-health）；`public/data/` 数据产物（latest.json + history/ 归档）；`garden/index.html` 前端源（单文件）；`docs/` 运维文档；`config/` 密钥与源注册（fred_api_key.txt 等已 gitignore）。
 - 双仓架构：本仓为唯一真相源，公开仓只含构建产物、禁止直接修改。
-- `tests/` 单测（`npm test`，当前 95 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
+- `tests/` 单测（`npm test`，当前 96 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
   `snapshot-text` / `event-calendar` / `snapshot-report` / `aggregate-trends` / `scorecard`。
 
 ## 当前状态
@@ -142,6 +142,12 @@
     须手工走 REST Git Data API，且内容必须取自**已提交 blob** 以保留 LF 规范化（详见 `docs/data-update-guide.md`）。
 - 2026-09-15：dataHealth fresh 38/stale 10；FOMC 概率用 CME ZQ=F 自算（Yahoo 拦 curl 时走 retained 保留逻辑）；run-manifest 增加 snapshotDates/snapshotCount 字段。
 - 待办：
+  - **scorecard「制造业 PMI」量纲错配（2026-10-29 发现，未修，待定标定）**：`a2e37f5` 把 ISM 退役、
+    改用 NY + Philly 联储扩散指数均值（`extractMetricInputs` 取 25.50/20.90 → 23.2，0 为荣枯线），
+    但 `scoreReal` 的分档仍是 ISM 标度（45/48/52/56，50 为荣枯线）→ 23.2 被判 −2「制造业明显收缩」，
+    与同页 macroPulse 的「制造业景气 25.50 / 20.90」自相矛盾。属**方向反转**，不是文案问题。
+    修法需重定扩散指数分档（建议 0 为中性、±5/±15 为偏强偏弱），由小马确认后再改；改前 `npm test` 的
+    fixture 仍是 ISM 标度 55.6，测不出该错配。
   - ~~`sofr3m` 是否切 `US.SR3main`~~ —— **2026-09-20 已核对，结论：不切**。富途 `US.SR3main`(DEC6) = 95.68 → 隐含 4.32%，同时点即期 Term SOFR 3M = 4.023%，**差 29.7bp**。差值来自合约时间窗不同（DEC6 定价 2026-12 起三个月前瞻 vs 即期定 2026-09 起三个月），本身是政策路径信息。切换会把前瞻利率塞进即期口径字段，禁止。
   - ~~H.8 银行信用脉冲~~ —— **2026-09-21 已接入** `bankCredit`（FRED `TOTBKCR`）。
   - ~~ISM 服务业缺失~~ —— **2026-09-21 已用 `usServicesPmi`（S&P Global）补位**；`ismMfg`/`ismServices` 仍标 manual，因 ISM 无免费脚本源，只能在发布日人工录入。
