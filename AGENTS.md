@@ -4,7 +4,8 @@
 
 ## 怎么跑
 
-- 每日数据更新（标准 SOP）：`node scripts/update-data.mjs --scope=all`，完整流程与异常判读见 `docs/data-update-guide.md`（必读）。
+- 数据更新（标准 SOP）：`node scripts/update-data.mjs --scope=all`，完整流程与异常判读见 `docs/data-update-guide.md`（必读）。
+  **节奏：每周日 21:00（北京时间）周更一次**（2026-10-29 起由日更改为周更；此前为周二至周六 07:00）。
 - 构建静态站：`node scripts/build-static.mjs` → 产物在 `dist/pages`。
 - 发布：`npm run publish`（garden 单轨，React 轨道已于 2026-10-03 退役）；publish-pages.mjs 被本机 safe-delete shim 拦截时用手动镜像（保护 `.github/`）。
 
