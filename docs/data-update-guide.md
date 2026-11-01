@@ -111,6 +111,7 @@ WorkBuddy 会话内可直接调金融机构连接器取数，绕开脚本抓取�
 | 现象 | 定性 | 处理 |
 | --- | --- | --- |
 | `Yahoo xxx: 403` 后跟 `used ... realtime fallback` | 正常（国内网络） | 无需处理；若 fallback 也失败才需要排查 |
+| 周末/节假日跑批时，科创50/恒生科技/USDCNH 的 `dataDate` 显示**当天**但值实为上一交易日收盘 | **已知缺陷（2026-11-01 登记待修）**：腾讯字段 30 返回 `20261030161412`（沪深）与 `2026/10/30 16:08:32`（港股）两种格式，`asDate()` 都解析不了 → 落回 `today`；新浪 `fx_*` 无日期字段同理。不影响数值，但会让这 3 项「假新鲜」 | 不要在周末把这三项当实时读数引用；修法见 AGENTS.md 待办 |
 | `FRED API xxx failed, falling back to graph CSV` | 降级运行 | 单次出现可忽略；持续出现检查 key 与网络 |
 | OAS/SOFR 指标 stale 但 `lastAttemptStatus=updated` | 数据发布时效 | 等官方下一天发布，勿重跑硬刷 |
 | ISM 项 `manual_verification_required` | 设计行为 | 月度人工核验后更新数值 |

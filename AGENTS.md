@@ -29,6 +29,12 @@
 
 ## 当前状态
 
+- 2026-11-01（周更首轮，全量发布完成）：源仓 `0dec1ee` → 公开仓 `5bae34c`，线上 asOf `2026-11-01T21:03:03+08:00`、manifest latestDate `2026-11-01`、snapshotCount 22（与 history 份数一致）。
+  - 采集 `status=partial`（11 warnings，全部已知回退：科创50/恒生科技/USDCNH → 腾讯/新浪；SR3=F → global-rates 即期 Term SOFR 3M；1Y swap → 12M Term SOFR 代理）；`spPmi`/`ism` 输出 `retired` 属设计。
+  - 数据健康 fresh 50 / stale 1（continuingClaims）/ missing 0 / **failed 0**（KOSPI 双源恢复）/ manual 1 / scheduled 1，另 resolved 2。
+  - 六维 -1/-1/0/0/-1/0，合成 -0.5（中性）；反证 1 条（黄金 vs 实际利率，tips10 2.60%）；events 7 条全 official（窗口合并，较日更时的 9 条减少属设计）；fiscalPulse 2026-09 赤字 $26.9bn；CIP -117bp @10-30（6EZ26.CME）。
+  - FOMC：10-28 resolved（自算）、12-09 scheduled 无概率（`awaiting_window`，自算窗口 2026-11-25 打开，周更下最早 11-29 跑批才可能接管）。
+  - `npm test` 96/96 + `check:pages` OK；CI site-check / verified-pages 均 success；线上首读为 CDN 旧值（10-29），约 2 分钟后复查即新。
 - 2026-10-26（Day 9 实际利率拆解）：货币政策页新增「10Y 利率三分解」，纯函数在 `scripts/real-rate.mjs`。
   - **第一层（精确）**：Fisher 恒等 名义 = 实际(TIPS) + BEI，三行 × 日/周/月窗口差 + **恒等校验**（名义−实际−BEI，>5bp 报警）；
     归因规则显式可审（噪音阈值 5bp、主导倍数 1.5）：实际主导 / 通胀预期主导 / 双驱动 / 相互抵消 / 噪音区，每种附传导含义。
@@ -143,6 +149,18 @@
     须手工走 REST Git Data API，且内容必须取自**已提交 blob** 以保留 LF 规范化（详见 `docs/data-update-guide.md`）。
 - 2026-09-15：dataHealth fresh 38/stale 10；FOMC 概率用 CME ZQ=F 自算（Yahoo 拦 curl 时走 retained 保留逻辑）；run-manifest 增加 snapshotDates/snapshotCount 字段。
 - 待办：
+  - **实时回退的 dataDate 解析失败，周末产出「假新鲜」（2026-11-01 周更发现，未修）**：`update-daily-data.mjs` 的
+    `cnQuote()` 用 `asDate(fields[30]) ?? today` 取腾讯会话时间戳，但腾讯实际返回两种格式——
+    沪深 `20261030161412`（14 位紧凑）、港股 `2026/10/30 16:08:32`（斜杠分隔），`asDate()` 两种都解析不了，
+    静默落回 `today`。实测 2026-11-01（周日）科创板/恒生科技 dataDate 被写成 11-01，值其实是 10-30 收盘。
+    USDCNH 同理：新浪 `fx_*` 序列**没有日期字段**，`fields[12]` 恒 undefined → 恒取 today。
+    后果：这 3 项在周末/节假日显示 fresh 且日期当天，等于把上周五收盘伪装成实时（fresh 计数虚高）。
+    修法：`asDate()` 增加 `YYYYMMDDHHMMSS` 与 `YYYY/MM/DD HH:MM:SS` 两个分支；FX 无日期字段的项
+    应改用「上一交易日」推导而非 today。**改后日期口径会变（这 3 项 dataDate 后退到 10-30），属语义变更，先由小马确认再动**。
+  - **判断检验（verdict-review）未接入管线，样本池冻结（2026-11-01 发现）**：`scripts/run-verdict-review.mjs` 是
+    独立脚本，`update-data.mjs` 不调用、`package.json` 无对应 npm script，只有 `build-static` 读取该 JSON。
+    结果 `public/data/verdict-review.json` 停在 `generatedAt 2026-10-27`（9 样本 / 7 命中 / 77.8%），
+    周更后 horizon=5 份快照 ≈ 5 周，样本永远不增长。是否每次发布前自动重算（会改变线上命中率数字）需小马定。
   - **scorecard「制造业 PMI」量纲错配（2026-10-29 发现，未修，待定标定）**：`a2e37f5` 把 ISM 退役、
     改用 NY + Philly 联储扩散指数均值（`extractMetricInputs` 取 25.50/20.90 → 23.2，0 为荣枯线），
     但 `scoreReal` 的分档仍是 ISM 标度（45/48/52/56，50 为荣枯线）→ 23.2 被判 −2「制造业明显收缩」，
