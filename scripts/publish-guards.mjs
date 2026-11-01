@@ -17,7 +17,16 @@ export async function validatePublicTree(root){
   }
  }}await walk(root);
 }
-export function assertHistory(previous,next){
+export function assertHistory(previous,next,{allowLatestDateRegression}={}){
  for(const date of previous.historyDates||[])if(!(next.historyDates||[]).includes(date))throw new Error("Publishing would remove history: "+date);
- if(previous.latestDate&&next.latestDate<previous.latestDate)throw new Error("Publishing would move data backward");
+ if(previous.latestDate&&next.latestDate<previous.latestDate){
+  // Correcting an already-published snapshot can legitimately move the
+  // observation label backward (2026-11-01: a date-parsing bug stamped the run
+  // date on Friday's closes, so fixing it takes latestDate 11-01 → 10-30 while
+  // the data itself only gets more accurate). The operator must name the exact
+  // previous value, so a blind retry, a stale build or a genuine rollback still
+  // fails here — this is not a switch that silences the check.
+  if(allowLatestDateRegression!==previous.latestDate)throw new Error("Publishing would move data backward");
+  console.warn(`[publish-guards] latestDate ${previous.latestDate} -> ${next.latestDate} allowed by operator override`);
+ }
 }

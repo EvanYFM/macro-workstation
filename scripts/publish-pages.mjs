@@ -74,7 +74,7 @@ async function main() {
   assertClean(git(publicDir,"status","--porcelain","--untracked-files=all","--ignored"));
   await validatePublicTree(publicDir);
   if(await exists(path.join(publicDir,"run-manifest.json"))){
-    assertHistory(JSON.parse(await readFile(path.join(publicDir,"run-manifest.json"),"utf8")),JSON.parse(await readFile(path.join(pagesDir,"run-manifest.json"),"utf8")));
+    assertHistory(JSON.parse(await readFile(path.join(publicDir,"run-manifest.json"),"utf8")),JSON.parse(await readFile(path.join(pagesDir,"run-manifest.json"),"utf8")),{allowLatestDateRegression:process.env.PUBLISH_LATEST_DATE_CORRECTION});
   }
   // 2. Mirror: remove everything except repo housekeeping files, then copy the fresh build.
   //    .gitignore must be preserved: it is not part of dist/pages, so the mirror would delete

@@ -24,7 +24,7 @@
 
 - `scripts/` 数据管线（update-daily / update-low-frequency / build-static / ci-check-pages / publish-pages / futu-quote / snapshot-health）；`public/data/` 数据产物（latest.json + history/ 归档）；`garden/index.html` 前端源（单文件）；`docs/` 运维文档；`config/` 密钥与源注册（fred_api_key.txt 等已 gitignore）。
 - 双仓架构：本仓为唯一真相源，公开仓只含构建产物、禁止直接修改。
-- `tests/` 单测（`npm test`，当前 101 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
+- `tests/` 单测（`npm test`，当前 102 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
   `snapshot-text` / `event-calendar` / `snapshot-report` / `aggregate-trends` / `scorecard`。
 
 ## 当前状态
@@ -162,7 +162,7 @@
     **副作用需知**：周末跑批的 `latestDate` 自此落在上一交易日（2026-11-01 实测 10-30），不再等于跑批日 —— 这是
     「观察日期」语义的修正，不是缺数据；同日重跑必须删当日 `history/*.json` 与 `reports/*.md` 并回退 `latest.json`，
     否则旧的「当天」戳会把新观测判成更旧（`makeInstrument` 的棘轮守卫生效）。
-    测试：`tests/quote-date.test.mjs`（5 项），总数 96 → 101。
+    测试：`tests/quote-date.test.mjs`（5 项）+ `data-integrity` 倒退例外 1 项，总数 96 → 102。
   - ~~**判断检验（verdict-review）未接入管线，样本池冻结**~~ —— **2026-11-01 已接入**：`update-data.mjs` 在归档后调用
     `run-verdict-review.mjs`（与 `aggregate-trends` 并列），`npm run publish` 前置为
     `verdict:review && npm test && publish-pages`，另加 `verdict:review` npm script。首次自动重算：9/7/77.8%（10-27 冻结值）

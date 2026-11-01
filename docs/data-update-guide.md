@@ -24,7 +24,7 @@ node scripts/update-data.mjs --scope=all # 强制全量
 1. `UPDATE_RESULT=...` 输出：`updated` 为佳；`partial` 时逐条看 console.warn 的 `Xxx fallback failed` / `FRED ... unavailable` 行。
 2. `public/data/latest.json` 的 `dataHealth.counts`：fresh 应 ≥ 48（58 项总量，2026-09-21 基线为 50）；对照 `dataHealth.records` 中非 fresh 项逐个判断（见第四节）。**不要为了提高 fresh 数去改阈值或补数据**——阈值代表"来源是否还有机会再发布一次"，改它只是自欺。
 3. 行情部分抽查 2–3 项的 `dataDate` 是否为最近交易日。
-4. `npm test` 必须全绿（当前 101 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
+4. `npm test` 必须全绿（当前 102 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
    `run-verdict-review.mjs`（日志出现 `[verdict-review] samples=…`），`npm run publish` 亦以前置方式再跑一次——
    判断检验样本不再冻结；周更下 horizon=5 份快照约等于 5 周，口径本身未改。
 
@@ -134,6 +134,16 @@ npm run publish      # = npm test && node scripts/publish-pages.mjs
 ```
 
 **不要绕过 `publish-pages.mjs` 直接推公开仓** —— 它自带全部发布守护：`assertTarget`（远端必须是指定公开仓）· `assertClean`（工作树必须干净）· `validatePublicTree`（公开产物白名单 + 凭证正则）· `assertHistory`（禁止历史回退）· `ci-check-pages`（DOM 级渲染断言）。手工推送会把这些全部跳过。加 `--no-push` 可只校验并本地提交、不推送。
+
+**`assertHistory` 的「数据倒退」例外（2026-11-01 新增，仅用于修正已发布的错误快照）**：`latestDate` 比线上旧时默认拒发。
+修正类重发（例如日期解析 bug 修好后 `latestDate` 从 11-01 回落 10-30）需显式点名要覆盖的旧值：
+
+```bash
+PUBLISH_LATEST_DATE_CORRECTION=2026-11-01 CODEBUDDY_SAFE_DELETE_ENABLED=0 npm run publish
+```
+
+值必须与线上 manifest 的 `latestDate` 完全一致，否则照常拒绝；历史日期保护不受影响，日志会留
+`[publish-guards] latestDate … -> … allowed by operator override` 一行。它不是总开关，别当默认参数用。
 
 **本机 safe-delete shim 拦截的绕行（2026-09-23 实测固化）**：WorkBuddy 的 node-safe-delete-shim
 会拦截脚本内批量 `fs.rm`（阈值 50 文件/回合），命中点有两处——build-static 清理 `dist/pages`
