@@ -17,5 +17,22 @@ const docs = readdirSync(historyDir)
   });
 
 const payload = { generatedAt: new Date().toISOString(), ...buildVerdictReview(docs, { horizon: 5 }) };
-writeFileSync(outPath, JSON.stringify(payload, null, 2) + '\n', 'utf8');
-console.log(`[verdict-review] samples=${payload.summary.samples} hits=${payload.summary.hits}/${payload.summary.total} hitRate=${payload.summary.hitRate}%`);
+
+// Idempotent write: `npm run publish` recomputes this every time so the sample
+// pool can never freeze, but a rewrite that only moves `generatedAt` would leave
+// the source tree dirty after each publish — and the next scheduled run's
+// `git pull --rebase` refuses a dirty tree. `generatedAt` therefore documents
+// when the *content* was last computed, not when the script last ran.
+let previous = null;
+try {
+  previous = JSON.parse(readFileSync(outPath, 'utf8'));
+} catch {
+  previous = null;
+}
+const strip = ({ generatedAt, ...rest }) => JSON.stringify(rest);
+if (previous && strip(previous) === strip(payload)) {
+  console.log(`[verdict-review] unchanged samples=${payload.summary.samples} hits=${payload.summary.hits}/${payload.summary.total}`);
+} else {
+  writeFileSync(outPath, JSON.stringify(payload, null, 2) + '\n', 'utf8');
+  console.log(`[verdict-review] samples=${payload.summary.samples} hits=${payload.summary.hits}/${payload.summary.total} hitRate=${payload.summary.hitRate}%`);
+}

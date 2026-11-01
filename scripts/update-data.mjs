@@ -115,5 +115,14 @@ if(Object.values(lastResults).some(x=>["updated","partial"].includes(x))){
   } catch (error) {
     console.error(`Trend aggregation failed: ${error.message}`);
   }
+  // Judgement check: rebuild public/data/verdict-review.json from the archived
+  // snapshots. It used to be a standalone script nobody called, so the sample
+  // pool froze at its generation date (2026-11-01 发现：停在 10-27 的 9 个样本).
+  try {
+    const verdict=await execFileAsync(process.execPath,["scripts/run-verdict-review.mjs"],{cwd:new URL("../",import.meta.url),maxBuffer:2_000_000,timeout:30_000});
+    if(verdict.stdout.trim())console.log(verdict.stdout.trim());
+  } catch (error) {
+    console.error(`Verdict review failed: ${error.message}`);
+  }
 }
 

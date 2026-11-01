@@ -8,6 +8,7 @@ import { buildScorecard, extractMetricInputs, twoStageRegime } from "./scorecard
 import { buildRealRateDecomp } from "./real-rate.mjs";
 import { buildCipProxy, contractSymbol } from "./cip-basis.mjs";
 import { fetchChinaMacro } from "./china-macro.mjs";
+import { quoteSessionDate } from "./quote-date.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -534,26 +535,30 @@ async function cnQuote(code, { market = "sina", scale = 1 } = {}) {
   // instrument failed while keeping the realtime value — a ratchet that also
   // raised a false health alarm on data that was present and current.
   const today = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" }).slice(0, 10);
-  const asDate = (text) => /(\d{4}-\d{2}-\d{2})/.exec(String(text ?? ""))?.[1] ?? null;
+  // The stamp is the quote's own session date. scripts/quote-date.mjs owns the
+  // per-market field/format matrix and the "never fall back to today" rule.
+  const sessionDate = (text) => quoteSessionDate(text, today);
   if (market === "sina") {
     // Sina realtime: GBK body. Overseas futures (hf_*): field 0=latest,
     // 7=prior settle, 12=session date. FX/global indices (fx_s*, DINIW):
-    // field 1=latest, 5=prior close, no date field.
+    // field 1=latest, 5=prior close; session date at 17 (fx_*) / 10 (DINIW)
+    // — reading field 12 there yielded undefined and silently stamped today.
     const url = `https://hq.sinajs.cn/list=${encodeURIComponent(code)}`;
     const buffer = await (await fetchWithRetry(url, { headers: { "user-agent": UA, "referer": "https://finance.sina.com.cn/" } }, 2)).arrayBuffer();
     const fields = new TextDecoder("gbk").decode(buffer).match(/="([^"]*)"/)?.[1]?.split(",") ?? [];
     const isFx = code.startsWith("fx_") || code.startsWith("DINI");
+    const stampField = code.startsWith("fx_") ? 17 : code.startsWith("DINI") ? 10 : 12;
     const latest = Number(fields[isFx ? 1 : 0]), prior = Number(fields[isFx ? 5 : 7]);
     if (!Number.isFinite(latest) || !Number.isFinite(prior)) throw new Error(`Sina ${code} quote incomplete`);
-    return { date: asDate(fields[12]) ?? today, value: latest / scale, previous: prior / scale, rows: [] };
+    return { date: sessionDate(fields[stampField]), value: latest / scale, previous: prior / scale, rows: [] };
   }
   // Tencent: GBK body, "~"-separated fields: 3=latest, 4=prior close,
-  // 30="YYYY-MM-DD HH:MM:SS" session stamp.
+  // 30=session stamp — "YYYYMMDDHHMMSS" on SH, "YYYY/MM/DD HH:MM:SS" on HK.
   const url = `https://qt.gtimg.cn/q=${encodeURIComponent(code)}`;
   const buffer = await (await fetchWithRetry(url, { headers: { "user-agent": UA, "referer": "https://gu.qq.com/" } }, 2)).arrayBuffer();
   const fields = new TextDecoder("gbk").decode(buffer).match(/="([^"]*)"/)?.[1]?.split("~") ?? [];
   if (!Number.isFinite(Number(fields[3])) || !Number.isFinite(Number(fields[4]))) throw new Error(`Tencent ${code} quote incomplete`);
-  return { date: asDate(fields[30]) ?? today, value: Number(fields[3]) / scale, previous: Number(fields[4]) / scale, rows: [] };
+  return { date: sessionDate(fields[30]), value: Number(fields[3]) / scale, previous: Number(fields[4]) / scale, rows: [] };
 }
 
 // Diagnose short histories: weekly (5 sessions) and monthly (20 sessions)

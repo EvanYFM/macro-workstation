@@ -24,7 +24,7 @@
 
 - `scripts/` 数据管线（update-daily / update-low-frequency / build-static / ci-check-pages / publish-pages / futu-quote / snapshot-health）；`public/data/` 数据产物（latest.json + history/ 归档）；`garden/index.html` 前端源（单文件）；`docs/` 运维文档；`config/` 密钥与源注册（fred_api_key.txt 等已 gitignore）。
 - 双仓架构：本仓为唯一真相源，公开仓只含构建产物、禁止直接修改。
-- `tests/` 单测（`npm test`，当前 96 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
+- `tests/` 单测（`npm test`，当前 101 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
   `snapshot-text` / `event-calendar` / `snapshot-report` / `aggregate-trends` / `scorecard`。
 
 ## 当前状态
@@ -35,6 +35,11 @@
   - 六维 -1/-1/0/0/-1/0，合成 -0.5（中性）；反证 1 条（黄金 vs 实际利率，tips10 2.60%）；events 7 条全 official（窗口合并，较日更时的 9 条减少属设计）；fiscalPulse 2026-09 赤字 $26.9bn；CIP -117bp @10-30（6EZ26.CME）。
   - FOMC：10-28 resolved（自算）、12-09 scheduled 无概率（`awaiting_window`，自算窗口 2026-11-25 打开，周更下最早 11-29 跑批才可能接管）。
   - `npm test` 96/96 + `check:pages` OK；CI site-check / verified-pages 均 success；线上首读为 CDN 旧值（10-29），约 2 分钟后复查即新。
+  - **22:25 修正重跑（同日二次发布）**：修掉实时回退日期解析（见待办）并把判断检验接入管线后重跑全量，
+    `latestDate` 由被 bug 抬到 11-01 修正为 **2026-10-30**（全部 30+ 项统一落在上一交易日），
+    六项维度与反证不变（-1/-1/0/0/-1/0、合成 -0.5、反证 1 条 tips10 2.60%），判断检验 9/7/77.8% → **12/10/83.3%**，
+    `npm test` 101/101。重跑前后必须删当日 `history/2026-11-01.json` 与两份 `reports/*2026-11-01.md` 并回退
+    `latest.json` 到上一已发布状态，否则旧「当天」戳会让新观测被判更旧。
 - 2026-10-26（Day 9 实际利率拆解）：货币政策页新增「10Y 利率三分解」，纯函数在 `scripts/real-rate.mjs`。
   - **第一层（精确）**：Fisher 恒等 名义 = 实际(TIPS) + BEI，三行 × 日/周/月窗口差 + **恒等校验**（名义−实际−BEI，>5bp 报警）；
     归因规则显式可审（噪音阈值 5bp、主导倍数 1.5）：实际主导 / 通胀预期主导 / 双驱动 / 相互抵消 / 噪音区，每种附传导含义。
@@ -149,18 +154,19 @@
     须手工走 REST Git Data API，且内容必须取自**已提交 blob** 以保留 LF 规范化（详见 `docs/data-update-guide.md`）。
 - 2026-09-15：dataHealth fresh 38/stale 10；FOMC 概率用 CME ZQ=F 自算（Yahoo 拦 curl 时走 retained 保留逻辑）；run-manifest 增加 snapshotDates/snapshotCount 字段。
 - 待办：
-  - **实时回退的 dataDate 解析失败，周末产出「假新鲜」（2026-11-01 周更发现，未修）**：`update-daily-data.mjs` 的
-    `cnQuote()` 用 `asDate(fields[30]) ?? today` 取腾讯会话时间戳，但腾讯实际返回两种格式——
-    沪深 `20261030161412`（14 位紧凑）、港股 `2026/10/30 16:08:32`（斜杠分隔），`asDate()` 两种都解析不了，
-    静默落回 `today`。实测 2026-11-01（周日）科创板/恒生科技 dataDate 被写成 11-01，值其实是 10-30 收盘。
-    USDCNH 同理：新浪 `fx_*` 序列**没有日期字段**，`fields[12]` 恒 undefined → 恒取 today。
-    后果：这 3 项在周末/节假日显示 fresh 且日期当天，等于把上周五收盘伪装成实时（fresh 计数虚高）。
-    修法：`asDate()` 增加 `YYYYMMDDHHMMSS` 与 `YYYY/MM/DD HH:MM:SS` 两个分支；FX 无日期字段的项
-    应改用「上一交易日」推导而非 today。**改后日期口径会变（这 3 项 dataDate 后退到 10-30），属语义变更，先由小马确认再动**。
-  - **判断检验（verdict-review）未接入管线，样本池冻结（2026-11-01 发现）**：`scripts/run-verdict-review.mjs` 是
-    独立脚本，`update-data.mjs` 不调用、`package.json` 无对应 npm script，只有 `build-static` 读取该 JSON。
-    结果 `public/data/verdict-review.json` 停在 `generatedAt 2026-10-27`（9 样本 / 7 命中 / 77.8%），
-    周更后 horizon=5 份快照 ≈ 5 周，样本永远不增长。是否每次发布前自动重算（会改变线上命中率数字）需小马定。
+  - ~~**实时回退 dataDate 解析失败，周末产出「假新鲜」**~~ —— **2026-11-01 已修**。新增 `scripts/quote-date.mjs`
+    （`parseQuoteDate` / `lastWeekday` / `quoteSessionDate`），显式覆盖腾讯 `YYYYMMDDHHMMSS`（沪深）与
+    `YYYY/MM/DD HH:MM:SS`（港股）两种会话戳；新浪日期字段按家族分派 `fx_*`=17、`DINIW`=10、`hf_*`=12（此前一律读 12，
+    FX 恒 undefined → 落回当天）；无可用戳时兜底改为「最近工作日」而非 `today`，并把落在周末的戳折回前一个工作日
+    （新浪外汇把周五纽约收盘记成周六 04:59 北京时间）。
+    **副作用需知**：周末跑批的 `latestDate` 自此落在上一交易日（2026-11-01 实测 10-30），不再等于跑批日 —— 这是
+    「观察日期」语义的修正，不是缺数据；同日重跑必须删当日 `history/*.json` 与 `reports/*.md` 并回退 `latest.json`，
+    否则旧的「当天」戳会把新观测判成更旧（`makeInstrument` 的棘轮守卫生效）。
+    测试：`tests/quote-date.test.mjs`（5 项），总数 96 → 101。
+  - ~~**判断检验（verdict-review）未接入管线，样本池冻结**~~ —— **2026-11-01 已接入**：`update-data.mjs` 在归档后调用
+    `run-verdict-review.mjs`（与 `aggregate-trends` 并列），`npm run publish` 前置为
+    `verdict:review && npm test && publish-pages`，另加 `verdict:review` npm script。首次自动重算：9/7/77.8%（10-27 冻结值）
+    → 12/10/83.3%。注意周更下 horizon=5 份快照 ≈ 5 周，口径未改，只是样本开始滚动。
   - **scorecard「制造业 PMI」量纲错配（2026-10-29 发现，未修，待定标定）**：`a2e37f5` 把 ISM 退役、
     改用 NY + Philly 联储扩散指数均值（`extractMetricInputs` 取 25.50/20.90 → 23.2，0 为荣枯线），
     但 `scoreReal` 的分档仍是 ISM 标度（45/48/52/56，50 为荣枯线）→ 23.2 被判 −2「制造业明显收缩」，

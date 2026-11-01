@@ -24,7 +24,9 @@ node scripts/update-data.mjs --scope=all # 强制全量
 1. `UPDATE_RESULT=...` 输出：`updated` 为佳；`partial` 时逐条看 console.warn 的 `Xxx fallback failed` / `FRED ... unavailable` 行。
 2. `public/data/latest.json` 的 `dataHealth.counts`：fresh 应 ≥ 48（58 项总量，2026-09-21 基线为 50）；对照 `dataHealth.records` 中非 fresh 项逐个判断（见第四节）。**不要为了提高 fresh 数去改阈值或补数据**——阈值代表"来源是否还有机会再发布一次"，改它只是自欺。
 3. 行情部分抽查 2–3 项的 `dataDate` 是否为最近交易日。
-4. `npm test` 必须全绿（当前 96 项 + `check:pages` DOM 断言）。
+4. `npm test` 必须全绿（当前 101 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
+   `run-verdict-review.mjs`（日志出现 `[verdict-review] samples=…`），`npm run publish` 亦以前置方式再跑一次——
+   判断检验样本不再冻结；周更下 horizon=5 份快照约等于 5 周，口径本身未改。
 
 判读要点：某项 stale 但 `lastAttemptStatus=updated`，通常是**发布时效**而非采集故障（OAS/SOFR 官方 T+1/T+2，EIA 现货滞后 1–2 日）。只有 `lastAttemptStatus=failed` 才是真的采不到。
 
@@ -111,7 +113,7 @@ WorkBuddy 会话内可直接调金融机构连接器取数，绕开脚本抓取�
 | 现象 | 定性 | 处理 |
 | --- | --- | --- |
 | `Yahoo xxx: 403` 后跟 `used ... realtime fallback` | 正常（国内网络） | 无需处理；若 fallback 也失败才需要排查 |
-| 周末/节假日跑批时，科创50/恒生科技/USDCNH 的 `dataDate` 显示**当天**但值实为上一交易日收盘 | **已知缺陷（2026-11-01 登记待修）**：腾讯字段 30 返回 `20261030161412`（沪深）与 `2026/10/30 16:08:32`（港股）两种格式，`asDate()` 都解析不了 → 落回 `today`；新浪 `fx_*` 无日期字段同理。不影响数值，但会让这 3 项「假新鲜」 | 不要在周末把这三项当实时读数引用；修法见 AGENTS.md 待办 |
+| 周末/节假日跑批时，科创50/恒生科技/USDCNH 的 `dataDate` 一度显示**当天**但值实为上一交易日收盘 | **2026-11-01 已修**：`scripts/quote-date.mjs` 覆盖腾讯两种会话戳与新浪分家族日期字段（`fx_*`=17 / `DINIW`=10 / `hf_*`=12），无可用戳时兜底「最近工作日」，周末戳折回前一个工作日 | 周末跑批 `latestDate` 落在上一交易日（周五）属正常，不发警报 |
 | `FRED API xxx failed, falling back to graph CSV` | 降级运行 | 单次出现可忽略；持续出现检查 key 与网络 |
 | OAS/SOFR 指标 stale 但 `lastAttemptStatus=updated` | 数据发布时效 | 等官方下一天发布，勿重跑硬刷 |
 | ISM 项 `manual_verification_required` | 设计行为 | 月度人工核验后更新数值 |
