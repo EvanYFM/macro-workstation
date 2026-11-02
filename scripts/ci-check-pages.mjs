@@ -138,6 +138,14 @@ if(payloadAll.snapshot&&payloadAll.snapshot.fiscalPulse){
   assert(rendered.includes("财政收支脉冲"),"fiscal pulse data present but section missing");
   assert(/class="fp-bar/.test(rendered),"fiscal pulse bars missing");
 }
+if(payloadAll.snapshot&&payloadAll.snapshot.stageViews){
+  const sv=payloadAll.snapshot.stageViews;
+  assert(rendered.includes("阶段研究观点"),"stage views data present but block missing");
+  assert(rendered.includes("随数据每周更新"),"stage view must state its update cadence");
+  if(sv.macro&&sv.macro.status==="skipped") assert(rendered.includes("本期不更新"),"skipped stage view must say so explicitly");
+  if(sv.macro&&sv.macro.headline) assert(rendered.includes(sv.macro.headline.slice(0,18)),"macro stage headline must be rendered");
+  if(sv.china&&sv.china.headline) assert(rendered.includes(sv.china.headline.slice(0,18)),"china stage headline must be rendered");
+}
 if(payloadAll.snapshot&&payloadAll.snapshot.chinaMacro&&(payloadAll.snapshot.chinaMacro.metrics||[]).length){
   assert(rendered.includes("中国宏观"),"china macro data present but view missing");
   const cnCards=(rendered.match(/class="cn-card"/g)||[]).length;

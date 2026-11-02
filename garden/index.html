@@ -349,6 +349,15 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .cip-note{grid-column:1/-1;font-size:11.5px;color:var(--gray);line-height:1.85;border-top:1px solid var(--line);padding-top:10px}
 @media(max-width:900px){.cip{grid-template-columns:1fr;gap:12px}}
 
+/* 阶段研究观点 */
+.sv-head{font-family:var(--serif);font-size:16.5px;line-height:1.9;margin-top:12px;color:var(--ink)}
+.sv-tbl{margin-top:12px;border-top:1px solid var(--line)}
+.sv-row{display:grid;grid-template-columns:84px minmax(0,1fr);gap:16px;padding:8px 0;border-bottom:1px dotted var(--line);font-size:12.5px;line-height:1.8}
+.sv-k{color:var(--gray);letter-spacing:.08em;font-size:11.5px}
+.sv-v{color:var(--charcoal)}
+.sv-note{margin-top:12px;font-size:11.5px;color:var(--gray);line-height:1.8}
+@media(max-width:640px){.sv-row{grid-template-columns:1fr;gap:2px}}
+
 /* 中国宏观 */
 .cn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:14px}
 .cn-card{background:var(--paper);padding:16px 18px}
@@ -1437,6 +1446,7 @@ function renderRealRateDecomp(){
     });
     h += '</div>';
   }
+  h += renderStageViews('macro');
   return h;
 }
 /* ---------- 财政收支脉冲（MTS 月度赤字） ---------- */
@@ -1870,6 +1880,41 @@ function bar(label, val, cls){
 
 /* ============ 历史复盘 ============ */
 var curDate = DATA.historyIndex.length ? DATA.historyIndex[DATA.historyIndex.length-1].date : '';
+/* ---------- 阶段研究观点（首页 + 中国页） ---------- */
+function renderStageViews(scope){
+  var sv = S.stageViews;
+  if (!sv) return '';
+  var v = scope === 'china' ? sv.china : sv.macro;
+  if (!v) return '';
+  var h = '<section class="blk rv" id="stage-views' + (scope === 'china' ? '-cn' : '') + '">';
+  h += lineHead('阶段研究观点', 'Stage View', esc(sv.week || '') + ' · 观察期 ' + esc(v.observation || '—') + ' · 随数据每周更新');
+  if (v.status === 'skipped') {
+    h += '<p class="sv-note">本期不更新：' + esc((v.skipped || []).join('；') || '关键数据未出') + '。不用旧值拼凑观点。</p>';
+    return h + '</section>';
+  }
+  if (v.headline) h += '<p class="sv-head">' + esc(v.headline) + '</p>';
+  var rows = [
+    ['支持证据', (v.supports || []).length ? v.supports.join('；') : '暂无方向一致的分项证据'],
+    ['反对证据', (v.counters || []).length ? v.counters.join('；') : '本期未识别到明确反向证据'],
+    ['分歧点', (v.divergence || []).length ? v.divergence.join('；') : '—'],
+  ];
+  if (scope !== 'china') {
+    rows.push(['下一验证', (v.nextCheck || []).length ? v.nextCheck.join('；') : '事件日历待补充']);
+    rows.push(['失效条件', (v.invalidation || []).length ? v.invalidation.join('；') : '尚未登记反证阈值']);
+  } else if ((v.external || []).length) {
+    rows.push(['实物侧', v.external.join('；')]);
+  }
+  h += '<div class="sv-tbl">';
+  rows.forEach(function(r){
+    h += '<div class="sv-row"><span class="sv-k">' + esc(r[0]) + '</span><span class="sv-v">' + esc(r[1]) + '</span></div>';
+  });
+  h += '</div>';
+  if (v.status === 'partial' && (v.skipped || []).length) {
+    h += '<p class="sv-note">本期部分模块未更新：' + esc(v.skipped.join('；')) + '。这些项不参与上述判断。</p>';
+  }
+  h += '</section>';
+  return h;
+}
 /* ============ 中国宏观 ============ */
 function chinaMetricCard(m){
   return '<article class="cn-card">' +
@@ -1937,6 +1982,7 @@ function renderChina(){
   h += '<section class="blk rv"><div class="line-head"><h2>数据解读</h2><span class="en">Data Read</span><span class="note">全部从当前读数派生，转发源以原始发布方为准</span></div>';
   h += '<div class="da"><p class="da-lead">' + esc(s[0]) + '</p><ul>' + s.slice(1).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div></section>';
   h += '</div>';
+  h += renderStageViews('china');
   return h;
 }
 function renderReview(){

@@ -8,6 +8,7 @@ import { buildScorecard, extractMetricInputs, twoStageRegime } from "./scorecard
 import { buildRealRateDecomp } from "./real-rate.mjs";
 import { buildCipProxy, contractSymbol } from "./cip-basis.mjs";
 import { fetchChinaMacro } from "./china-macro.mjs";
+import { buildStageViews } from "./stage-views.mjs";
 import { quoteSessionDate } from "./quote-date.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
@@ -1245,6 +1246,15 @@ const officialReleases = await fetchOfficialReleases(
   async (url) => await (await fetchWithRetry(url)).text(), fredKey,
 ).catch((error) => { console.warn(`Official release calendar unavailable: ${error.message}`); return null; });
 snapshot.events = buildEvents({ snapshot, asOf: snapshot.asOf, officialReleases });
+// 阶段研究观点（周度）：必须在 events / chinaMacro / scorecard 全部就绪之后生成
+try {
+  snapshot.stageViews = buildStageViews(snapshot);
+  if (snapshot.stageViews.macro.status !== "active" || snapshot.stageViews.china.status !== "active") {
+    console.warn(`Stage views partial: macro=${snapshot.stageViews.macro.status} china=${snapshot.stageViews.china.status}`);
+  }
+} catch (error) {
+  console.warn(`Stage views unavailable: ${error.message}`);
+}
 snapshot.dataHealth=assessSnapshot(snapshot,JSON.parse(await readFile(new URL("../config/data-sources.json",import.meta.url),"utf8")));
 
 // P1-6 六变量合成层 + P0/反证上探：scorecard 与 triggeredAlerts 都从本次快照派生。

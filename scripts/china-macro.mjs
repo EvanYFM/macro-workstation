@@ -103,6 +103,38 @@ export function parseEastmoneyRow(id, report, row) {
   return null;
 }
 
+/**
+ * 银行间质押式回购定盘利率（货币网 cm-u-bk-currency/FrrHis）。
+ * frValueMap 里同时给出 FDR007（存款类机构 7 天质押式回购，即 DR007）、FDR001、FR001/007/014。
+ * 取最新一条与上一条算日变化（bp）。
+ */
+export function parseFrrHistory(payload) {
+  const rows = payload?.records ?? payload?.data ?? [];
+  const parsed = rows
+    .map((r) => {
+      const map = r?.frValueMap || {};
+      const date = String(map.date || r?.lfiProducDate || "");
+      const dr007 = num(map.FDR007), dr001 = num(map.FDR001), fr007 = num(map.FR007);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(dr007)) return null;
+      return { date, dr007, dr001, fr007 };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!parsed.length) return null;
+  const latest = parsed.at(-1), prior = parsed.at(-2);
+  const bp = prior ? Math.round((latest.dr007 - prior.dr007) * 100) : null;
+  return {
+    id: "cnDr007",
+    name: "DR007（银行间 7 天质押式回购）",
+    displayValue: latest.dr007.toFixed(2) + "%",
+    change: bp == null ? "—" : (bp >= 0 ? "+" : "") + bp + "bp（日）",
+    value: latest.dr007,
+    period: latest.date,
+    source: { label: "中国货币网 · 回购定盘利率（FDR007）", url: "https://www.chinamoney.com.cn/chinese/bkfrr/" },
+    interpretation: "存款类机构 7 天质押式回购加权利率，是中国资金面松紧的高频锚；与政策利率（OMO/MLF）不同，反映的是实际成交价。",
+  };
+}
+
 /** EIA 美国商业原油库存（不含 SPR），千桶 → 亿桶 */
 export function parseEiaCrude(payload) {
   const row = payload?.response?.data?.[0];
@@ -183,6 +215,19 @@ export async function fetchChinaMacro(fetchText, { eiaKey } = {}) {
     else out.failures.push("scfis");
   } catch (error) {
     out.failures.push(`scfis: ${error.message}`);
+  }
+
+  try {
+    const end = new Date();
+    const start = new Date(end.getTime() - 20 * 86_400_000);
+    const iso = (d) => d.toISOString().slice(0, 10);
+    const url = "https://www.chinamoney.com.cn/ags/ms/cm-u-bk-currency/FrrHis"
+      + `?lang=CN&startDate=${iso(start)}&endDate=${iso(end)}`;
+    const metric = parseFrrHistory(JSON.parse(await getText(url, fetchText)));
+    if (metric) out.metrics.push({ ...metric, group: "货币与流动性" });
+    else out.failures.push("cnDr007");
+  } catch (error) {
+    out.failures.push(`cnDr007: ${error.message}`);
   }
 
   return out;
