@@ -138,6 +138,13 @@ if(payloadAll.snapshot&&payloadAll.snapshot.fiscalPulse){
   assert(rendered.includes("财政收支脉冲"),"fiscal pulse data present but section missing");
   assert(/class="fp-bar/.test(rendered),"fiscal pulse bars missing");
 }
+if(payloadAll.snapshot&&payloadAll.snapshot.cbPolicy){
+  assert(rendered.includes("全球央行政策边际"),"cb policy data present but section missing");
+  assert(rendered.includes("不预测下一次")||rendered.includes("不做预测"),"cb policy must state that it does not forecast");
+  assert((rendered.match(/class="cb-row /g)||[]).length>=3,"cb policy table must list the banks");
+  // 只看当前快照：历史快照仍保留 sofr3m 字段（历史记录不改写），不能据此判定仍在跟踪
+  assert(!((JSON.parse(snap[1]).snapshot.indicators)||[]).some((i)=>i.id==="sofr3m"),"3M SOFR must no longer be tracked in the current snapshot");
+}
 if(payloadAll.snapshot&&payloadAll.snapshot.stageViews){
   const sv=payloadAll.snapshot.stageViews;
   assert(rendered.includes("阶段研究观点"),"stage views data present but block missing");

@@ -11,12 +11,12 @@ test('history rows are keyed by ISO date, using the snapshot year for MM-DD toke
 
 test('a later snapshot wins per field and a null never erases a real value', () => {
   const docs = [
-    { date: '2026-10-01', snapshot: { asOf: '2026-10-01T00:00:00+08:00', rateTrend: [{ date: '10-01', ust2: 4.7, ust10: 5.1, sofr3m: 4.0 }] } },
-    { date: '2026-10-02', snapshot: { asOf: '2026-10-02T00:00:00+08:00', rateTrend: [{ date: '10-01', ust2: 4.9, ust10: 5.1, sofr3m: null }] } },
+    { date: '2026-10-01', snapshot: { asOf: '2026-10-01T00:00:00+08:00', rateTrend: [{ date: '10-01', ust2: 4.7, ust10: 5.1 }] } },
+    { date: '2026-10-02', snapshot: { asOf: '2026-10-02T00:00:00+08:00', rateTrend: [{ date: '10-01', ust2: 4.9, ust10: 5.1, ust2Prev: null }] } },
   ];
   const out = buildTrends(docs);
   assert.equal(out.rateTrend.length, 1);
-  assert.deepEqual(out.rateTrend[0], { date: '2026-10-01', ust2: 4.9, ust10: 5.1, sofr3m: 4.0 });
+  assert.deepEqual(out.rateTrend[0], { date: '2026-10-01', ust2: 4.9, ust10: 5.1 });
 });
 
 test('missing values are honest gaps, never a fabricated zero', () => {

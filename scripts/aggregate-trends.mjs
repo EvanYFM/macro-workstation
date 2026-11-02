@@ -26,7 +26,7 @@
 
 const SERIES = {
   trend: ["tips10", "ust10", "vix", "brent"],
-  rateTrend: ["ust2", "ust10", "sofr3m"],
+  rateTrend: ["ust2", "ust10"],
   liquidityTrend: ["reserves", "tga"],
   creditSpreadTrend: ["cccOas", "bbbOas", "cccBbbOas"],
   moveTrend: ["move", "vix"],

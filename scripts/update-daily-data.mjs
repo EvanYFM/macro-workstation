@@ -9,6 +9,7 @@ import { buildRealRateDecomp } from "./real-rate.mjs";
 import { buildCipProxy, contractSymbol } from "./cip-basis.mjs";
 import { fetchChinaMacro } from "./china-macro.mjs";
 import { buildStageViews } from "./stage-views.mjs";
+import { mergeCbPolicy, pickFredRates } from "./global-cb.mjs";
 import { quoteSessionDate } from "./quote-date.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
@@ -48,7 +49,7 @@ const yahooConfig = [
   ["dxy", "DXY", "DX-Y.NYB", "fx", 3, "美元方向影响全球金融条件与美元计价商品。"],
   ["usdjpy", "USDJPY", "JPY=X", "fx", 3, "观察美日利差与套息交易是否收缩。"],
   ["usdcnh", "USDCNH", "CNH=X", "fx", 4, "观察离岸人民币压力及其对中国资产的约束。"],
-  ["sofr3m", "三个月 SOFR 隐含利率", "SR3=F", "rates", 3, "按 100 减期货价格计算；该报价为连续期货序列，换月可能影响比较。"],
+
   ["ois1y", "1Y 美元利率掉期(OIS)", "USDSB3L1Y=", "rates", 3, "1 年期 SOFR 掉期固定端，代表未来一年政策路径定价；介于 3M SOFR 与 2Y 之间，不含 2Y 的期限溢价。"],
 ];
 
@@ -619,16 +620,6 @@ if (!yahooResults.get("move")) {
     console.warn(`investing MOVE fallback failed: ${error.message}`);
   }
 }
-// 3M rate: CME Term SOFR (spot term rate) when the SR3=F futures quote is
-// unreachable. Basis differs from the futures-implied rate and is labelled.
-if (!yahooResults.get("sofr3m")) {
-  try {
-    yahooResults.set("sofr3m", await globalRatesTermSofr());
-    console.warn("Yahoo SR3=F failed; used global-rates CME Term SOFR 3M (direct rate, not futures-implied)");
-  } catch (error) {
-    console.warn(`global-rates Term SOFR fallback failed: ${error.message}`);
-  }
-}
 // 1Y OIS: primary source is the Investing 1-year swap page (user-confirmed
 // 4.675 quoting); global-rates 12M Term SOFR is the fallback with a basis note.
 if (!yahooResults.get("ois1y")) {
@@ -670,6 +661,7 @@ const fredIds = [
   "DGS2", "DGS10", "DGS30", "DFII10", "T10YIE", "SOFR", "IORB", "EFFR",
   "RRPONTSYD", "VIXCLS", "BAMLH0A0HYM2", "BAMLH0A3HYC", "BAMLC0A4CBBB", "DCOILWTICO",
   "WALCL", "WRESBAL", "WTREGEN", "THREEFYTP10", "TOTBKCR", "ECBDFR", "CCSA",
+  "DFEDTARU", "IRSTCI01JPM156N", "IRSTCI01CAM156N",
 ];
 // Per-series tolerance: one unreachable series must not wipe out the whole
 // FRED batch (the old all-or-nothing Promise.all turned a single timeout into
@@ -732,9 +724,10 @@ const rateItems = [
   return { id, name, symbol, value:data.value, displayValue:price(data.value,3)+"%", previous:data.previous, change:bpMove((data.value-data.previous)*100), pctChange:((data.value-data.previous)/data.previous)*100, ...rateLabels, ...rateMoves, dataDate:data.date, status:"fresh", source:data.source, interpretation };
 });
 
-for (const item of rateItems) {
-  const index = instruments.findIndex((candidate) => candidate.id === "sofr3m");
-  if (index >= 0 && item.id === "ust2") instruments.splice(index, 0, ...rateItems);
+// 3M SOFR 已停止跟踪（口径为即期 Term SOFR，不是期货隐含）：利率序列只保留 2Y / 10Y / 1Y OIS
+if (rateItems.length) {
+  const anchor = instruments.findIndex((candidate) => candidate.id === "ust2");
+  if (anchor >= 0) instruments.splice(anchor, 0, ...rateItems);
 }
 if (tin) instruments.splice(instruments.findIndex((item) => item.id === "dxy"), 0, tin);
 
@@ -787,7 +780,7 @@ const horizonDetail = () => {
   return `${parts.join("；")}。日变动更多是噪音，方向与持续性按周和月确认；科创50、恒生科技、USDCNH、3M SOFR 隐含利率与伦敦锡的源不提供可用历史，不做周月外推。`;
 };
 snapshot.mainConflict = `${leader.name}领涨、${laggard.name}${laggard.score < 0 ? "走弱" : "相对落后"}，但${ratesState}`;
-snapshot.summary = `纳指100 ${byId.ndx.change}、SOXX ${byId.soxx.change}；科创50 ${byId.star50.change}、恒生科技 ${byId.hstech.change}、KOSPI ${byId.kospi.change}。黄金 ${byId.gold.change}、白银 ${byId.silver.change}、Brent ${byId.brent.change}。美国 2Y ${rateItems[0].change} 至 ${rateItems[0].displayValue}，10Y ${rateItems[1].change} 至 ${rateItems[1].displayValue}，3M SOFR 隐含利率 ${byId.sofr3m.change}；DXY ${byId.dxy.change}。当前由${leader.name}领涨，${laggard.name}${laggard.score < 0 ? "走弱" : "相对落后"}，同时${ratesState}。`;
+snapshot.summary = `纳指100 ${byId.ndx.change}、SOXX ${byId.soxx.change}；科创50 ${byId.star50.change}、恒生科技 ${byId.hstech.change}、KOSPI ${byId.kospi.change}。黄金 ${byId.gold.change}、白银 ${byId.silver.change}、Brent ${byId.brent.change}。美国 2Y ${rateItems[0].change} 至 ${rateItems[0].displayValue}，10Y ${rateItems[1].change} 至 ${rateItems[1].displayValue}；DXY ${byId.dxy.change}。当前由${leader.name}领涨，${laggard.name}${laggard.score < 0 ? "走弱" : "相对落后"}，同时${ratesState}。`;
 const marketRegime = `${leader.name}强 · ${laggard.name}${laggard.score < 0 ? "弱" : "落后"} · ${ratesState}`;
 snapshot.regime = marketRegime; // 两段式合成在 scorecard 落盘前覆写为「合成结果 + 市场结果」
 snapshot.keyChanges = [
@@ -799,7 +792,7 @@ snapshot.keyChanges = [
 snapshot.crossAssetRelations = [
   { title:"金银 vs 美元/实际利率", evidence:`黄金 ${byId.gold.change}、白银 ${byId.silver.change}，DXY ${byId.dxy.change}；10Y TIPS ${bpMove((officialTips10.value-officialTips10.previous)*100)} 至 ${officialTips10.value.toFixed(2)}%。`, implication:average(["gold", "silver"]) > 0 && officialTips10.value > officialTips10.previous ? "金银在实际利率上行背景下仍走强，不能只用利率解释，需继续验证通胀、避险和持仓驱动。" : "金银方向与美元、实际利率是否一致，决定行情更偏宏观驱动还是品种自身驱动。" },
   { title:"亚洲科技 vs 美股科技", evidence:`纳指100 ${byId.ndx.change}、SOXX ${byId.soxx.change}；科创50 ${byId.star50.change}、恒生科技 ${byId.hstech.change}、KOSPI ${byId.kospi.change}。`, implication:"科技风险偏好存在明显地域分化，不能把美股半导体强势外推至全部亚洲科技。" },
-  { title:"利率曲线 vs 风险资产", evidence:`2Y ${rateItems[0].change}、10Y ${rateItems[1].change}，3M SOFR 隐含利率 ${byId.sofr3m.change} 至 ${byId.sofr3m.displayValue}。`, implication:"风险资产内部明显分化，利率上行也不支持把局部上涨归因于降息或全面宽松。" },
+  { title:"利率曲线 vs 风险资产", evidence:`2Y ${rateItems[0].change}、10Y ${rateItems[1].change}，10Y TIPS ${byId.tips10?.displayValue ?? "—"}。`, implication:"风险资产内部明显分化，利率上行也不支持把局部上涨归因于降息或全面宽松。" },
 ];
 
 const indicatorMap = new Map(snapshot.indicators.map((item) => [item.id, item]));
@@ -969,7 +962,7 @@ const goldTailwind = -dirOf(tipsDelta) - dirOf(byId.dxy.pctChange);
 const silverTailwind = dirOf(byId.gold.pctChange) + dirOf(byId.copper?.pctChange ?? asiaTechMove);
 const oilTailwind = dirOf(byId.brent.pctChange5d);
 const stocksTailwind = -dirOf(ratesDeltaBp) + dirOf(asiaTechMove);
-const bondsTailwind = -dirOf(byId.sofr3m?.pctChange ?? 0);
+const bondsTailwind = -dirOf(twoYearMove * 100); // 3M SOFR 已停跟踪：债券顺风改用 2Y 变动方向
 const usdTailwind = dirOf(twoYearMove * 100);
 const dirInput = (priceMove, tailwind) => ({ priceMove, tailwind });
 Object.assign(snapshot.assetDirections.gold, {
@@ -1010,7 +1003,7 @@ const transmissionByMarket = new Map(snapshot.liquidityTransmission.map((item) =
 const usTechState = Math.sign(byId.ndx.pctChange ?? 0) === Math.sign(byId.soxx.pctChange ?? 0) ? average(["ndx", "soxx"]) > 0 ? "偏强" : "偏弱" : "分化";
 const asiaSigns = ["star50", "hstech", "kospi"].map((id) => Math.sign(byId[id].pctChange ?? 0));
 const asiaState = asiaSigns.every((sign) => sign > 0) ? "偏强" : asiaSigns.every((sign) => sign < 0) ? "偏弱" : "分化";
-Object.assign(transmissionByMarket.get("美元利率"), { direction:ratesState, rationale:`2Y ${rateItems[0].change}、10Y ${rateItems[1].change}、3M SOFR 隐含利率 ${byId.sofr3m.change}；需同时验证融资利差与各期限利率方向。` });
+Object.assign(transmissionByMarket.get("美元利率"), { direction:ratesState, rationale:`2Y ${rateItems[0].change}、10Y ${rateItems[1].change}；需同时验证融资利差与各期限利率方向。` });
 Object.assign(transmissionByMarket.get("美元"), { direction:"高位震荡", rationale:`DXY ${byId.dxy.change}，USDJPY ${byId.usdjpy.change}，USDCNH ${byId.usdcnh.change}；各汇率方向应分别核对，不直接推断美元融资松紧。` });
 const commodityState = [byId.gold, byId.silver, byId.brent].every((item) => item.pctChange > 0) ? "贵金属与能源共同走强" : [byId.gold, byId.silver, byId.brent].every((item) => item.pctChange < 0) ? "贵金属与能源共同走弱" : "贵金属与能源分化";
 Object.assign(transmissionByMarket.get("商品"), { direction:commodityState, rationale:`黄金 ${byId.gold.change}、白银 ${byId.silver.change}、Brent ${byId.brent.change}；需分别核对美元、实际利率、供给和工业需求。` });
@@ -1045,11 +1038,8 @@ Object.assign(aiByLabel.get("AI 回撤三分法"), { status:"地域分化", mean
 
 const dates = [...new Set([...officialDgs2.rows.slice(-6).map((row) => row.date), ...officialDgs10.rows.slice(-6).map((row) => row.date)])].sort().slice(-6);
 const valueAt = (series, date) => series.rows.find((row) => row.date === date)?.value ?? null;
-snapshot.rateTrend = dates.map((date) => ({ date:date.slice(5), ust2:valueAt(officialDgs2,date), ust10:valueAt(officialDgs10,date), sofr3m:null }));
-const priorSofrDate = new Date(`${byId.sofr3m.dataDate}T12:00:00Z`);
-do { priorSofrDate.setUTCDate(priorSofrDate.getUTCDate() - 1); } while ([0, 6].includes(priorSofrDate.getUTCDay()));
-snapshot.rateTrend.push({ date:priorSofrDate.toISOString().slice(5,10), ust2:null, ust10:null, sofr3m:byId.sofr3m.previous });
-snapshot.rateTrend.push({ date:byId.sofr3m.dataDate.slice(5), ust2:null, ust10:null, sofr3m:byId.sofr3m.value });
+// 3M SOFR 已停跟踪：利率趋势只留 2Y / 10Y 官方曲线，不再补 SOFR 点
+snapshot.rateTrend = dates.map((date) => ({ date:date.slice(5), ust2:valueAt(officialDgs2,date), ust10:valueAt(officialDgs10,date) }));
 
 const moveRows = move?.rows ?? [];
 if (moveRows.length) {
@@ -1246,6 +1236,17 @@ const officialReleases = await fetchOfficialReleases(
   async (url) => await (await fetchWithRetry(url)).text(), fredKey,
 ).catch((error) => { console.warn(`Official release calendar unavailable: ${error.message}`); return null; });
 snapshot.events = buildEvents({ snapshot, asOf: snapshot.asOf, officialReleases });
+// 全球主要央行政策：人工核验的决议文本 + FRED 利率交叉校验（只记录最近一次结果，不做预测）
+try {
+  const cbConfig = JSON.parse(await readFile(new URL('../config/cb-decisions.json', import.meta.url), 'utf8'));
+  snapshot.cbPolicy = mergeCbPolicy({ decisions: cbConfig.decisions ?? [], fredRates: pickFredRates(fredResults) });
+  if (snapshot.cbPolicy.summary.needsReview) {
+    console.warn(`CB policy: ${snapshot.cbPolicy.summary.needsReview} bank(s) need review (manual rate vs FRED gap > 25bp)`);
+  }
+} catch (error) {
+  console.warn(`CB policy unavailable: ${error.message}`);
+}
+
 // 阶段研究观点（周度）：必须在 events / chinaMacro / scorecard 全部就绪之后生成
 try {
   snapshot.stageViews = buildStageViews(snapshot);

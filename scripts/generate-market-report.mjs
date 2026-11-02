@@ -43,7 +43,7 @@ L.push("");
 /* 利率与政策定价 */
 L.push(`## 利率与政策定价`);
 L.push("");
-const u2 = ind.ust2 ?? inst.ust2, u10 = ind.ust10 ?? inst.ust10, tp = ind.tips10, s3 = inst.sofr3m;
+const u2 = ind.ust2 ?? inst.ust2, u10 = ind.ust10 ?? inst.ust10, tp = ind.tips10;
 if (u2) L.push(ref("美国 2Y", u2.displayValue + "（" + (u2.change ?? "") + "）", u2.dataDate));
 if (u10) L.push(ref("美国 10Y", u10.displayValue + "（" + (u10.change ?? "") + "）", u10.dataDate));
 if (tp) L.push(ref("10Y TIPS 实际利率", tp.displayValue + "（" + (tp.change ?? "") + "）", tp.dataDate));

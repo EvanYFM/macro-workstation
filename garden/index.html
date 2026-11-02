@@ -349,6 +349,25 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .cip-note{grid-column:1/-1;font-size:11.5px;color:var(--gray);line-height:1.85;border-top:1px solid var(--line);padding-top:10px}
 @media(max-width:900px){.cip{grid-template-columns:1fr;gap:12px}}
 
+/* 全球央行政策 */
+.cb{margin-top:14px}
+.cb-head{display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.cb-tilt{font-family:var(--serif);font-size:15px;color:var(--ink)}
+.cb-meta{font-size:11.5px;color:var(--gray)}
+.cb-tbl{margin-top:4px}
+.cb-row{display:grid;grid-template-columns:84px 92px 78px 130px 62px minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:12px;line-height:1.7;align-items:start}
+.cb-th{font-size:11px;color:var(--gray);letter-spacing:.08em;border-bottom:1px solid var(--line-strong)}
+.cb-bank{font-family:var(--serif);font-size:13px;color:var(--ink)}
+.cb-dec{font-weight:600}
+.cb-up .cb-dec{color:var(--up)} .cb-down .cb-dec{color:var(--down)} .cb-hold .cb-dec{color:var(--charcoal)}
+.cb-warn .cb-dec{color:var(--cinnabar)}
+.cb-reason{color:var(--gray);font-size:11.5px}
+.cb-fred{display:block;font-style:normal;font-size:11px;color:var(--charcoal);margin-top:4px}
+.cb-flag{display:block;font-style:normal;font-size:11px;color:var(--cinnabar);margin-top:3px}
+.cb-miss{opacity:.6}
+.cb-note{font-size:11.5px;color:var(--gray);line-height:1.85;padding-top:10px;border-top:1px solid var(--line);margin-top:8px}
+@media(max-width:900px){.cb-row{grid-template-columns:1fr 1fr;gap:4px 10px}.cb-th{display:none}.cb-reason{grid-column:1/-1}}
+
 /* 阶段研究观点 */
 .sv-head{font-family:var(--serif);font-size:16.5px;line-height:1.9;margin-top:12px;color:var(--ink)}
 .sv-tbl{margin-top:12px;border-top:1px solid var(--line)}
@@ -807,7 +826,7 @@ var VAR_DEFS = [
     assets:'2Y\u56fd\u503a\u3001\u7f8e\u5143',
     transmission:'\u653f\u7b56\u9884\u671f\u5148\u5f71\u54cd\u77ed\u7aef\u548c\u7f8e\u5143\uff0c\u518d\u901a\u8fc7\u5b9e\u9645\u5229\u7387\u3001\u4fe1\u7528\u4e0e\u4f30\u503c\u4f20\u5bfc\u5230\u9ec4\u91d1\u548c\u6743\u76ca\u3002',
     watch:'观察 2Y、3M SOFR、1Y OIS 与 FOMC 会议定价是否同向，分歧本身就是政策不确定性。',
-    evidence: sarr([ev('ust2'), ev('sofr3m'), ev('ois1y','未来一年政策路径定价；与 3M SOFR 之差反映会议间的政策预期变化。'), ev('tips10','\u5b9e\u9645\u5229\u7387\u8861\u91cf\u653f\u7b56\u4e0e\u589e\u957f\u5171\u540c\u5f62\u6210\u7684\u771f\u5b9e\u8d34\u73b0\u7ea6\u675f\u3002')]) },
+    evidence: sarr([ev('ust2'), ev('ois1y','未来一年政策路径定价；与 2Y 之差由期限跨度、预期短率路径与基差共同决定。'), ev('tips10','\u5b9e\u9645\u5229\u7387\u8861\u91cf\u653f\u7b56\u4e0e\u589e\u957f\u5171\u540c\u5f62\u6210\u7684\u771f\u5b9e\u8d34\u73b0\u7ea6\u675f\u3002')]) },
   { id:'fiscal', no:'04', name:'\u8d22\u653f / \u4f9b\u7ed9', en:'FISCAL / SUPPLY',
     question:'\u8d22\u653f\u8d64\u5b57\u4e0e\u56fd\u503a\u4f9b\u7ed9\u662f\u5426\u62ac\u9ad8\u671f\u9650\u6ea2\u4ef7\uff1f',
     state:'\u957f\u7aef\u4f9b\u7ed9\u4e0e\u627f\u63a5\u5f85\u9a8c\u8bc1',
@@ -1160,7 +1179,7 @@ function renderScorecard(){
 var CARD_METRICS = {
   growth:     [['gdpnow','GDPNow'],['nfp','非农'],['unemployment','失业率']],
   inflation:  [['cpi','CPI/核心'],['pce','核心PCE'],['breakeven10','10Y BE']],
-  monetary:   [['ust2','2Y 国债'],['sofr3m','3M SOFR'],['ois1y','1Y OIS']],
+  monetary:   [['ust2','2Y 国债'],['ois1y','1Y OIS'],['dxy','DXY']],
   fiscal:     [['tga','TGA'],['ust10','10Y'],['ust30','30Y']],
   liquidity:  [['sofrIorb','SOFR-IORB'],['cccBbbOas','CCC-BBB'],['move','MOVE']],
   dollar:     [['dxy','DXY'],['usdjpy','USDJPY'],['usdcnh','USDCNH']]
@@ -1471,6 +1490,44 @@ function renderFiscalPulse(){
     '<span class="fp-na">' + esc(fp.note || '') + '</span></div>';
   return h + '</div>';
 }
+/* ---------- 全球主要央行政策（货币政策页） ---------- */
+function renderCbPolicy(){
+  var cb = S.cbPolicy;
+  if (!cb || !cb.banks || !cb.banks.length) return '<p class="lead-note">央行决议数据尚未入库（人工核验层 config/cb-decisions.json）。</p>';
+  var sm = cb.summary || {};
+  var tilt = (function(){
+    if (!sm.withDecision) return '尚无决议记录';
+    if (sm.tightening && !sm.easing) return '偏紧：' + sm.tightening + '/' + sm.withDecision + ' 家最近一次为加息';
+    if (sm.easing && !sm.tightening) return '偏松：' + sm.easing + '/' + sm.withDecision + ' 家最近一次为降息';
+    if (sm.tightening && sm.easing) return '分化：' + sm.tightening + ' 家加息、' + sm.easing + ' 家降息、' + sm.holding + ' 家维持';
+    return '暂停：' + sm.holding + '/' + sm.withDecision + ' 家最近一次为维持';
+  })();
+  var h = '<div class="cb">';
+  h += '<div class="cb-head"><span class="cb-tilt">' + esc(tilt) + '</span>' +
+    '<span class="cb-meta">最近决议截至 ' + esc((cb.banks.map(function(b){ return b.lastDecision ? b.lastDecision.date : ''; }).filter(Boolean).sort().pop()) || '—') +
+    ' · 只记录结果，不做预测</span></div>';
+  h += '<div class="cb-tbl"><div class="cb-row cb-th"><span>央行</span><span>最近决议</span><span>结果</span><span>当前利率</span><span>票型</span><span>官方理由</span></div>';
+  cb.banks.forEach(function(b){
+    var d = b.lastDecision;
+    var cls = !d ? 'cb-miss' : b.needsReview ? 'cb-warn' : /加息/.test(d.decision) ? 'cb-up' : /降息/.test(d.decision) ? 'cb-down' : 'cb-hold';
+    h += '<div class="cb-row ' + cls + '">' +
+      '<span class="cb-bank">' + esc(b.name) + '</span>' +
+      '<span>' + esc(d ? d.date : '—') + '</span>' +
+      '<span class="cb-dec">' + esc(d ? d.decision : '—') + '</span>' +
+      '<span>' + esc(d ? d.rate : '—') + '</span>' +
+      '<span>' + esc(d ? d.vote : '—') + '</span>' +
+      '<span class="cb-reason">' + esc(d ? d.reason : '') +
+        (b.fredRate ? '<em class="cb-fred">FRED ' + b.fredRate.value.toFixed(2) + '%（' + (b.fredRate.cadence === 'daily' ? '日频' : '月频滞后') +
+          (b.gapBp == null ? '' : '，差 ' + (b.gapBp > 0 ? '+' : '') + b.gapBp + 'bp') + '）</em>' : '<em class="cb-fred">FRED 无序列</em>') +
+        (b.needsReview ? '<em class="cb-flag">需核验：人工利率与 FRED 差 ' + Math.abs(b.gapBp) + 'bp，可能已开新会或录入有误</em>' : '') +
+      '</span></div>';
+  });
+  h += '</div>';
+  h += '<p class="cb-note">决议文本（结果/票型/理由）为人工核验录入，来源为各央行声明；政策利率由 FRED 交叉校验，' +
+    '日频序列可直接对齐，BoJ/BoC 为月频、滞后约一个月，RBNZ 在 FRED 无可用序列。' +
+    '本表只回答「最近一次发生了什么」，不预测下一次。</p>';
+  return h + '</div>';
+}
 /* ---------- 离岸美元基差（CIP 偏离代理，流动性页） ---------- */
 function renderCipBasis(){
   var c = S.cipBasis;
@@ -1598,6 +1655,12 @@ function renderVariable(v){
     h += '<section class="blk rv d1" id="cpi-breakdown">';
     h += lineHead('CPI 同比分项拆解', 'CPI Breakdown', '贡献 pp = 相对重要性权重 × 分项同比 · BLS 季调指数');
     h += renderCpiBreakdown();
+    h += '</section>';
+  }
+  if (v.id === 'monetary' && S.cbPolicy){
+    h += '<section class="blk rv d1" id="cb-policy">';
+    h += lineHead('全球央行政策边际', 'Central Bank Watch', '只看最近一次决议结果 · 不预测下一次');
+    h += renderCbPolicy();
     h += '</section>';
   }
   if (v.id === 'fiscal' && S.fiscalPulse){
@@ -1762,23 +1825,15 @@ function dataAnalysis(v){
     var today0 = new Date().toISOString().slice(0, 10);
     var fm = (S.fedMeetings || []).filter(function(x){ return x.decisionDate && x.decisionDate >= today0; })
       .sort(function(a, b){ return String(a.decisionDate).localeCompare(String(b.decisionDate)); })[0];
-    var u2 = f['ust2'], s3 = f['sofr3m'], tp = f['tips10'];
+    var u2 = f['ust2'], tp = f['tips10']; // 3M SOFR 已停止跟踪（口径为即期 Term SOFR，不是期货隐含）
     if (u2) {
-      // 单看 2Y 不足以判定政策预期：2Y 同时含政策路径与期限溢价，必须与 3M 资金利率对照
+      // 单看 2Y 不足以判定政策预期：2Y 同时含政策路径与期限溢价，需要会议合约或掉期曲线对照
       var u2Dir = parseFloat(u2.change) || 0;
-      var s3Dir = s3 ? parseFloat(s3.change) : null;
-      var sameDir = (s3Dir == null || !isFinite(s3Dir)) ? null
-        : (u2Dir !== 0 && s3Dir !== 0 && Math.sign(u2Dir) === Math.sign(s3Dir));
       s.push('美国 2Y 国债利率 ' + u2.value + '（' + (u2.change || '') + '，' + dt('ust2') + '），短端' +
         (u2Dir > 0 ? '回升' : u2Dir < 0 ? '回落' : '持平') +
-        (sameDir === true ? '，且 3M 资金利率同向，短端定价方向一致'
-          : sameDir === false ? '，但 3M 资金利率反向，短端工具口径分歧，政策预期是否整体转向仍需会议合约确认'
-          : '，单看 2Y 不足以判定政策预期'));
+        '；2Y 同时含政策路径与期限溢价，单看它不足以判定政策预期，需与会议合约或掉期曲线对照');
     }
-    if (s3) s.push('三个月 SOFR ' + s3.value + '（' + dt('sofr3m') + '）' +
-      ((/Term SOFR/.test(String(s3.interpretation || '')) || /Term SOFR/.test(String((s3.source && s3.source.label) || '')))
-        ? '，当前为即期 Term SOFR 回退口径（非期货隐含），只能作期限利率参考，不能替代会议合约定价'
-        : '，资金利率锚定政策路径'));
+
     var o1 = f['ois1y'];
     if (o1) s.push('1Y 利率掉期 ' + o1.value + '（' + dt('ois1y') + '）' +
       ((/Term SOFR/.test(String(o1.interpretation || '')) || /Term SOFR/.test(String((o1.source && o1.source.label) || '')))
@@ -1787,8 +1842,7 @@ function dataAnalysis(v){
       '；它与 2Y 的差由期限跨度、预期短率路径、基差与工具属性共同决定，不能简单等同于期限溢价');
     if (tp) s.push('10Y TIPS 实际利率 ' + tp.value + '（' + dt('tips10') + '），实际贴现率是长久期资产的共同约束');
     if (fm) s.push('下次未召开会议 ' + fm.meetingDate + ' 市场定价 ' + fm.displayProbability + ' 为最可能区间（自算近似，未经 CME 官方核验），定价波动本身就是政策不确定性');
-    if (u2 && s3) s.push('综合：2Y ' + u2.value + ' 与 3M SOFR ' + s3.value + ' 的利差反映市场对政策路径与期限溢价的分解；' +
-      (parseFloat(u2.value) > parseFloat(s3.value) ? '2Y 高于 3M，曲线近端已计入后续加息，政策收紧预期尚未逆转。' : '2Y 不高于 3M，近端对进一步收紧的定价有限。'));
+
     if (tp) s.push('实际利率（TIPS）是政策与增长共同作用的结果，单看名义利率会混淆通胀预期与实际约束。');
   } else if (v.id === 'fiscal'){
     var au = f['auction-absorption'], tg = f['tga'], u10 = f['ust10'];
@@ -2075,7 +2129,7 @@ function mkChart(cats, series, domL, domR, fmtL, fmtR){
 }
 function rateChart(){
   var rows = S.rateTrend;
-  var vals=rows.flatMap(function(r){return [r.ust2,r.ust10,r.sofr3m];}).filter(function(v){return typeof v==='number' && isFinite(v);});
+  var vals=rows.flatMap(function(r){return [r.ust2,r.ust10];}).filter(function(v){return typeof v==='number' && isFinite(v);});
   var rateBounds=vals.length ? [Math.floor(Math.min.apply(null,vals)*10)/10-.1,Math.ceil(Math.max.apply(null,vals)*10)/10+.1] : [0,1];
   var cats = [];
   rows.forEach(function(r){ if (cats.indexOf(r.date) < 0) cats.push(r.date); });
@@ -2088,7 +2142,6 @@ function rateChart(){
   return legend + mkChart(cats, [
     { data: pair(rows, 'ust2'), cls: 'ink', axis: 'L', catOf: function(v){ return v[0]; } },
     { data: pair(rows, 'ust10'), cls: 'gray', axis: 'L', catOf: function(v){ return v[0]; } },
-    { data: pair(rows, 'sofr3m'), cls: 'up', axis: 'L', catOf: function(v){ return v[0]; } }
   ], rateBounds, null, function(v){ return v.toFixed(2); }, function(v){ return v.toFixed(2); });
 }
 function liquidityChart(){
