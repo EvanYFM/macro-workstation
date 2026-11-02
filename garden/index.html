@@ -368,6 +368,14 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .cb-note{font-size:11.5px;color:var(--gray);line-height:1.85;padding-top:10px;border-top:1px solid var(--line);margin-top:8px}
 @media(max-width:900px){.cb-row{grid-template-columns:1fr 1fr;gap:4px 10px}.cb-th{display:none}.cb-reason{grid-column:1/-1}}
 
+/* 中国页「数据解读」分节（对标卖方点评结构） */
+.da-sec{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.da-sec h3{font-family:var(--serif);font-size:13.5px;font-weight:600;letter-spacing:.04em;margin-bottom:6px;color:var(--ink)}
+.da-sec ul{margin:0;padding-left:16px}
+.da-sec li{font-size:12.5px;line-height:1.85;color:var(--charcoal);margin-bottom:4px}
+.da-note{border-top:1px dotted var(--line)}
+.da-note li{color:var(--gray);font-size:11.5px}
+
 /* 阶段研究观点 */
 .sv-head{font-family:var(--serif);font-size:16.5px;line-height:1.9;margin-top:12px;color:var(--ink)}
 .sv-tbl{margin-top:12px;border-top:1px solid var(--line)}
@@ -1994,47 +2002,134 @@ function renderChina(){
     h += '<section class="blk rv"><div class="line-head"><h2>' + esc(g) + '</h2></div>';
     h += '<div class="cn-grid">' + items.map(chinaMetricCard).join('') + '</div></section>';
   });
-  // 分析文字：全部从数据派生，并带观察期（守卫 B 要求引用日期）
+  // 分析文字：按卖方固收 PMI 点评的范式组织——核心结论 → 分项拆解 → 价格与利润 → 增长背离 → 流动性 → 观察线索 → 结构性备注
+  // 所有数值来自快照；PMI 分项来自人工核验层（config/cn-pmi-detail.json），并在末尾标注来源。
   var by = {}; cm.metrics.forEach(function(m){ by[m.id] = m; });
-  var s = [];
-  if (by.cnGdp) s.push('中国 GDP ' + by.cnGdp.displayValue + '（' + by.cnGdp.period + '，累计同比）' + (by.cnGdp.change ? '，' + by.cnGdp.change : ''));
-  if (by.cnRetail) s.push('社零 ' + by.cnRetail.displayValue + '（' + by.cnRetail.period + '，当月同比）' + (by.cnRetail.change ? '，' + by.cnRetail.change : ''));
-  if (by.cnIndustry) s.push('工业增加值 ' + by.cnIndustry.displayValue + '（' + by.cnIndustry.period + '，当月同比）' + (by.cnIndustry.change ? '，' + by.cnIndustry.change : ''));
-  if (by.cnFai) s.push('固定资产投资 ' + by.cnFai.displayValue + '（' + by.cnFai.period + '，东财当月同比）' + (by.cnFai.change ? '，' + by.cnFai.change : '') + '；官方累计同比以统计局原文为准');
-  if (by.cnPmiMfg) s.push('官方 PMI 制造业 / 非制造业 ' + by.cnPmiMfg.displayValue + '（' + by.cnPmiMfg.period + '，50 为荣枯线）');
-  if (by.cnCpi) s.push('CPI ' + by.cnCpi.displayValue + '（' + by.cnCpi.period + '）' + (by.cnCpi.change ? '，' + by.cnCpi.change : ''));
-  var cnPmi = by.cnPmiMfg ? parseFloat(String(by.cnPmiMfg.value)) : null;
-  // 美国 CPI 要取同比（details.yoy[0]），不能取 metric.value —— 那是指数水平（约 336），不是百分比
-  var usCpi = (function(){
-    var g = pulse('inflation');
-    var m = g && g.metrics.filter(function(x){ return x.id === 'cpi'; })[0];
-    if (!m) return null;
-    if (m.details && m.details.yoy && m.details.yoy.length) return Number(m.details.yoy[0]);
-    var v = parseFloat(String(m.displayValue));
-    return Number.isFinite(v) ? v : null;
-  })();
-  if (cnPmi != null && Number.isFinite(cnPmi)) {
-    s.push('中国增长侧：PMI ' + cnPmi.toFixed(1) + (cnPmi >= 50 ? ' 落在扩张区' : ' 仍在收缩区') +
-      (by.cnRetail ? '，社零 ' + by.cnRetail.displayValue + (parseFloat(by.cnRetail.displayValue) < 2 ? ' 显示消费端仍弱' : ' 边际改善') : '') +
-      '；' + (by.cnIndustry && parseFloat(String(by.cnIndustry.displayValue)) > 4
-        ? '工业增加值 ' + by.cnIndustry.displayValue + ' 显示生产端在改善'
-        : '工业生产端未见明显改善') +
-      (by.cnFai ? '，但固投 ' + by.cnFai.displayValue + ' 仍在收缩，增长与投资背离' : '') + '；单季总量不能代替终端需求。');
+  var pmi = cm.pmiDetail || null;
+  var pd = pmi && pmi.derived ? pmi.derived : null;
+  var num = function(x){ var v = parseFloat(String(x)); return isFinite(v) ? v : null; };
+
+  // 1) 核心结论：总量 + 环比 + 最关键信号
+  var core = [];
+  if (pd && pd.headline != null) {
+    core.push('10 月制造业 PMI ' + pd.headline.toFixed(1) + (pd.headlineChange == null ? '' : '（环比 ' + (pd.headlineChange > 0 ? '+' : '') + pd.headlineChange.toFixed(1) + 'pct）') +
+      (pd.headline < 50 ? '，重回收缩区间' : '，位于扩张区间'));
+    if (pmi.nonManufacturing && Number.isFinite(num(pmi.nonManufacturing.headline))) {
+      core.push('非制造业商务活动 ' + Number(pmi.nonManufacturing.headline).toFixed(1) + (Number(pmi.nonManufacturing.headline) < 50 ? '（跌破荣枯线）' : ''));
+    }
+  } else if (by.cnPmiMfg) {
+    core.push('官方 PMI 制造业 / 非制造业 ' + by.cnPmiMfg.displayValue + '（' + by.cnPmiMfg.period + '，50 为荣枯线）');
   }
-  if (usCpi != null && by.cnCpi) {
-    s.push('中美对照：中国 CPI ' + by.cnCpi.displayValue + '、美国 CPI ' + usCpi.toFixed(1) + '%，' +
-      (usCpi > parseFloat(by.cnCpi.displayValue) + 1 ? '通胀压力明显在美国一侧' : '两地通胀压力接近') +
-      '；两国货币政策因此处在不同相位，不能共用一个紧缩叙事。');
+  if (pd && pd.gap != null) {
+    core.push('供需两端' + (pd.gap < 0 ? '同步走弱，需求弱于供给' : '需求强于供给') + '，缺口 ' + (pd.gap > 0 ? '+' : '') + pd.gap.toFixed(1) + 'pct');
   }
-  if (by.eiaCrude) s.push('实物侧：美国商业原油库存 ' + by.eiaCrude.displayValue + '（' + by.eiaCrude.period + '），这是美国库存证据，不等于全球供需缺口。');
-  if (by.scfis) s.push('SCFIS 欧线 ' + by.scfis.displayValue + '（' + by.scfis.period + '，' + by.scfis.change + '）为结算运价指数，不是 EC 期货价格。');
-  if (cm.failures && cm.failures.length) s.push('未接入/失败：' + cm.failures.join('、') + '；这些项不参与判断。');
+
+  var secs = [];
+
+  // 2) 分项拆解
+  if (pmi && pmi.manufacturing) {
+    var mf = pmi.manufacturing;
+    var lines = [];
+    if (mf.production != null && mf.newOrders != null) {
+      lines.push('供需：生产 ' + Number(mf.production).toFixed(1) +
+        (mf.newOrders != null ? '、新订单 ' + Number(mf.newOrders).toFixed(1) : '') +
+        (mf.newExportOrders != null ? '、新出口订单 ' + Number(mf.newExportOrders).toFixed(1) : '') +
+        '，三项' + (pd && pd.below50.indexOf('生产') >= 0 && pd.below50.indexOf('新订单') >= 0 ? '均落入收缩区间' : '方向不一') +
+        (mf.newExportOrders != null ? '；外需同步回落，出口订单是需求侧最弱的一环' : ''));
+    }
+    if (mf.rawInventory != null && mf.finishedInventory != null) {
+      lines.push('库存：原材料 ' + Number(mf.rawInventory).toFixed(1) + '、产成品 ' + Number(mf.finishedInventory).toFixed(1) +
+        '，' + (Number(mf.finishedInventory) < Number(mf.rawInventory) ? '产成品去库快于原材料，企业以消化库存为主，未见补库' : '产成品累积，被动累库风险上升'));
+    }
+    if (mf.purchases != null) {
+      lines.push('采购量 ' + Number(mf.purchases).toFixed(1) + (Number(mf.purchases) < 50 ? '，企业主动收缩经营敞口' : '') +
+        (mf.backlog != null ? '；在手订单 ' + Number(mf.backlog).toFixed(1) + '，订单能见度偏低' : ''));
+    }
+    if (pd && pd.sizeSpread != null) {
+      lines.push('企业规模：大型 ' + Number(mf.large).toFixed(1) + '、中型 ' + Number(mf.medium).toFixed(1) + '、小型 ' + Number(mf.small).toFixed(1) +
+        '，落差 ' + pd.sizeSpread.toFixed(1) + 'pct（' + pd.sizeSpreadRead + '）；' +
+        (Number(mf.large) >= 50 ? '仅大型企业维持扩张，压力分布不均' : '大中小企业同处收缩'));
+    }
+    if (lines.length) secs.push({ h: '分项拆解', p: lines });
+  }
+
+  // 3) 价格与利润
+  var priceLines = [];
+  if (pd && pd.priceScissors != null) {
+    priceLines.push('PMI 购进价格 ' + Number(pmi.manufacturing.inputPrices).toFixed(1) + ' − 出厂价格 ' + Number(pmi.manufacturing.outputPrices).toFixed(1) +
+      ' = 剪刀差 ' + pd.priceScissors.toFixed(1) + 'pct，' + pd.priceScissorsRead + '。');
+  }
+  if (by.cnPpi) {
+    priceLines.push('PPI ' + by.cnPpi.displayValue + '（' + by.cnPpi.period + (by.cnPpi.change ? '，' + by.cnPpi.change : '') + '）' +
+      (num(by.cnPpi.value) > 0 ? '，工业品价格同比仍在上涨，与 PMI 价格分项同向' : '，工业品价格同比为负，与 PMI 价格分项背离，需核验口径'));
+  }
+  if (by.cnCpi) {
+    priceLines.push('CPI ' + by.cnCpi.displayValue + '（' + by.cnCpi.period + '）' + (by.cnCpi.change ? '，' + by.cnCpi.change : '') +
+      '，下游消费端价格压力远小于工业端，' + (num(by.cnCpi.value) < 2 ? '内需不足抑制了终端涨价' : '终端价格已开始跟随'));
+  }
+  if (priceLines.length) secs.push({ h: '价格与利润', p: priceLines });
+
+  // 4) 增长与投资的背离
+  var growthLines = [];
+  if (by.cnGdp) growthLines.push('GDP ' + by.cnGdp.displayValue + '（' + by.cnGdp.period + '，累计同比）' + (by.cnGdp.change ? '，' + by.cnGdp.change : ''));
+  if (by.cnIndustry) growthLines.push('工业增加值 ' + by.cnIndustry.displayValue + '（' + by.cnIndustry.period + '，当月同比）' + (by.cnIndustry.change ? '，' + by.cnIndustry.change : ''));
+  if (by.cnRetail) growthLines.push('社零 ' + by.cnRetail.displayValue + '（' + by.cnRetail.period + '）' + (by.cnRetail.change ? '，' + by.cnRetail.change : ''));
+  if (by.cnFai) growthLines.push('固定资产投资 ' + by.cnFai.displayValue + '（' + by.cnFai.period + '，东财当月同比）' + (by.cnFai.change ? '，' + by.cnFai.change : '') + '，官方累计同比以统计局原文为准');
+  if (growthLines.length) {
+    var indVal = by.cnIndustry ? num(by.cnIndustry.value) : null;
+    var faiVal = by.cnFai ? num(by.cnFai.value) : null;
+    if (indVal != null && faiVal != null) {
+      growthLines.push(indVal > 0 && faiVal < 0
+        ? '生产端在改善、投资端仍在收缩——这个背离是本轮最需要盯的结构性矛盾：总量增长靠生产与出口，内需（投资+消费）没有接力。'
+        : '生产与投资方向一致，未出现明显背离。');
+    }
+    secs.push({ h: '增长与投资的背离', p: growthLines });
+  }
+
+  // 5) 流动性与实物侧
+  var flowLines = [];
+  if (by.cnDr007) {
+    flowLines.push('DR007 ' + by.cnDr007.displayValue + '（' + by.cnDr007.period + (by.cnDr007.change ? '，' + by.cnDr007.change : '') + '）' +
+      '，资金面' + (num(by.cnDr007.value) < 1.5 ? '仍宽松' : '偏紧') + '；PMI 走弱而资金价格未明显下行，说明政策尚未转向加码。');
+  }
+  if (by.eiaCrude) flowLines.push('美国商业原油库存 ' + by.eiaCrude.displayValue + '（' + by.eiaCrude.period + '），美国库存证据，不等于全球供需缺口');
+  if (by.scfis) flowLines.push('SCFIS 欧线 ' + by.scfis.displayValue + '（' + by.scfis.period + '，' + by.scfis.change + '）为结算运价指数，不是 EC 期货价格');
+  if (flowLines.length) secs.push({ h: '流动性与实物侧', p: flowLines });
+
+  // 6) 观察线索（不预测，只列会改变判断的读数）
+  var watch = [];
+  if (pmi && pmi.nonManufacturing) {
+    watch.push('建筑业新订单 ' + (pmi.nonManufacturing.constructionNewOrders != null ? Number(pmi.nonManufacturing.constructionNewOrders).toFixed(1) : '—') +
+      ' 是否回升——它是本月最弱分项，直接对应基建与地产的实物工作量。');
+  }
+  watch.push('下月 PMI 能否回到 50 上方：若生产回升而新订单继续走弱，说明只是季节性赶工，不是需求修复。');
+  watch.push('固投当月同比能否收窄：投资是当前唯一确定的拖累项，收窄才谈得上「稳增长落地」。');
+  secs.push({ h: '观察线索', p: watch });
+
+  // 7) 结构性备注
+  var notes = [];
+  notes.push('PMI 是环比扩散指数，50 为荣枯线，单月回落不等于同比例的经济收缩；本月同时受「十一」假期前需求提前释放与国际环境影响。');
+  notes.push('GDP / 工业 / 社零 / 固投 / CPI / PPI 来自东方财富转发国家统计局，以原始发布方为准；PMI 分项为人工核验层。');
   var stillMissing = [];
   if (!by.cnLpr) stillMissing.push('LPR');
   if (!by.cnOmo) stillMissing.push('OMO / DR007');
-  if (stillMissing.length) s.push('未接入：' + stillMissing.join('、') + '（中国货币网接口尚未打通，不以其他指标替代）。');
-  h += '<section class="blk rv"><div class="line-head"><h2>数据解读</h2><span class="en">Data Read</span><span class="note">全部从当前读数派生，转发源以原始发布方为准</span></div>';
-  h += '<div class="da"><p class="da-lead">' + esc(s[0]) + '</p><ul>' + s.slice(1).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div></section>';
+  if (stillMissing.length) notes.push('未接入：' + stillMissing.join('、') + '（中国货币网接口尚未打通，不以其他指标替代）。');
+  if (pd && pd.below50.length) notes.push('本月低于 50 的分项共 ' + pd.below50.length + ' 项：' + pd.below50.join('、') + '——内部结构比总指数更值得跟踪。');
+  if (pmi) notes.push('PMI 分项为人工核验层，来源：' + ((pmi.source && pmi.source.label) || '国家统计局 / 中物联') + '（' + (pmi.publishedAt || '') + ' 发布）。');
+
+  h += '<section class="blk rv"><div class="line-head"><h2>数据解读</h2><span class="en">Data Read</span>' +
+    '<span class="note">按卖方固收 PMI 点评范式组织 · 数值全部取自当期读数</span></div>';
+  h += '<div class="da">';
+  h += '<p class="da-lead">' + esc(core.join('；') + '。') + '</p>';
+  secs.forEach(function(sec){
+    h += '<div class="da-sec"><h3>' + esc(sec.h) + '</h3><ul>' +
+      sec.p.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
+  });
+  if (notes.length) {
+    h += '<div class="da-sec da-note"><h3>结构性备注</h3><ul>' +
+      notes.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
+  }
+  h += '</div></section>';
   h += '</div>';
   h += renderStageViews('china');
   return h;

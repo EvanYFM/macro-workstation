@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseEastmoneyRow, parseEiaCrude, parseScfis } from '../scripts/china-macro.mjs';
+import { parseEastmoneyRow, parseEiaCrude, parseScfis, parseEiaDnav } from '../scripts/china-macro.mjs';
 
 test('eastmoney GDP row: uses cumulative YoY, not single-quarter', () => {
   const m = parseEastmoneyRow('cnGdp', 'RPT_ECONOMY_GDP', {
@@ -68,4 +68,18 @@ test('SCFIS returns null when there is not enough history', () => {
   const html = '<tr><td>2026-10-26</td><td>点</td><td>2197.95</td><td>4752.32</td></tr>';
   assert.equal(parseScfis(html), null);
   assert.equal(parseScfis(''), null);
+});
+
+test('EIA dnav table: month rows with alternating date/value cells', () => {
+  const html = [
+    '<tr><td>&nbsp;&nbsp;2026-Oct</td><td>10/09&nbsp;</td><td>418,000&nbsp;&nbsp;</td><td>10/16&nbsp;</td><td>412,517&nbsp;&nbsp;</td></tr>',
+    '<tr><td>&nbsp;&nbsp;2026-Nov</td><td>10/23&nbsp;</td><td>410,630&nbsp;&nbsp;</td></tr>',
+  ].join('');
+  const r = parseEiaDnav(html);
+  assert.equal(r.period, '2026-10-23'); // 11 月行里的 10/23 属于 10 月
+  assert.equal(r.displayValue, '41.063 亿桶');
+});
+test('EIA dnav returns null when no parsable rows', () => {
+  assert.equal(parseEiaDnav('<table><tr><td>header</td></tr></table>'), null);
+  assert.equal(parseEiaDnav(''), null);
 });

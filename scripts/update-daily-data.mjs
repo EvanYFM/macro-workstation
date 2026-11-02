@@ -10,6 +10,7 @@ import { buildCipProxy, contractSymbol } from "./cip-basis.mjs";
 import { fetchChinaMacro } from "./china-macro.mjs";
 import { buildStageViews } from "./stage-views.mjs";
 import { mergeCbPolicy, pickFredRates } from "./global-cb.mjs";
+import { buildPmiDerived, pmiNarrative } from "./cn-pmi-detail.mjs";
 import { quoteSessionDate } from "./quote-date.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
@@ -1147,7 +1148,18 @@ snapshot.treasuryObservations = [
 // 中国宏观 + 实物侧（东财转发统计局 / EIA / 上航所）：任一源失败只记录，不阻断美国侧更新
 try {
   const chinaFetchText = async (url) => await (await fetchWithRetry(url, { headers: { "user-agent": BROWSER_UA } }, 2)).text();
+  const prevChina = snapshot.chinaMacro;
   snapshot.chinaMacro = await fetchChinaMacro(chinaFetchText, { eiaKey: process.env.EIA_API_KEY });
+  // 抓取失败时保留上次值（标 retained），不要把已有指标直接删掉；周更下一次就补回来了
+  if (prevChina?.metrics?.length) {
+    const have = new Set((snapshot.chinaMacro.metrics ?? []).map((m) => m.id));
+    for (const old of prevChina.metrics) {
+      if (!have.has(old.id) && (old.id === "eiaCrude" || old.id === "scfis")) {
+        snapshot.chinaMacro.metrics.push({ ...old, retained: true, retainedNote: "本期抓取失败，保留上次值（不参与当期判断）" });
+        console.warn(`China macro: retained previous ${old.id} (${old.period})`);
+      }
+    }
+  }
   if (snapshot.chinaMacro.failures?.length) {
     console.warn(`China macro partial: ${snapshot.chinaMacro.failures.join(' | ')}`);
   }
@@ -1236,6 +1248,20 @@ const officialReleases = await fetchOfficialReleases(
   async (url) => await (await fetchWithRetry(url)).text(), fredKey,
 ).catch((error) => { console.warn(`Official release calendar unavailable: ${error.message}`); return null; });
 snapshot.events = buildEvents({ snapshot, asOf: snapshot.asOf, officialReleases });
+// 中国 PMI 分项（人工核验层）：东财只有总指数，分项只在统计局/中物联新闻稿里，按月经人录入
+try {
+  const pmiDetail = JSON.parse(await readFile(new URL('../config/cn-pmi-detail.json', import.meta.url), 'utf8'));
+  if (snapshot.chinaMacro) {
+    snapshot.chinaMacro.pmiDetail = {
+      ...pmiDetail,
+      derived: buildPmiDerived(pmiDetail),
+      narrative: pmiNarrative(pmiDetail),
+    };
+  }
+} catch (error) {
+  console.warn(`China PMI detail unavailable: ${error.message}`);
+}
+
 // 全球主要央行政策：人工核验的决议文本 + FRED 利率交叉校验（只记录最近一次结果，不做预测）
 try {
   const cbConfig = JSON.parse(await readFile(new URL('../config/cb-decisions.json', import.meta.url), 'utf8'));

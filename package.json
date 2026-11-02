@@ -12,7 +12,7 @@
     "update:daily": "node scripts/update-data.mjs --scope=market_daily,daily",
     "update:weekly": "node scripts/update-data.mjs --scope=weekly",
     "update:monthly": "node scripts/update-data.mjs --scope=monthly,event",
-    "test": "node --test tests/data-integrity.test.mjs tests/investing-fed.test.mjs tests/macro-health.test.mjs tests/futu-quote.test.mjs tests/snapshot-text.test.mjs tests/event-calendar.test.mjs tests/snapshot-report.test.mjs tests/aggregate-trends.test.mjs tests/scorecard.test.mjs tests/cpi-breakdown.test.mjs tests/real-rate.test.mjs tests/verdict-review.test.mjs tests/cip-basis.test.mjs tests/china-macro.test.mjs tests/stage-views.test.mjs tests/global-cb.test.mjs tests/quote-date.test.mjs && npm run check:pages",
+    "test": "node --test tests/data-integrity.test.mjs tests/investing-fed.test.mjs tests/macro-health.test.mjs tests/futu-quote.test.mjs tests/snapshot-text.test.mjs tests/event-calendar.test.mjs tests/snapshot-report.test.mjs tests/aggregate-trends.test.mjs tests/scorecard.test.mjs tests/cpi-breakdown.test.mjs tests/real-rate.test.mjs tests/verdict-review.test.mjs tests/cip-basis.test.mjs tests/china-macro.test.mjs tests/stage-views.test.mjs tests/global-cb.test.mjs tests/cn-pmi-detail.test.mjs tests/quote-date.test.mjs && npm run check:pages",
     "build:pages": "node scripts/build-static.mjs",
     "verdict:review": "node scripts/run-verdict-review.mjs",
     "publish": "npm run verdict:review && npm test && node scripts/publish-pages.mjs",

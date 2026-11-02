@@ -19,6 +19,7 @@ const EM_SERIES = [
   { id: "cnFai", report: "RPT_ECONOMY_ASSET_INVEST", name: "固定资产投资（当月同比）", group: "增长", unit: "%" },
   { id: "cnPmiMfg", report: "RPT_ECONOMY_PMI", name: "制造业 PMI", group: "增长", unit: "" },
   { id: "cnCpi", report: "RPT_ECONOMY_CPI", name: "CPI（全国同比）", group: "通胀", unit: "%" },
+  { id: "cnPpi", report: "RPT_ECONOMY_PPI", name: "PPI（同比）", group: "通胀", unit: "%" },
 ];
 
 // Number(null) === 0、Number("") === 0 —— 直接转数字会把「缺失」读成 0。
@@ -62,7 +63,7 @@ export function parseEastmoneyRow(id, report, row) {
     return {
       ...base,
       displayValue: yoy.toFixed(1) + "%",
-      change: Number.isFinite(acc) ? "累计同比 " + acc.toFixed(1) + "%" : "—",
+      change: Number.isFinite(acc) ? "累计同比 " + acc.toFixed(1) + "%" : "—", // 工业 BASE_ACCUMULATE 已是百分数（5.3）
       value: yoy,
       interpretation: "当月同比（规模以上工业）。生产端改善需要订单、库存与终端消耗配合验证。",
     };
@@ -87,6 +88,18 @@ export function parseEastmoneyRow(id, report, row) {
       change: "制造业 / 非制造业",
       value: mfg,
       interpretation: "官方 PMI，50 为荣枯线；制造业与非制造业分别列示，不合并成一个数。",
+    };
+  }
+  if (id === "cnPpi") {
+    const yoy = num(row.BASE_SAME), acc = num(row.BASE_ACCUMULATE);
+    if (!Number.isFinite(yoy)) return null;
+    return {
+      ...base,
+      displayValue: yoy.toFixed(1) + "%",
+      change: Number.isFinite(acc) ? "累计同比 " + (acc - 100).toFixed(1) + "%" : "—", // PPI BASE_ACCUMULATE 是指数（102.3）
+      value: yoy,
+      interpretation: "工业品出厂价格同比。PPI 正增长说明工业品价格仍在上涨，与 PMI 出厂价格分项可相互印证；" +
+        "它不是 CPI 的领先指标，两者覆盖的商品与服务篮子不同。",
     };
   }
   if (id === "cnCpi") {
@@ -153,6 +166,48 @@ export function parseEiaCrude(payload) {
   };
 }
 
+/**
+ * EIA dnav 表格页解析（无 API key、无限流）。
+ * 页面结构：每个 <tr> 是一个月，首格为 `YYYY-Mon`，其后交替出现 `MM/DD` 与「千桶」数值。
+ * 取全表最新的一个（日期, 值）对；任何一格解析不出数字就跳过该行，不猜。
+ */
+export function parseEiaDnav(html) {
+  const text = String(html ?? "");
+  const rows = [...text.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)];
+  const points = [];
+  const MONTHS = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
+  for (const row of rows) {
+    const raw = [...row[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)]
+      .map((c) => c[1].replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim())
+      .filter((c) => c !== "");
+    if (!raw.length) continue;
+    const ym = raw[0].match(/^(\d{4})-([A-Za-z]{3})$/);
+    if (!ym) continue;
+    const year = Number(ym[1]);
+    const month = MONTHS[ym[2]];
+    if (!month) continue;
+    let pendingMonth = null, pendingDay = null;
+    for (const cell of raw.slice(1)) {
+      const md = cell.match(/^(\d{2})\/(\d{2})$/);
+      // 月份行会跨月（如 2026-Nov 行里出现 10/23）：必须用 MM/DD 自己的月，不能套行首月份
+      if (md) { pendingMonth = Number(md[1]); pendingDay = Number(md[2]); continue; }
+      const val = cell.replace(/,/g, "").match(/^(\d{4,7})$/);
+      if (val && pendingMonth != null && pendingDay != null) {
+        // 跨年：1 月行里出现 12 月日期，年份要回退一年
+        const y = pendingMonth > month + 6 ? year - 1 : year;
+        points.push({
+          date: `${y}-${String(pendingMonth).padStart(2, "0")}-${String(pendingDay).padStart(2, "0")}`,
+          value: Number(val[1]),
+        });
+        pendingMonth = null; pendingDay = null;
+      }
+    }
+  }
+  if (!points.length) return null;
+  points.sort((a, b) => a.date.localeCompare(b.date));
+  return parseEiaCrude({ response: { data: [{ period: points.at(-1).date, value: points.at(-1).value }] } });
+}
+
 /** 上航所 SCFIS 欧线：按表格行解析（日期 / 单位 / 欧洲航线 / 美西航线），取最近两条 */
 export function parseScfis(html) {
   const rows = [...String(html ?? "").matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)]
@@ -198,23 +253,21 @@ export async function fetchChinaMacro(fetchText, { eiaKey } = {}) {
     }
   }));
 
+  // EIA 库存：优先解析官方 dnav 表格页（无 key、无限流）；配置了 EIA_API_KEY 时才走 v2 API。
+  // 2026-11-02 实测 DEMO_KEY 反复 429，而 dnav 页面稳定 200，故默认走页面。
   try {
-    const url = "https://api.eia.gov/v2/petroleum/stoc/wstk/data/"
-      + `?frequency=weekly&data[0]=value&facets[series][]=WCESTUS1&sort[0][column]=period&sort[0][direction]=desc&length=1&api_key=${encodeURIComponent(eiaKey || "DEMO_KEY")}`;
-    const metric = parseEiaCrude(JSON.parse(await getText(url, fetchText)));
+    const dnav = "https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=WCESTUS1&f=W";
+    let metric = null;
+    if (eiaKey) {
+      const apiUrl = "https://api.eia.gov/v2/petroleum/stoc/wstk/data/"
+        + `?frequency=weekly&data[0]=value&facets[series][]=WCESTUS1&sort[0][column]=period&sort[0][direction]=desc&length=1&api_key=${encodeURIComponent(eiaKey)}`;
+      try { metric = parseEiaCrude(JSON.parse(await getText(apiUrl, fetchText))); } catch { /* 落到 dnav */ }
+    }
+    if (!metric) metric = parseEiaDnav(await getText(dnav, fetchText, { timeout: 30000 }));
     if (metric) out.metrics.push({ ...metric, group: "外部与实物" });
-    else out.failures.push("eiaCrude");
+    else out.failures.push("eiaCrude: dnav parse empty");
   } catch (error) {
     out.failures.push(`eiaCrude: ${error.message}`);
-  }
-
-  try {
-    const html = await getText("https://www.sse.net.cn/index/scfisTrace", fetchText, { timeout: 30000 });
-    const metric = parseScfis(html);
-    if (metric) out.metrics.push({ ...metric, group: "外部与实物" });
-    else out.failures.push("scfis");
-  } catch (error) {
-    out.failures.push(`scfis: ${error.message}`);
   }
 
   try {
