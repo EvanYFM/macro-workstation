@@ -47,9 +47,16 @@ const u2 = ind.ust2 ?? inst.ust2, u10 = ind.ust10 ?? inst.ust10, tp = ind.tips10
 if (u2) L.push(ref("美国 2Y", u2.displayValue + "（" + (u2.change ?? "") + "）", u2.dataDate));
 if (u10) L.push(ref("美国 10Y", u10.displayValue + "（" + (u10.change ?? "") + "）", u10.dataDate));
 if (tp) L.push(ref("10Y TIPS 实际利率", tp.displayValue + "（" + (tp.change ?? "") + "）", tp.dataDate));
-if (s3) L.push(ref("三个月 SOFR" + (String(s3.quoteBasis || "").includes("Term") ? "（Term SOFR 口径）" : ""), s3.displayValue, s3.dataDate));
-const fm = (snapshot.fedMeetings ?? [])[0];
-if (fm) L.push(`- 下次 FOMC（${fm.meetingDate}）：市场定价最可能区间 ${fm.displayProbability}（${(fm.source ?? {}).label ?? ""} · ${fm.dataDate}）。${String(fm.source?.label ?? "").includes("Investing") ? "Investing.com 存在间歇拦截，决议日前需人工复核。" : ""}`);
+// 只取「未闭幕」的最近一次会议：fedMeetings 按时间升序，直接取 [0] 会把已决议的旧会标成「下次」。
+const fm = (snapshot.fedMeetings ?? []).find((m) => String(m.decisionDate ?? m.meetingDate ?? "").slice(0, 10) >= today);
+if (fm) {
+  const fmDate = String(fm.decisionDate ?? fm.meetingDate).slice(0, 10);
+  if (fm.status === "scheduled" || fm.probabilityBasis === "awaiting_window") {
+    L.push(`- 下次 FOMC（${fmDate}）：未到定价窗口（决议前 14 天起才自算），本期不发概率。`);
+  } else {
+    L.push(`- 下次 FOMC（${fmDate}）：市场定价最可能区间 ${fm.displayProbability}（${(fm.source ?? {}).label ?? ""} · ${fm.dataDate}）。${String(fm.source?.label ?? "").includes("Investing") ? "Investing.com 存在间歇拦截，决议日前需人工复核。" : ""}`);
+  }
+}
 const tpx = (snapshot.treasuryObservations ?? []).find((t) => t.id === "term-premium");
 if (tpx) L.push(ref("10Y 期限溢价（Kim-Wright）", tpx.displayValue, tpx.dataDate));
 L.push("");

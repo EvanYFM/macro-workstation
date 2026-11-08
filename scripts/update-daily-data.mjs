@@ -726,9 +726,12 @@ const rateItems = [
 });
 
 // 3M SOFR 已停止跟踪（口径为即期 Term SOFR，不是期货隐含）：利率序列只保留 2Y / 10Y / 1Y OIS
+// 锚点必须是 instruments 里已存在的品种：原先锚 sofr3m（来自 yahooConfig），它退役后改锚 ust2 会
+// 永远落空（ust2 只存在于 rateItems，尚未进 instruments），导致 2Y/10Y 从未插入。改锚汇率组首项 dxy。
 if (rateItems.length) {
-  const anchor = instruments.findIndex((candidate) => candidate.id === "ust2");
+  const anchor = instruments.findIndex((candidate) => candidate.id === "dxy");
   if (anchor >= 0) instruments.splice(anchor, 0, ...rateItems);
+  else instruments.push(...rateItems);
 }
 if (tin) instruments.splice(instruments.findIndex((item) => item.id === "dxy"), 0, tin);
 
@@ -1274,14 +1277,8 @@ try {
 }
 
 // 阶段研究观点（周度）：必须在 events / chinaMacro / scorecard 全部就绪之后生成
-try {
-  snapshot.stageViews = buildStageViews(snapshot);
-  if (snapshot.stageViews.macro.status !== "active" || snapshot.stageViews.china.status !== "active") {
-    console.warn(`Stage views partial: macro=${snapshot.stageViews.macro.status} china=${snapshot.stageViews.china.status}`);
-  }
-} catch (error) {
-  console.warn(`Stage views unavailable: ${error.message}`);
-}
+// ⚠️ 调用点原在 buildScorecard 之前，supports/counters 读到的其实是上一期 scorecard（落后一周）。
+// 故移至 scorecard / triggeredAlerts 之后，确保观点与同页雷达同源。
 snapshot.dataHealth=assessSnapshot(snapshot,JSON.parse(await readFile(new URL("../config/data-sources.json",import.meta.url),"utf8")));
 
 // P1-6 六变量合成层 + P0/反证上探：scorecard 与 triggeredAlerts 都从本次快照派生。
@@ -1320,6 +1317,16 @@ snapshot.triggeredAlerts = evaluateRules(snapshot)
     status: r.status,
     needsReview: !!r.needsReview,
   }));
+
+// 阶段研究观点（周度）：放在 scorecard / triggeredAlerts 之后，观点与同页雷达同源（见上方说明）。
+try {
+  snapshot.stageViews = buildStageViews(snapshot);
+  if (snapshot.stageViews.macro.status !== "active" || snapshot.stageViews.china.status !== "active") {
+    console.warn(`Stage views partial: macro=${snapshot.stageViews.macro.status} china=${snapshot.stageViews.china.status}`);
+  }
+} catch (error) {
+  console.warn(`Stage views unavailable: ${error.message}`);
+}
 
 // 10Y 利率三分解：Fisher 恒等（名义 = 实际 + BEI）+ 名义期限溢价分层 + 三因子代理。
 // 纯函数在 real-rate.mjs，缺任一序列即返回 null（不虚构分解）。
