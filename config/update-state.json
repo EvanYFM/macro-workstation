@@ -1,17 +1,21 @@
 {
   "version": 1,
-  "lastRunAt": "2026-11-02T07:56:16.027Z",
+  "lastRunAt": "2026-11-08T13:11:36.357Z",
   "lastCheckedAt": {
     "market_daily": "2026-09-09T08:43:21.397Z",
     "daily": "2026-09-09T08:43:21.397Z",
     "weekly": "2026-09-09T08:43:21.397Z",
-    "event": "2026-11-01T14:25:32.107Z"
+    "event": "2026-11-08T13:11:36.357Z"
   },
   "lastSelection": {
-    "scope": "market_daily,daily",
+    "scope": "all",
     "frequencies": [
       "market_daily",
-      "daily"
+      "daily",
+      "weekly",
+      "monthly",
+      "quarterly",
+      "event"
     ],
     "sourceIds": [
       "market.ndx",
@@ -41,9 +45,24 @@
       "indicator.cccBbbOas",
       "indicator.wti",
       "indicator.rrp",
+      "indicator.proxy",
+      "indicator.walcl",
+      "indicator.reserves",
+      "indicator.bankCredit",
       "indicator.tga",
       "treasury.termPremium10",
       "treasury.repo",
+      "treasury.qra",
+      "macro.gdpnow",
+      "macro.nfp",
+      "macro.unemployment",
+      "macro.jolts",
+      "macro.cpi",
+      "macro.dieselRetail",
+      "macro.pce",
+      "policy.fedMeetings",
+      "macro.realConsumption",
+      "macro.initialClaims4w",
       "market.sp500",
       "market.copper",
       "macro.cpiNowcast",
@@ -52,24 +71,41 @@
     ]
   },
   "lastResults": {
-    "highFrequency": "partial"
+    "highFrequency": "partial",
+    "weekly": "partial",
+    "fedMeetings": "manual",
+    "monthly": "partial",
+    "spPmi": "retired",
+    "quarterly": "manual_verification_required",
+    "gdpnow": "updated",
+    "macro.initialClaims4w": "updated",
+    "macro.nfp": "updated",
+    "macro.pce": "updated",
+    "macro.realConsumption": "updated",
+    "macro.unemployment": "updated",
+    "macro.cpi": "updated",
+    "macro.mfgSurvey": "updated",
+    "macro.jolts": "updated",
+    "macro.cpiBreakdown": "updated",
+    "ism": "retired",
+    "event": "updated"
   },
   "lastAttemptAt": {
-    "market_daily": "2026-11-02T07:56:16.027Z",
-    "daily": "2026-11-02T07:56:16.027Z",
-    "weekly": "2026-11-01T14:25:32.107Z",
-    "monthly": "2026-11-01T14:25:32.107Z",
-    "quarterly": "2026-11-01T14:25:32.107Z",
-    "event": "2026-11-01T14:25:32.107Z"
+    "market_daily": "2026-11-08T13:11:36.357Z",
+    "daily": "2026-11-08T13:11:36.357Z",
+    "weekly": "2026-11-08T13:11:36.357Z",
+    "monthly": "2026-11-08T13:11:36.357Z",
+    "quarterly": "2026-11-08T13:11:36.357Z",
+    "event": "2026-11-08T13:11:36.357Z"
   },
   "lastSuccessAt": {
-    "event": "2026-11-01T14:25:32.107Z"
+    "event": "2026-11-08T13:11:36.357Z"
   },
   "retryAfter": {
-    "market_daily": "2026-11-02T08:56:16.027Z",
-    "daily": "2026-11-02T08:56:16.027Z",
-    "weekly": "2026-11-01T15:25:32.107Z",
-    "monthly": "2026-11-01T15:25:32.107Z",
-    "quarterly": "2026-11-02T14:25:32.107Z"
+    "market_daily": "2026-11-08T14:11:36.357Z",
+    "daily": "2026-11-08T14:11:36.357Z",
+    "weekly": "2026-11-08T14:11:36.357Z",
+    "monthly": "2026-11-08T14:11:36.357Z",
+    "quarterly": "2026-11-09T13:11:36.357Z"
   }
 }
