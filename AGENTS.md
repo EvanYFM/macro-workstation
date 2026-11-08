@@ -24,11 +24,19 @@
 
 - `scripts/` 数据管线（update-daily / update-low-frequency / build-static / ci-check-pages / publish-pages / futu-quote / snapshot-health）；`public/data/` 数据产物（latest.json + history/ 归档）；`garden/index.html` 前端源（单文件）；`docs/` 运维文档；`config/` 密钥与源注册（fred_api_key.txt 等已 gitignore）。
 - 双仓架构：本仓为唯一真相源，公开仓只含构建产物、禁止直接修改。
-- `tests/` 单测（`npm test`，当前 102 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
+- `tests/` 单测（`npm test`，当前 126 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
   `snapshot-text` / `event-calendar` / `snapshot-report` / `aggregate-trends` / `scorecard`。
 
 ## 当前状态
 
+- 2026-11-08（周更，全量发布完成）：源仓 `ac4d28b`（代码修复）+ 数据提交，线上 manifest latestDate `2026-11-08`、snapshotCount 24。
+  - 采集 `status=partial`（11 warnings，全部已知回退：科创50/恒生科技/USDCNH → 腾讯/新浪；1Y swap → 12M Term SOFR 代理；`spPmi`/`ism` retired 属设计）。
+  - 数据健康 fresh 49 / stale 1（continuingClaims）/ missing 0 / failed 0 / manual 1 / scheduled 1（54 项），另 resolved 2。
+  - 六维 -1/-1/0/0/0/-1，合成 -0.5（中性）；反证 1 条（黄金 vs 实际利率，tips10 2.63%）；events 6 条全 official；
+    fiscalPulse 2026-09 赤字 $26.9bn；FOMC 10-28 resolved、12-09 scheduled 无概率（窗口 11-25 开）。
+  - **本批修掉 11-02 停跟踪 SOFR 带出的三处回归**（详见 `ac4d28b`）：2Y/10Y 从未进入「债券与利率」组、
+    阶段观点读上一期 scorecard、市场简报 `s3` 空引用 + 「下次 FOMC」取到已闭幕会议。
+  - 新增两项已知缺陷（未修，见待办）：CIP 基差的即期/期货时间戳错配、SOXX 3:1 拆股造成的水平断点。
 - 2026-11-01（周更首轮，全量发布完成）：源仓 `0dec1ee` → 公开仓 `5bae34c`，线上 asOf `2026-11-01T21:03:03+08:00`、manifest latestDate `2026-11-01`、snapshotCount 22（与 history 份数一致）。
   - 采集 `status=partial`（11 warnings，全部已知回退：科创50/恒生科技/USDCNH → 腾讯/新浪；SR3=F → global-rates 即期 Term SOFR 3M；1Y swap → 12M Term SOFR 代理）；`spPmi`/`ism` 输出 `retired` 属设计。
   - 数据健康 fresh 50 / stale 1（continuingClaims）/ missing 0 / **failed 0**（KOSPI 双源恢复）/ manual 1 / scheduled 1，另 resolved 2。
@@ -158,6 +166,15 @@
     须手工走 REST Git Data API，且内容必须取自**已提交 blob** 以保留 LF 规范化（详见 `docs/data-update-guide.md`）。
 - 2026-09-15：dataHealth fresh 38/stale 10；FOMC 概率用 CME ZQ=F 自算（Yahoo 拦 curl 时走 retained 保留逻辑）；run-manifest 增加 snapshotDates/snapshotCount 字段。
 - 待办：
+  - **CIP 基差期末点时间戳错配（2026-11-08 发现，未修）**：`alignSpotFutures` 以期货结算日为主键，
+    取不到同日即期时回落到前一日。Yahoo 外汇日线标签比 CME 结算滞后一天，在单日大幅波动时会把两个时点的
+    价格配对 → 2026-11-06 实测 spot 1.12283（实为前一交易日）/ 期货 1.11565（当日结算），算出 **−756bp** 假信号，
+    而 ECB 11-06 参考价 1.1165、Yahoo 当日尾盘 tick 1.1143 推出的真实基差约 **−20…−30bp**（与上期 −23bp 连续）。
+    管线自身已标 `seriesReliable:false` 与 `breaks:7`，但 `basisBp` 仍会照常展示并置 `tight:true`。
+    修法方向：末点改用带时间戳的最新 tick，或在「回落取前一日即期」时把该点标为不可用并抑制当期数值；需小马确认口径。
+  - **SOXX 3:1 拆股造成的水平断点（2026-11-08 发现，未修）**：2026-11-06 生效 3:1 拆股，Yahoo 历史已回溯调整，
+    但 `history/2026-11-02.json` 等旧快照保留拆股前价（471.51 vs 拆股后 136.53）→ 跨 11-06 的**水平**比较失真
+    （周/月涨跌幅走调整后序列，仍正确）。目前无公司行动层；若前端将来按快照画价格序列，必须先做拆股回溯归一。
   - ~~**实时回退 dataDate 解析失败，周末产出「假新鲜」**~~ —— **2026-11-01 已修**。新增 `scripts/quote-date.mjs`
     （`parseQuoteDate` / `lastWeekday` / `quoteSessionDate`），显式覆盖腾讯 `YYYYMMDDHHMMSS`（沪深）与
     `YYYY/MM/DD HH:MM:SS`（港股）两种会话戳；新浪日期字段按家族分派 `fx_*`=17、`DINIW`=10、`hf_*`=12（此前一律读 12，
@@ -170,7 +187,7 @@
   - ~~**判断检验（verdict-review）未接入管线，样本池冻结**~~ —— **2026-11-01 已接入**：`update-data.mjs` 在归档后调用
     `run-verdict-review.mjs`（与 `aggregate-trends` 并列），`npm run publish` 前置为
     `verdict:review && npm test && publish-pages`，另加 `verdict:review` npm script。首次自动重算：9/7/77.8%（10-27 冻结值）
-    → 12/10/83.3%。注意周更下 horizon=5 份快照 ≈ 5 周，口径未改，只是样本开始滚动。
+    → 12/10/83.3%（2026-11-08 重算 13/10/76.9%）。注意周更下 horizon=5 份快照 ≈ 5 周，口径未改，只是样本开始滚动。
   - **scorecard「制造业 PMI」量纲错配（2026-10-29 发现，未修，待定标定）**：`a2e37f5` 把 ISM 退役、
     改用 NY + Philly 联储扩散指数均值（`extractMetricInputs` 取 25.50/20.90 → 23.2，0 为荣枯线），
     但 `scoreReal` 的分档仍是 ISM 标度（45/48/52/56，50 为荣枯线）→ 23.2 被判 −2「制造业明显收缩」，

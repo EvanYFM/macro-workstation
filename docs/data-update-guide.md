@@ -24,7 +24,7 @@ node scripts/update-data.mjs --scope=all # 强制全量
 1. `UPDATE_RESULT=...` 输出：`updated` 为佳；`partial` 时逐条看 console.warn 的 `Xxx fallback failed` / `FRED ... unavailable` 行。
 2. `public/data/latest.json` 的 `dataHealth.counts`：fresh 应 ≥ 48（58 项总量，2026-09-21 基线为 50）；对照 `dataHealth.records` 中非 fresh 项逐个判断（见第四节）。**不要为了提高 fresh 数去改阈值或补数据**——阈值代表"来源是否还有机会再发布一次"，改它只是自欺。
 3. 行情部分抽查 2–3 项的 `dataDate` 是否为最近交易日。
-4. `npm test` 必须全绿（当前 102 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
+4. `npm test` 必须全绿（当前 126 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
    `run-verdict-review.mjs`（日志出现 `[verdict-review] samples=…`），`npm run publish` 亦以前置方式再跑一次——
    判断检验样本不再冻结；周更下 horizon=5 份快照约等于 5 周，口径本身未改。
 
@@ -126,6 +126,8 @@ WorkBuddy 会话内可直接调金融机构连接器取数，绕开脚本抓取�
 | `Futu snapshot ignored: ...` | 富途交接载荷过期或格式错 | 重新取快照；超过 6 小时的载荷会被整批拒绝，这是设计行为 |
 | 某指标的 `interpretation` 与实际 `quoteBasis` 矛盾 | 文案未跟随口径切换 | 已由 `resolveInterpretation()` 处理（sofr3m/ois1y 在 directRate 时换文案）；若看到其他指标有同类矛盾，按同样方式加分支 |
 | dataHealth fresh 数下降 5+ | 系统性网络问题 | 先重跑一次再逐项排查，不要逐指标手改 latest.json |
+| `cipBasis.basisBp` 单日跳到数百 bp（如 −756bp）且 `breaks` 变多 | **即期/期货时间戳错配**（Yahoo 外汇日线滞后 CME 结算一天），不是离岸美元骤紧 | 用 ECB 当日参考价或 Yahoo 最新 tick 手工复核；跨时点配对的点不可作当期读数。2026-11-08 实测该情形的真实值约 −25bp |
+| 某品种价格环比腰斩（如 SOXX 471→136）但周/月涨跌幅正常 | **拆股/公司行动**，Yahoo 历史已回溯调整而旧快照未调整 | 不是数据错误；跨拆股日只比涨跌幅，不比水平。需公司行动层才能真正归一 |
 
 ## 五、发布
 
