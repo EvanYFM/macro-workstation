@@ -24,7 +24,7 @@ node scripts/update-data.mjs --scope=all # 强制全量
 1. `UPDATE_RESULT=...` 输出：`updated` 为佳；`partial` 时逐条看 console.warn 的 `Xxx fallback failed` / `FRED ... unavailable` 行。
 2. `public/data/latest.json` 的 `dataHealth.counts`：fresh 应 ≥ 48（58 项总量，2026-09-21 基线为 50）；对照 `dataHealth.records` 中非 fresh 项逐个判断（见第四节）。**不要为了提高 fresh 数去改阈值或补数据**——阈值代表"来源是否还有机会再发布一次"，改它只是自欺。
 3. 行情部分抽查 2–3 项的 `dataDate` 是否为最近交易日。
-4. `npm test` 必须全绿（当前 126 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
+4. `npm test` 必须全绿（当前 136 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
    `run-verdict-review.mjs`（日志出现 `[verdict-review] samples=…`），`npm run publish` 亦以前置方式再跑一次——
    判断检验样本不再冻结；周更下 horizon=5 份快照约等于 5 周，口径本身未改。
 
@@ -50,6 +50,7 @@ node scripts/update-data.mjs --scope=all # 强制全量
 | ISM 制造/服务业 PMI | 无稳定机器源（FRED 已下架分发，官网 JS 渲染+Akamai） | — | **月度人工核验**：发布日（每月第 1 个工作日左右）从 ismworld.org 官网读取，更新 latest.json 对应 metric；脚本失败时状态为 manual_verification_required，不标 failed |
 | 全球制造业 PMI | 无（S&P 新闻页 403） | — | 月度人工核验，同上 |
 | FOMC 概率 | Investing.com Fed Rate Monitor（Cloudflare 间歇拦截 Node） | curl 多重试几次，或人工浏览器读取 | curl 可达时：`curl -s --compressed -A "Mozilla/5.0 ... Chrome/126" https://www.investing.com/central-banks/fed-rate-monitor -o fed.html` 然后 `INVESTING_FED_FILE=fed.html node scripts/update-low-frequency-data.mjs`；解析器会校验概率合计=100%，不要手工编造分布 |
+| **央行政策利率（BoC）** | **Bank of Canada Valet API**（`V39079` 隔夜目标 / `V39078` 银行利率，日频、免 key，2026-11-15 起） | FRED `IRSTCI01CAM156N`（月频均值，滞后约 1 个月） | 决议文本仍走人工核验层 `config/cb-decisions.json`；自动层只做利率连续性校验。用 FRED 月频会把决议后的新利率与**上月均值**相减，稳定误报 needsReview |
 | 长债拍卖承接 | FiscalData auctions_query API | — | 事件驱动，无新拍卖时保留原数据日 |
 | TIC 跨境资金 | home.treasury.gov/data/treasury-international-capital-tic-system | — | 月度人工核验 |
 | GDPNow | Atlanta Fed 官网 | — | 自动 |
@@ -128,6 +129,9 @@ WorkBuddy 会话内可直接调金融机构连接器取数，绕开脚本抓取�
 | dataHealth fresh 数下降 5+ | 系统性网络问题 | 先重跑一次再逐项排查，不要逐指标手改 latest.json |
 | `cipBasis.basisBp` 单日跳到数百 bp（如 −756bp）且 `breaks` 变多 | **即期/期货时间戳错配**（Yahoo 外汇日线滞后 CME 结算一天），不是离岸美元骤紧 | 用 ECB 当日参考价或 Yahoo 最新 tick 手工复核；跨时点配对的点不可作当期读数。2026-11-08 实测该情形的真实值约 −25bp |
 | 某品种价格环比腰斩（如 SOXX 471→136）但周/月涨跌幅正常 | **拆股/公司行动**，Yahoo 历史已回溯调整而旧快照未调整 | 不是数据错误；跨拆股日只比涨跌幅，不比水平。需公司行动层才能真正归一 |
+| `cpi` 显示 `— / —`，小标写「同比不可算（基期未发布，特殊情况）」 | **上游从未发布基期月**（2026-11-15：BLS 2025-10 CPI，FRED 该月为 `"."`）| 正常：环比与观察期照常更新，同比在下一个可比月份自动恢复。**不要**插值基期去凑同比 |
+| `cpiBreakdown` 状态 `not_comparable`，观察期停在上月 | 分项拆解是纯同比口径，缺基期即整块无可算 | 正常：`basisGap.missingMonth` 已点名缺哪个月；守卫 A 只放行带该标记的项 |
+| 某央行 `periodMismatch: true` 且 `needsReview: false` | 自动利率的观察期早于人工决议日（月频均值序列的固有滞后） | 正常：这是周期错配，不是漏记新会议。BoC 已改官方 Valet 日频，不再受此影响 |
 
 ## 五、发布
 
@@ -195,6 +199,20 @@ PUBLISH_LATEST_DATE_CORRECTION=2026-11-01 CODEBUDDY_SAFE_DELETE_ENABLED=0 npm ru
 会被并入前两类，两者数字不一致属正常。
 
 ## 六、修订记录
+
+- 2026-11-15（周更 + 两处口径修正）：**① CPI 基期缺月不再阻断发布**。BLS 从未发布 2025-10 CPI
+  （FRED 该月为 `"."`，BLS 表 A 的 12 个月列对 All items 为空），而 `computeMacro` 的同比严格要求
+  「12 个月前同一月」基期 → 2026-10 CPI 被判 `failed`，既让序列停在 2026-09，又触发 `ci-check` 守卫 A
+  （failed 即僵尸指标），整周无法发布。定稿口径：同比落 `—` 并写进小标，**环比/水平/观察期照常更新**；
+  `cpiBreakdown` 标 `not_comparable` + `basisGap.missingMonth`，守卫 A 仅对该标记放行。
+  **环比基期缺失仍是硬失败**——「特殊情况」只针对上游永久缺月，不能当通用免死金牌。
+  ② **BoC 改官方 Valet 日频源**（`scripts/boc-rates.mjs`：V39079 隔夜目标 / V39078 银行利率，免 key）。
+  根因：FRED `IRSTCI01CAM156N` 是月频均值，10-28 加息后仍显示 9 月均值 2.238%，与人工 2.50% 的 26bp 差
+  被每周误标 `needsReview`（小马按官方声明确认决议无误）。同时加通用规则：自动利率观察期早于人工决议日时
+  记 `periodMismatch`、不标 needsReview。另按官方声明补全 BoC 走廊：2.50% / 银行利率 2.75% / 存款利率 2.45%。
+  ③ **阶段观点改在低频宏观刷新后重算**（`update-data.mjs`）：原先只在 `update-daily-data` 里生成，
+  而 CPI/PCE 随后才由低频脚本刷新 → 周卡片永远读上一期观察期，本次实例是 CPI 已到 2026-10 却仍标
+  「观察期已 76 天」并 skip。测试 126 → 136。
 
 - 2026-10-23（数据层 Day 1-5，未联网重跑，全部为派生层改造）：**新增四类「派生字段」，一律由管线写出，禁止手改 `latest.json`**——手改会在下次运行被覆盖，且绕过守卫。
   ① `events`（`event-calendar.mjs`）：FOMC 取 `fedMeetings` 标 `official`，CPI/非农/PCE 按发布节奏推算标 `projected`（+3 天过期不展示），`consensus`/`actual` 恒为 `null` 而不是猜值；12 条（此前 1 条）。

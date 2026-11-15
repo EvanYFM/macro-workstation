@@ -24,11 +24,28 @@
 
 - `scripts/` 数据管线（update-daily / update-low-frequency / build-static / ci-check-pages / publish-pages / futu-quote / snapshot-health）；`public/data/` 数据产物（latest.json + history/ 归档）；`garden/index.html` 前端源（单文件）；`docs/` 运维文档；`config/` 密钥与源注册（fred_api_key.txt 等已 gitignore）。
 - 双仓架构：本仓为唯一真相源，公开仓只含构建产物、禁止直接修改。
-- `tests/` 单测（`npm test`，当前 126 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
-  `snapshot-text` / `event-calendar` / `snapshot-report` / `aggregate-trends` / `scorecard`。
+- `tests/` 单测（`npm test`，当前 136 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
+  `snapshot-text` / `event-calendar` / `snapshot-report` / `aggregate-trends` / `scorecard` / `basis-gap` / `boc-rates`。
 
 ## 当前状态
 
+- 2026-11-15（周更，全量发布完成）：源仓 `3c91396` + `e52bad7`，线上 manifest `latestDate 2026-11-13`、snapshotCount 25。
+  - 采集 `status=partial`（11 warnings，全部已知回退）；数据健康 fresh 48 / stale 1（continuingClaims）/ missing 0 /
+    **failed 1（ois1y：Investing 1Y swap 解析失败 + global-rates 12M Term SOFR 取不到，保留旧值）** / manual 1 / scheduled 1。
+  - 六维 −1/−1/0/0/0/0，合成 −0.33（中性）；反证 1 条（黄金 vs 实际利率，**tips10 2.91%**）；events 5 条全 official；
+    fiscalPulse 2026-10 赤字 $404.1bn（新财年首月，跨财年不比较）；cipBasis −281bp @11-13（`seriesReliable:false`，勿作当期读数）；
+    BoC 已改官方日频源，`needsReview` 归零。
+  - **CPI 基期缺月的定稿口径（小马 11-15 定）**：BLS 从未发布 2025-10 CPI（FRED 该月为 `"."`），
+    同比落 `—`、把「基期未发布，特殊情况」写进指标小标（`change`），**环比 / 指数水平 / 观察期照常更新**；
+    `cpiBreakdown` 是纯同比口径 → 标 `not_comparable` 并点名 `basisGap.missingMonth`，
+    `ci-check` 守卫 A 只在该标记存在时放行（定向例外，不是总开关）。环比基期缺失仍是硬失败。
+  - **BoC 改官方 Valet 日频**（`scripts/boc-rates.mjs`，V39079 隔夜目标 / V39078 银行利率），FRED 月频降为回退；
+    另加「周期错配不算过期」：自动利率观察期早于人工决议日时记 `periodMismatch`、不标 `needsReview`。
+    根因是 FRED `IRSTCI01CAM156N` 为月频均值，10-28 加息后仍显示 9 月均值 2.238%，被误判成 26bp 缺口。
+  - **修掉阶段观点的次序缺陷**：`buildStageViews` 原先只在 `update-daily-data` 里跑，而 CPI/PCE 是之后由
+    低频脚本刷新的 → 周卡片永远读上一期观察期（本次实测 CPI 已到 2026-10，卡片仍写「观察期已 76 天」并 skip）。
+    现改在 `update-data.mjs` 低频更新后、归档前重算并写回 `latest.json`。
+  - 测试 126 → 136（`basis-gap` 4 项 / `boc-rates` 4 项 / `global-cb` 改写 1 项 + 新增 2 项）。
 - 2026-11-08（周更，全量发布完成）：源仓 `ac4d28b`（代码修复）+ 数据提交，线上 manifest latestDate `2026-11-08`、snapshotCount 24。
   - 采集 `status=partial`（11 warnings，全部已知回退：科创50/恒生科技/USDCNH → 腾讯/新浪；1Y swap → 12M Term SOFR 代理；`spPmi`/`ism` retired 属设计）。
   - 数据健康 fresh 49 / stale 1（continuingClaims）/ missing 0 / failed 0 / manual 1 / scheduled 1（54 项），另 resolved 2。
