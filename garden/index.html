@@ -174,11 +174,6 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .sc-details p b{color:var(--charcoal);font-weight:400;font-family:var(--serif);font-size:13.5px}
 .kgrid .kcard-alert{border-left:2px solid var(--cinnabar);padding-left:16px}
 .kgrid .kcard-alert h3{color:var(--cinnabar)}
-.sla-flag{margin-top:8px;font-size:13.5px;line-height:1.8;color:var(--gray)}
-.sla-flag .nb{white-space:nowrap}
-.sla-flag strong{font-family:var(--serif);font-size:14.5px;font-weight:600;letter-spacing:.03em}
-.sla-flag.warn{color:var(--charcoal)}
-.sla-flag.warn strong{color:var(--cinnabar)}
 
 /* ============ 方案A 版式（Day 6 重构） ============ */
 /* 主论断盒：细边框 + 左侧朱砂 3px 压条 */
@@ -257,12 +252,6 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .stale-list{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:12px;color:var(--gray);line-height:2}
 .stale-list b{font-weight:400;color:#b3862a}
 .stale-list a{border-bottom:none}
-
-/* 研究观点复核徽标 */
-.rv-warn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--up);color:var(--up);
-  font-size:11.5px;padding:2px 10px;letter-spacing:.05em;margin-left:14px;white-space:nowrap}
-.rv-ok{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line-strong);color:var(--gray);
-  font-size:11.5px;padding:2px 10px;letter-spacing:.05em;margin-left:14px;white-space:nowrap}
 
 /* 10Y 利率三分解（货币政策页） */
 .rr-tbl{border:1px solid var(--line);margin-top:16px}
@@ -482,13 +471,6 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .rel-grid h3{font-family:var(--serif);font-size:17.0px;font-weight:600;letter-spacing:.04em}
 .rel-grid .ev{font-size:14.5px;color:var(--charcoal);line-height:1.85;margin-top:13px}
 .rel-grid .imp{font-size:13.5px;color:var(--gray);line-height:1.8;margin-top:11px}
-.research-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.research-grid article{min-width:0;border-bottom:1px solid var(--line)}
-.research-grid article:nth-child(even){border-right:none}
-.research-grid article:last-child{grid-column:1/-1;border-bottom:none}
-.research-grid details summary{cursor:pointer}
-.research-grid .imp{color:var(--charcoal)}
-.research-grid a{display:inline-block;margin:6px 16px 0 0;text-underline-offset:3px}
 
 .mgroup{margin-top:42px}
 .mgroup .gh{display:flex;align-items:baseline;gap:12px;margin-bottom:4px}
@@ -1019,32 +1001,6 @@ function lineHead(title, en, note){
 }
 
 /* ============ 总览 ============ */
-function renderResearchViews(views, snapshotAsOf){
-  var h = '<section class="blk rv" id="research-views" aria-label="阶段研究观点">';
-  var sla = (typeof computeReviewSla === 'function') ? computeReviewSla(views, Date.now()) : { reviewCycleDays: views.reviewCycleDays || 14, nextReviewDue: views.nextReviewDue || null, overdueDays: 0, daysLeft: 0 };
-  var slaNote = '';
-  if (sla.nextReviewDue) {
-    if (sla.overdueDays > 0) {
-      slaNote = '<p class="lead-note" role="status"><strong>复核已超期 ' + sla.overdueDays + ' 天</strong>（周期 ' + sla.reviewCycleDays + ' 天，应复核日 ' + esc(sla.nextReviewDue) + '）；以下观点按留存观察，待复核后更新。</p>';
-    } else {
-      slaNote = '<p class="lead-note">复核周期 ' + sla.reviewCycleDays + ' 天 · 距下次复核还有 ' + sla.daysLeft + ' 天（' + esc(sla.nextReviewDue) + '）。</p>';
-    }
-  }
-  h += lineHead('阶段研究观点', 'Research Views', views.reviewedAt + ' 整理 · 五条可验证判断') + rvSlaBadge();
-  h += '<p class="lead-note">依据快照 ' + esc(views.snapshotAsOf.replace('T',' ').replace('+08:00',' 北京时间')) + '；各卡保留实际观察期。来源链接供复核，本次未逐项重核原始发布；阶段观点不随行情自动更新。</p>';
-  if (slaNote) h += slaNote;
-  if(views.snapshotAsOf !== snapshotAsOf) h += '<p class="lead-note" role="status">数据快照已变化，以下为历史阶段观点，待复核后更新。</p>';
-  h += '<div class="rel-grid research-grid">';
-  views.cards.forEach(function(c){
-    h += '<article class="research-card"><h3>' + esc(c.title) + '</h3>' +
-      '<p class="ev">' + esc(c.conclusion) + '</p><p class="ev">' + esc(c.evidence) + '</p>' +
-      '<p class="imp">限制：' + esc(c.limit) + '</p><p class="imp">下一关注：' + esc(c.watch) + '</p>' +
-      '<details class="imp"><summary>核对来源</summary>';
-    c.sources.forEach(function(s){h += '<a href="' + esc(s.url) + '" target="_blank" rel="noreferrer">' + esc(s.label) + '</a>';});
-    h += '</details></article>';
-  });
-  return h + '</div></section>';
-}
 function evidenceState(v){
   var evidence = v.evidence || [];
   var fresh = evidence.filter(function(e){
@@ -1138,20 +1094,6 @@ function renderAlertStrip(){
       '<a href="#rules">查看阈值 →</a>';
   }
   return h + '</div>';
-}
-/* P0-2 复核 SLA：超过一个复核周期即为超期，必须在主论断条附近可见。 */
-function renderReviewSlaFlag(){
-  var views = DATA.researchViews;
-  if (!views || typeof computeReviewSla !== 'function') return '';
-  var sla = computeReviewSla(views, Date.now());
-  if (!sla.nextReviewDue) return '';
-  if (sla.overdueDays > 0) {
-    return '<p class="sla-flag warn" role="status"><strong>研究观点已超期 ' + sla.overdueDays + ' 天未复核</strong>' +
-      '（上次 <span class="nb">' + esc(views.reviewedAt) + '</span> · 周期 ' + sla.reviewCycleDays +
-      ' 天 · 应复核 <span class="nb">' + esc(sla.nextReviewDue) +
-      '</span>）；阶段观点按留存观察，不随行情自动更新。</p>';
-  }
-  return '<p class="sla-flag">研究观点复核：上次 <span class="nb">' + esc(views.reviewedAt) + '</span> · 距下次复核 ' + sla.daysLeft + ' 天（<span class="nb">' + esc(sla.nextReviewDue) + '</span>）。</p>';
 }
 /* 六变量合成：score ∈ {-2..+2}，紧→松；推导链默认折叠，展开即逐项可审。 */
 function renderScorecard(){
@@ -1326,15 +1268,6 @@ function renderHealthBox(){
   h += '<div class="stale-list">按各指标观察期与频率核验；最近检查 ' + esc(S.asOf) + '，此时间不代表全站成功更新。</div>';
   return h + '</div>';
 }
-/* ---------- 研究观点复核徽标（lineHead 内联） ---------- */
-function rvSlaBadge(){
-  var views = DATA.researchViews;
-  if (!views || typeof computeReviewSla !== 'function') return '';
-  var sla = computeReviewSla(views, Date.now());
-  if (!sla.nextReviewDue) return '';
-  if (sla.overdueDays > 0) return '<span class="rv-warn">已超期 ' + sla.overdueDays + ' 天 · 待复核后更新</span>';
-  return '<span class="rv-ok">复核周期 ' + sla.reviewCycleDays + ' 天 · 剩余 ' + sla.daysLeft + ' 天</span>';
-}
 function renderOverview(){
   var h = '<div class="view on" id="view-overview">';
   h += renderWeeklyBanner();
@@ -1350,7 +1283,6 @@ function renderOverview(){
   }
   h += renderAlertStrip();
   h += renderThesisTemplate();
-  h += renderReviewSlaFlag();
   var metaInd = ['tips10','sofrIorb','hy'].map(function(id){
     var it = IDX[id];
     return it ? esc(it.name) + ' <b>' + esc(it.displayValue != null ? it.displayValue : '—') + '</b>' : '';
@@ -1435,8 +1367,6 @@ function renderOverview(){
   h += lineHead('反证触发面板', 'Triggers & Data Health', '阈值触发即亮灯，按留存观察，非交易信号');
   h += '<div class="duo"><div>' + renderTgPanel() + '</div>' + renderHealthBox() + '</div>';
   h += '</section>';
-  /* 9. 阶段研究观点（renderResearchViews 自带标题与 SLA 徽标） */
-  h += renderResearchViews(DATA.researchViews, S.asOf);
   h += '</div>';
   return h;
 }

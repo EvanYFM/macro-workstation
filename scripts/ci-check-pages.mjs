@@ -70,25 +70,6 @@ for(const id of ["growth","inflation","monetary","fiscal","liquidity","dollar"])
 const badWidths=[...rendered.matchAll(/width:\s*([^;"']*)/g)].map(m=>m[1].trim()).filter(v=>v!==""&&!/^\d+(\.\d+)?%$/.test(v));
 assert(badWidths.length===0,`non-numeric bar width(s): ${badWidths.join(", ")}`);
 assert(!/probabilityBasis/.test(rendered),"renderer leaked the raw probabilityBasis field name into the page");
-assert((rendered.match(/class="research-card"/g)||[]).length===5,"five research cards must render");
-assert((rendered.match(/限制：/g)||[]).length>=5 && (rendered.match(/下一关注：/g)||[]).length>=5,"research cards must show limits and follow-up");
-const views=JSON.parse(snap[1]).researchViews;
-assert(context.renderResearchViews(views,"changed").includes("数据快照已变化"),"old research must be labelled when data advances");
-assert(!context.renderResearchViews(views,views.snapshotAsOf).includes("数据快照已变化"),"matching research snapshot must not warn about changed data");
-const escaped=structuredClone(views);
-escaped.cards[0].title='<img src=x onerror=alert(1)>';
-assert(context.renderResearchViews(escaped,views.snapshotAsOf).includes('&lt;img'),"research copy must be HTML escaped");
-assert(views.cards.every(c=>c.limit && c.watch && c.sources.length && c.sources.every(s=>new URL(s.url).protocol==='https:')),"research cards require limits, follow-up and HTTPS sources");
-assert(Number.isInteger(views.reviewCycleDays) && views.reviewCycleDays>0,"research views must declare a reviewCycleDays SLA");
-assert(/^\d{4}-\d{2}-\d{2}$/.test(views.nextReviewDue||""),"research views must carry nextReviewDue (YYYY-MM-DD)");
-const slaNow=context.computeReviewSla(views,Date.now());
-assert(slaNow.nextReviewDue===views.nextReviewDue,"nextReviewDue must be derived from reviewedAt + reviewCycleDays, not hand-written");
-if(slaNow.overdueDays>0){
-  assert(rendered.includes(`研究观点已超期 ${slaNow.overdueDays} 天未复核`),"overdue research views must raise the SLA flag near the main thesis");
-}else{
-  assert(rendered.includes("研究观点复核"),"review cadence must be stated even when the SLA is met");
-}
-
 /* Day 5 surfaces: 合成水位 + 反证上探。两条都必须由数据驱动渲染，
    否则「反证触发只在页面下半部可见」的缺陷会悄悄回归。 */
 // 架构决策（2026-10-27）：合成总分不再作为主判断，改为六维雷达 + 分项证据
