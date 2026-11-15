@@ -46,6 +46,10 @@
     低频脚本刷新的 → 周卡片永远读上一期观察期（本次实测 CPI 已到 2026-10，卡片仍写「观察期已 76 天」并 skip）。
     现改在 `update-data.mjs` 低频更新后、归档前重算并写回 `latest.json`。
   - 测试 126 → 136（`basis-gap` 4 项 / `boc-rates` 4 项 / `global-cb` 改写 1 项 + 新增 2 项）。
+  - **首页 UI 变更（同日）**：下线「阶段研究观点」区块（原 `renderResearchViews` 五张硬编码研究卡 + 复核 SLA 提示条 +
+    徽标样式），由「本周核心判断 + 周报页」承接；中国页的「阶段观点」是另一套数据（`stageViews`），保留。
+    `research-views.json` 仍作存档发布，`build-static` 保留数据自洽断言。同时修掉周报「变化列」把 CPI 指数点位差
+    当变化率的显示（`— / —　+1.18`），带 K 展示的序列按同尺度换算（`+500.00` → `+0.50K`）。
 - 2026-11-08（周更，全量发布完成）：源仓 `ac4d28b`（代码修复）+ 数据提交，线上 manifest latestDate `2026-11-08`、snapshotCount 24。
   - 采集 `status=partial`（11 warnings，全部已知回退：科创50/恒生科技/USDCNH → 腾讯/新浪；1Y swap → 12M Term SOFR 代理；`spPmi`/`ism` retired 属设计）。
   - 数据健康 fresh 49 / stale 1（continuingClaims）/ missing 0 / failed 0 / manual 1 / scheduled 1（54 项），另 resolved 2。
