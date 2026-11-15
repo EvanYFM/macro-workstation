@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "lastRunAt": "2026-11-15T13:27:44.639Z",
+  "lastRunAt": "2026-11-15T13:32:05.386Z",
   "lastCheckedAt": {
     "market_daily": "2026-09-09T08:43:21.397Z",
     "daily": "2026-09-09T08:43:21.397Z",
     "weekly": "2026-09-09T08:43:21.397Z",
-    "event": "2026-11-15T13:27:44.639Z"
+    "event": "2026-11-15T13:32:05.386Z"
   },
   "lastSelection": {
     "scope": "all",
@@ -82,30 +82,30 @@
     "macro.jolts": "updated",
     "macro.initialClaims4w": "updated",
     "macro.pce": "updated",
+    "macro.mfgSurvey": "updated",
     "macro.realConsumption": "updated",
     "macro.cpi": "updated",
     "macro.nfp": "updated",
-    "macro.mfgSurvey": "updated",
     "macro.cpiBreakdown": "not_comparable",
     "ism": "retired",
     "event": "updated"
   },
   "lastAttemptAt": {
-    "market_daily": "2026-11-15T13:27:44.639Z",
-    "daily": "2026-11-15T13:27:44.639Z",
-    "weekly": "2026-11-15T13:27:44.639Z",
-    "monthly": "2026-11-15T13:27:44.639Z",
-    "quarterly": "2026-11-15T13:27:44.639Z",
-    "event": "2026-11-15T13:27:44.639Z"
+    "market_daily": "2026-11-15T13:32:05.386Z",
+    "daily": "2026-11-15T13:32:05.386Z",
+    "weekly": "2026-11-15T13:32:05.386Z",
+    "monthly": "2026-11-15T13:32:05.386Z",
+    "quarterly": "2026-11-15T13:32:05.386Z",
+    "event": "2026-11-15T13:32:05.386Z"
   },
   "lastSuccessAt": {
-    "event": "2026-11-15T13:27:44.639Z"
+    "event": "2026-11-15T13:32:05.386Z"
   },
   "retryAfter": {
-    "market_daily": "2026-11-15T14:27:44.639Z",
-    "daily": "2026-11-15T14:27:44.639Z",
-    "weekly": "2026-11-15T14:27:44.639Z",
-    "monthly": "2026-11-15T14:27:44.639Z",
-    "quarterly": "2026-11-16T13:27:44.639Z"
+    "market_daily": "2026-11-15T14:32:05.386Z",
+    "daily": "2026-11-15T14:32:05.386Z",
+    "weekly": "2026-11-15T14:32:05.386Z",
+    "monthly": "2026-11-15T14:32:05.386Z",
+    "quarterly": "2026-11-16T13:32:05.386Z"
   }
 }
