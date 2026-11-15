@@ -1406,7 +1406,6 @@ try {
   } catch { arch = []; }
   brief.archive = arch;
   snapshot.weeklyBrief = brief;
-  await writeFile(new URL('../public/data/weekly-brief.json', import.meta.url), JSON.stringify(brief, null, 2) + '\n', 'utf8');
 
   // 存档：每期一份 markdown + 索引（用于历史周报栏目）
   const weeklyDir = new URL('../public/reports/weekly/', import.meta.url);
