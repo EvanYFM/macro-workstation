@@ -53,17 +53,38 @@ export function computeMacro(spec,series) {
   const latest=common.at(-1).date;
   const values=series.map(s=>s.find(r=>r.date===latest).value);
   const monthDate=(n)=>{const d=new Date(latest+'T00:00:00Z');d.setUTCMonth(d.getUTCMonth()-n);return d.toISOString().slice(0,10);};
-  const pct=(rows,n)=>{const prior=rows.find(r=>r.date===monthDate(n));if(!prior || prior.value<=0)throw new Error('Missing exact base period');return (rows.find(r=>r.date===latest).value/prior.value-1)*100;};
+  // tagAnnual=true 时把「基期缺月」标成 basisGap：这不是采集失败，而是上游从未发布该月
+  // （2026-11-15 实测：BLS 2025-10 CPI 从未发布，FRED 该月为 "."），同比在数学上不可算。
+  // 调用方据此落「本期不可比」状态并保留上期读数，而不是把整条序列判 failed。
+  const pct=(rows,n,tagAnnual=false)=>{
+    const prior=rows.find(r=>r.date===monthDate(n));
+    if(!prior || prior.value<=0){
+      const error=new Error('Missing exact base period');
+      if(tagAnnual)error.basisGap={missingMonth:monthDate(n),latest};
+      throw error;
+    }
+    return (rows.find(r=>r.date===latest).value/prior.value-1)*100;
+  };
   const priorDate=spec.frequency==='monthly'?monthDate(1):common.at(-2).date;
   const prev=series[0].find(r=>r.date===priorDate)?.value;
   if(!Number.isFinite(prev))throw new Error('Missing preceding period');
   let displayValue,change,details={};
   if(spec.mode==='inflation'){
-    const yoy=(series.length===4?series.slice(2):series).map(s=>pct(s,12)),mom=series.slice(0,2).map(s=>pct(s,1));
+    // 同比基期缺月不判失败：2025-10 CPI 从未发布（BLS 表 A「All items」的 12 个月列即为空），
+    // 但环比与指数水平照常可得。此时同比落 "—"，把小字说明写进 change（页面上的指标小标），
+    // 环比与观察期正常推进——不因为一个结构性缺口把整条 CPI 停在一期之前。
+    let yoyMissing=null;
+    const yoy=(series.length===4?series.slice(2):series).map(s=>{
+      try{ return pct(s,12,true); }
+      catch(error){ if(error?.basisGap){ yoyMissing=yoyMissing||error.basisGap.missingMonth; return null; } throw error; }
+    });
+    const mom=series.slice(0,2).map(s=>pct(s,1));
     const core3mAnnualized=((1+pct(series[1],3)/100)**4-1)*100;
-    displayValue=yoy.map(v=>v.toFixed(1)+'%').join(' / ');
-    change='月环比 '+mom.map(v=>v.toFixed(2)+'%').join(' / ');
+    displayValue=yoy.map(v=>v==null?'—':v.toFixed(1)+'%').join(' / ');
+    change='月环比 '+mom.map(v=>v.toFixed(2)+'%').join(' / ')
+      +(yoyMissing?` · 同比不可算（${yoyMissing.slice(0,7)} 基期未发布，特殊情况）`:'');
     details={yoy,mom,core3mAnnualized};
+    if(yoyMissing)details.basisGap={missingMonth:yoyMissing,latest,scope:'yoy'};
   } else if(spec.mode==='cpi-breakdown'){
     // series: [CPIAUCSL 总, CPIFABSL 食品, CPIENGSL 能源, 核心商品, 住房, CPILFESL 核心]
     // 四项（食品/能源/核心商品/住房）用「权重 × 同比」直接算贡献；
@@ -72,7 +93,11 @@ export function computeMacro(spec,series) {
     const at=(rows,date)=>{const r=rows.find(x=>x.date===date);return r?r.value:NaN;};
     const baseDate=monthDate(12);
     const totalNow=at(series[0],latest), totalBase=at(series[0],baseDate);
-    if(!Number.isFinite(totalNow)||!Number.isFinite(totalBase)||totalBase<=0)throw new Error('Missing CPI total level for breakdown');
+    if(!Number.isFinite(totalNow)||!Number.isFinite(totalBase)||totalBase<=0){
+      const error=new Error('Missing CPI total level for breakdown');
+      error.basisGap={missingMonth:baseDate,latest};
+      throw error;
+    }
     const w=spec.weights||null;
     const pctOf=(rows)=>{const n=at(rows,latest),b=at(rows,baseDate);return Number.isFinite(n)&&Number.isFinite(b)?(n/b-1)*100:null;};
     const part=(name,rows,weight)=>{const yoy=pctOf(rows);
@@ -133,8 +158,24 @@ export async function updateMacroSeries(snapshot,frequencies,fetchText,now=new D
       // name 每次随 spec 覆写：展示名（如「CPI（总体 / 核心）」）属于代码约定，不能靠首次入库时就固定下来
       Object.assign(metric,value,{name:spec.name,publishedAt:null,nextExpectedRelease:null,lastAttemptStatus:'updated',lastSuccessAt:now.toISOString(),revised});
       if(revised)metric.revision={previousDisplayValue:oldValue,detectedAt:now.toISOString()};
-      delete metric.lastError;results['macro.'+spec.id]='updated';
-    } catch(error){metric.lastAttemptStatus='failed';metric.lastError=error.message;results['macro.'+spec.id]='failed';}
+      delete metric.lastError;
+      // 同比基期缺月仍算「已更新」（环比与水平可用），但把缺口记在 metric 上，供页面小标与守卫审计。
+      if(value.details?.basisGap)metric.basisGap={...value.details.basisGap,checkedAt:now.toISOString()};
+      else delete metric.basisGap;
+      results['macro.'+spec.id]='updated';
+    } catch(error){
+      if(error?.basisGap){
+        // 上游从未发布基期月（如 BLS 2025-10 CPI，FRED 该月为 "."）：同比在数学上不可算。
+        // 保留上期读数并标「本期不可比」，与「采集失败」区分开——后者可能是临时故障，
+        // 前者是结构性缺口，重试无用。保留 basisGap 让页面/守卫能点名缺的是哪个月。
+        metric.lastAttemptStatus='not_comparable';
+        metric.basisGap={...error.basisGap,checkedAt:now.toISOString()};
+        delete metric.lastError;
+        results['macro.'+spec.id]='not_comparable';
+      } else {
+        metric.lastAttemptStatus='failed';metric.lastError=error.message;results['macro.'+spec.id]='failed';
+      }
+    }
   }));
   return results;
 }

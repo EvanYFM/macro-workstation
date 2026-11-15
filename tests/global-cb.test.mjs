@@ -22,7 +22,7 @@ test('picks the latest decision per bank and ignores stale duplicates', () => {
   assert.equal(fed.lastDecision.decision, '维持');
 });
 
-test('cross-checks manual rate against FRED and flags large gaps', () => {
+test('cross-checks manual rate against automatic rate and flags large gaps', () => {
   const fredRates = {
     Fed: { value: 4.0, date: '2026-11-01', cadence: 'daily' },
     BoC: { value: 2.238, date: '2026-09-01', cadence: 'monthly' },
@@ -32,11 +32,41 @@ test('cross-checks manual rate against FRED and flags large gaps', () => {
   const boc = r.banks.find((b) => b.code === 'BoC');
   assert.equal(fed.gapBp, 0);
   assert.equal(fed.needsReview, false);
-  // 2.50 vs 2.238 ≈ 26bp：月频滞后，应触发复核
+  // 2.50 vs 2.238 ≈ 26bp，但 FRED 观察期（2026-09）早于人工决议日（2026-10-28）：
+  // 这是月频序列的周期错配，不是「已开新会」，不标 needsReview（2026-11-15 定）。
   assert.equal(boc.gapBp, 26);
+  assert.equal(boc.periodMismatch, true);
+  assert.equal(boc.needsReview, false);
+  assert.equal(boc.status, 'ok');
+  assert.equal(r.summary.needsReview, 0);
+});
+
+test('same-period gap still demands review (period mismatch must not mask a missed meeting)', () => {
+  const r = mergeCbPolicy({
+    decisions,
+    fredRates: { BoC: { value: 2.20, date: '2026-11-12', cadence: 'daily' } },
+    now: NOW,
+  });
+  const boc = r.banks.find((b) => b.code === 'BoC');
+  assert.equal(boc.gapBp, 30);
+  assert.equal(boc.periodMismatch, false);
   assert.equal(boc.needsReview, true);
   assert.equal(boc.status, 'review');
-  assert.equal(r.summary.needsReview, 1);
+});
+
+test('official daily rate takes precedence over the FRED monthly fallback', () => {
+  const r = mergeCbPolicy({
+    decisions,
+    fredRates: { BoC: { value: 2.238, date: '2026-09-01', cadence: 'monthly' } },
+    officialRates: { BoC: { value: 2.5, date: '2026-11-12', cadence: 'daily', provider: 'Bank of Canada Valet' } },
+    now: NOW,
+  });
+  const boc = r.banks.find((b) => b.code === 'BoC');
+  assert.equal(boc.fredRate.value, 2.5);
+  assert.equal(boc.rateProvider, 'Bank of Canada Valet');
+  assert.equal(boc.gapBp, 0);
+  assert.equal(boc.needsReview, false);
+  assert.equal(boc.status, 'ok');
 });
 
 test('banks without a manual decision are marked missing, not filled by FRED alone', () => {

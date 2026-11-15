@@ -10,6 +10,7 @@ import { buildCipProxy, contractSymbol } from "./cip-basis.mjs";
 import { fetchChinaMacro } from "./china-macro.mjs";
 import { buildStageViews } from "./stage-views.mjs";
 import { mergeCbPolicy, pickFredRates } from "./global-cb.mjs";
+import { fetchBocRates } from "./boc-rates.mjs";
 import { buildPmiDerived, pmiNarrative } from "./cn-pmi-detail.mjs";
 import { quoteSessionDate } from "./quote-date.mjs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -1265,12 +1266,20 @@ try {
   console.warn(`China PMI detail unavailable: ${error.message}`);
 }
 
-// 全球主要央行政策：人工核验的决议文本 + FRED 利率交叉校验（只记录最近一次结果，不做预测）
+// 全球主要央行政策：人工核验的决议文本 + 官方日频/FRED 利率交叉校验（只记录最近一次结果，不做预测）
 try {
   const cbConfig = JSON.parse(await readFile(new URL('../config/cb-decisions.json', import.meta.url), 'utf8'));
-  snapshot.cbPolicy = mergeCbPolicy({ decisions: cbConfig.decisions ?? [], fredRates: pickFredRates(fredResults) });
+  // BoC 走官方 Valet 日频：FRED 的 IRSTCI01CAM156N 是月频均值，10-28 加息后仍显示 9 月均值 2.238%，
+  // 会把「人工 2.50%」误判成 26bp 缺口并每周标 needsReview（2026-11-15 定位）。取不到时退回 FRED。
+  let bocOfficial = {};
+  try {
+    bocOfficial = { BoC: await fetchBocRates(async (url) => await (await fetchWithRetry(url)).json()) };
+  } catch (error) {
+    console.warn(`BoC official rate unavailable, falling back to FRED: ${error.message}`);
+  }
+  snapshot.cbPolicy = mergeCbPolicy({ decisions: cbConfig.decisions ?? [], fredRates: pickFredRates(fredResults), officialRates: bocOfficial });
   if (snapshot.cbPolicy.summary.needsReview) {
-    console.warn(`CB policy: ${snapshot.cbPolicy.summary.needsReview} bank(s) need review (manual rate vs FRED gap > 25bp)`);
+    console.warn(`CB policy: ${snapshot.cbPolicy.summary.needsReview} bank(s) need review (manual rate vs official/FRED gap > 25bp)`);
   }
 } catch (error) {
   console.warn(`CB policy unavailable: ${error.message}`);

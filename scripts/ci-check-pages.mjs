@@ -226,6 +226,11 @@ if(rrRows>0){
   const metrics = (snapObj.macroPulse || []).flatMap((g) => (g.metrics || []).map((m) => ({ group: g.id, ...m })));
   const badAttempt = metrics.filter((m) => m.lastAttemptStatus === 'failed' || m.lastAttemptStatus === 'manual_verification_required');
   assert(!badAttempt.length, `unavailable metrics must be retired, not left as manual/failed: ${badAttempt.map((m) => m.id).join(', ')}`);
+  // 「本期不可比（not_comparable）」是上游从未发布基期月造成的结构性缺口
+  // （2026-11-15：BLS 2025-10 CPI 未发布，FRED 该月为 "."），与「源不可得」不是一回事，
+  // 不该被 retired 掉。放行的前提是**必须点名缺哪个月**，否则仍视为无依据的免死金牌。
+  const bareNotComparable = metrics.filter((m) => m.lastAttemptStatus === 'not_comparable' && !m.basisGap?.missingMonth);
+  assert(!bareNotComparable.length, `not_comparable metrics must name the missing base month: ${bareNotComparable.map((m) => m.id).join(', ')}`);
   const noPeriod = metrics.filter((m) => !m.period && !m.dataDate);
   assert(!noPeriod.length, `metrics without observation period: ${noPeriod.map((m) => m.id).join(', ')}`);
   const missingInd = (snapObj.indicators || []).filter((i) => i.status === 'missing' || i.status === 'failed');
