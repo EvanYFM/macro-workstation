@@ -1,4 +1,5 @@
 import { recordAttempt } from "./data-integrity.mjs";
+import { buildStageViews } from "./stage-views.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -98,6 +99,21 @@ if(Object.values(lastResults).some(x=>x.includes("failed")))process.exitCode=1;
 
 
 if(Object.values(lastResults).some(x=>["updated","partial"].includes(x))){
+  // 阶段观点必须在低频宏观更新之后重算。它原先只由 update-daily-data 生成，而 CPI/PCE 等
+  // 宏观序列是随后由 update-low-frequency-data 刷新的 → 周卡片永远读上一期的观察期：
+  // 2026-11-15 实例，CPI 已到 2026-10，卡片仍写「观察期已 76 天」并把它 skip 掉。
+  try {
+    const snapshotUrl = new URL("../public/data/latest.json", import.meta.url);
+    const fresh = JSON.parse(await readFile(snapshotUrl, "utf8"));
+    const rebuilt = buildStageViews(fresh);
+    if (rebuilt) {
+      fresh.stageViews = rebuilt;
+      await writeFile(snapshotUrl, JSON.stringify(fresh, null, 2) + "\n", "utf8");
+      console.log(`Stage views rebuilt after macro update: macro=${rebuilt.macro?.status} china=${rebuilt.china?.status}`);
+    }
+  } catch (error) {
+    console.warn(`Stage views rebuild failed: ${error.message}`);
+  }
   const archived=await execFileAsync(process.execPath,["scripts/archive-snapshot.mjs"],{cwd:new URL("../",import.meta.url)});
   console.log(archived.stdout.trim());
   // Narrative market brief regenerated after every successful data update.
