@@ -385,6 +385,33 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .sv-note{margin-top:12px;font-size:11.5px;color:var(--gray);line-height:1.8}
 @media(max-width:640px){.sv-row{grid-template-columns:1fr;gap:2px}}
 
+/* 周报 */
+.wk-banner{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:14px;align-items:baseline;
+  padding:12px 16px;margin:14px 0 0;border:1px solid var(--line-strong);text-decoration:none;color:inherit}
+.wk-banner:hover{border-color:var(--ink)}
+.wk-banner-tag{font-size:11px;letter-spacing:.18em;color:var(--cinnabar);border:1px solid var(--cinnabar);padding:2px 8px}
+.wk-banner-date{font-family:var(--serif);font-size:14px;white-space:nowrap}
+.wk-banner-core{font-size:12px;color:var(--charcoal);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wk-banner-go{font-size:12px;color:var(--cinnabar);white-space:nowrap}
+.wk-core{margin-top:12px}
+.wk-core-item{display:flex;gap:12px;font-size:13.5px;line-height:1.85;padding:7px 0;border-bottom:1px dotted var(--line)}
+.wk-no{flex:0 0 auto;width:20px;height:20px;border:1px solid var(--line-strong);border-radius:50%;
+  font-size:11px;display:flex;align-items:center;justify-content:center;color:var(--gray);margin-top:3px}
+.wk-more{margin-top:10px;font-size:12px}
+.wk-more a{color:var(--cinnabar);text-decoration:none}
+.wk-tbl{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+.wk-tbl th{text-align:left;font-weight:400;color:var(--gray);font-size:11px;letter-spacing:.05em;
+  border-bottom:1px solid var(--line-strong);padding:5px 8px 5px 0}
+.wk-tbl td{padding:5px 8px 5px 0;border-bottom:1px solid var(--line);color:var(--charcoal)}
+.wk-note{font-size:11.5px;color:var(--gray);line-height:1.8;margin-top:8px}
+.wk-arch{display:flex;flex-direction:column;margin-top:8px}
+.wk-arch-item{display:grid;grid-template-columns:92px minmax(0,1fr);gap:12px;padding:7px 0;
+  border-bottom:1px dotted var(--line);text-decoration:none;color:inherit}
+.wk-arch-item:hover{background:var(--paper-warm)}
+.wk-arch-date{font-family:var(--serif);font-size:13px}
+.wk-arch-core{font-size:12px;color:var(--gray);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:900px){.wk-banner{grid-template-columns:1fr;gap:6px}.wk-banner-core{white-space:normal}.wk-tbl{font-size:11px}.wk-arch-item{grid-template-columns:1fr;gap:2px}}
+
 /* 中国宏观 */
 .cn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:14px}
 .cn-card{background:var(--paper);padding:16px 18px}
@@ -957,6 +984,7 @@ VAR_DEFS.forEach(function(v){
 /* ---------- 标签页 ---------- */
 var TABS = [{id:'overview', label:'\u516d\u53d8\u91cf\u603b\u89c8'}]
   .concat(VAR_DEFS.map(function(v){ return {id:v.id, label:v.name.replace(' / ','/').replace(' /','/')}; }))
+  .concat([{id:'weekly', label:'\u5468\u62a5'}])
   .concat([{id:'china', label:'\u4e2d\u56fd'}])   // 中国宏观独立成页：它同时影响增长/通胀/货币/财政，塞进六变量会重现跨维度借分
   .concat([{id:'review', label:'\u5386\u53f2\u590d\u76d8'}]);
 var tabRow = $('#tabRow');
@@ -1309,6 +1337,7 @@ function rvSlaBadge(){
 }
 function renderOverview(){
   var h = '<div class="view on" id="view-overview">';
+  h += renderWeeklyBanner();
   /* 1. 主论断盒 */
   h += '<section class="thesis rv">';
   h += '<div class="view-intro"><h1>六变量研究总览</h1></div>';
@@ -1473,7 +1502,7 @@ function renderRealRateDecomp(){
     });
     h += '</div>';
   }
-  h += renderStageViews('macro');
+  h += renderWeeklyCore();
   return h;
 }
 /* ---------- 财政收支脉冲（MTS 月度赤字） ---------- */
@@ -1977,6 +2006,93 @@ function renderStageViews(scope){
   h += '</section>';
   return h;
 }
+/* ---------- 首页顶部：最新周报入口 ---------- */
+function renderWeeklyBanner(){
+  var b = S.weeklyBrief;
+  if (!b) return '';
+  return '<a class="wk-banner" href="#weekly">' +
+    '<span class="wk-banner-tag">本周周报</span>' +
+    '<span class="wk-banner-date">' + esc(b.asOf) + '</span>' +
+    '<span class="wk-banner-core">' + esc((b.core[0] || '').slice(0, 70)) + '</span>' +
+    '<span class="wk-banner-go">阅读全文 →</span></a>';
+}
+/* ---------- 首页：本周核心判断（替代阶段研究观点） ---------- */
+function renderWeeklyCore(){
+  var b = S.weeklyBrief;
+  if (!b) return '';
+  var h = '<section class="blk rv" id="weekly-core"><div class="line-head"><h2>本周核心判断</h2>' +
+    '<span class="en">This Week</span><span class="note">' + esc(b.title) + ' · 与上一期 ' + esc(b.previousAsOf || '—') + ' 对比</span></div>';
+  h += '<div class="wk-core">' + b.core.slice(0, 3).map(function(c, i){
+    return '<p class="wk-core-item"><span class="wk-no">' + (i+1) + '</span>' + esc(c) + '</p>';
+  }).join('') + '</div>';
+  h += '<p class="wk-more"><a href="#weekly">阅读完整周报与历史存档 →</a></p>';
+  return h + '</section>';
+}
+
+/* ============ 周报（最新 + 历史存档） ============ */
+function weeklyTable(headers, rows){
+  if (!rows || !rows.length) return '';
+  var h = '<table class="wk-tbl"><thead><tr>' + headers.map(function(x){ return '<th>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>';
+  rows.forEach(function(r){
+    h += '<tr>' + r.map(function(c){ return '<td>' + esc(String(c)) + '</td>'; }).join('') + '</tr>';
+  });
+  return h + '</tbody></table>';
+}
+function renderWeekly(){
+  var b = S.weeklyBrief;
+  var h = '<div class="view" id="view-weekly">';
+  h += '<div class="view-intro"><h1>宏观周报</h1><p class="view-sub">每周日 18:00 生成 · 只描述已发布读数，不做预测 · 与上一期逐项对比</p></div>';
+  if (!b) {
+    h += '<section class="blk"><p class="lead-note">周报尚未生成：周更管线跑完后自动产出。</p></section></div>';
+    return h;
+  }
+  h += '<section class="blk rv"><div class="line-head"><h2>' + esc(b.title) + '</h2>' +
+    '<span class="en">Weekly Brief</span><span class="note">对比上一期 ' + esc(b.previousAsOf || '—') + ' · 生成于 ' + esc(String(b.generatedAt).slice(0,16).replace('T',' ')) + '</span></div>';
+  h += '<div class="wk-core">' + b.core.map(function(c, i){
+    return '<p class="wk-core-item"><span class="wk-no">' + (i+1) + '</span>' + esc(c) + '</p>';
+  }).join('') + '</div>';
+  h += '<div class="da-sec"><h3>六变量与宏观数据变化</h3>' + weeklyTable(['指标','观察期','本期值','上期值','变化'],
+    b.macroRows.map(function(r){ return [r.label, r.period, r.current, r.previous, r.change]; })) + '</div>';
+  h += '<div class="da-sec"><h3>中国宏观与流动性</h3>' + weeklyTable(['指标','观察期','本期值','上期值','变化'],
+    b.cnRows.map(function(r){ return [r.label, r.period, r.current, r.previous, r.change]; })) + '</div>';
+  if (b.pmiDetail && b.pmiDetail.derived) {
+    var d = b.pmiDetail.derived;
+    h += '<p class="wk-note">PMI 派生（' + esc(b.pmiDetail.period) + '）：供需缺口 ' + d.gap + 'pct（' + esc(d.gapRead) + '）、价格剪刀差 ' + d.priceScissors + 'pct、大中小落差 ' + d.sizeSpread + 'pct；低于 50 的分项 ' + d.below50.length + ' 项。</p>';
+  }
+  if (b.centralBanks) {
+    h += '<div class="da-sec"><h3>全球央行政策边际</h3>' + weeklyTable(['央行','最近决议日','结果','票型','FRED 校验'],
+      b.centralBanks.banks.map(function(x){
+        return [x.name, x.lastDecision ? x.lastDecision.date : '—',
+          x.lastDecision ? x.lastDecision.decision + '（' + x.lastDecision.rate + '）' : '—',
+          x.lastDecision ? x.lastDecision.vote : '—',
+          x.fredRate ? x.fredRate.value + '%' : '无序列'];
+      })) + '<p class="wk-note">决议文本为人工核验录入，仅描述最近一次结果，不预测下一次。</p></div>';
+  }
+  h += '<div class="da-sec"><h3>重点市场周度表现</h3>' + weeklyTable(['品种','观察期','本期值','上期值','变化'],
+    b.marketRows.map(function(r){ return [r.label, r.period, r.current, r.previous, r.change]; })) +
+    '<p class="wk-note">只列站内实际跟踪品种；国内商品（AU/SC/RU/P/JM/EC）属期货工作站，不在此重复。</p></div>';
+  h += '<div class="da-sec"><h3>下周验证与失效条件</h3><ul>' +
+    (b.events.length ? b.events.map(function(e){
+      return '<li><b>' + esc(e.name) + '</b> · ' + esc(e.time.slice(0,10)) + '（' + (e.basis === 'official' ? '官方日程' : '按节奏推算') + '）</li>';
+    }).join('') : '<li>事件日历待补充</li>') + '</ul>' +
+    (b.invalidation.length ? '<p class="wk-note">失效条件：' + b.invalidation.map(function(r){ return esc(r.name + ' ' + r.operator + r.threshold + (r.unit || '')); }).join('；') + '</p>' : '') + '</div>';
+  h += '<div class="da-sec da-note"><h3>数据健康与缺口</h3><ul>';
+  if (b.health) h += '<li>数据健康：' + Object.entries(b.health).map(function(kv){ return kv[0] + ' ' + kv[1]; }).join(' / ') + '</li>';
+  if (b.notWired.length) h += '<li>本期未接入或失败：' + esc(b.notWired.join('、')) + '</li>';
+  h += '<li>LPR 与 OMO 净投放仍未接入（中国货币网接口未打通）；地缘事件与航运流量不在站内数据范围内。</li></ul></div>';
+  h += '</section>';
+  h += '<section class="blk rv" id="weekly-archive"><div class="line-head"><h2>历史存档</h2><span class="en">Archive</span><span class="note">每期生成后自动归档，最多保留 60 期</span></div>';
+  var arch = b.archive || [];
+  h += '<div id="weekly-archive-list" class="wk-arch">' +
+    (arch.length ? arch.map(function(x){
+      return '<a class="wk-arch-item" href="reports/weekly/' + esc(x.asOf) + '.md" target="_blank" rel="noreferrer">' +
+        '<span class="wk-arch-date">' + esc(x.asOf) + '</span>' +
+        '<span class="wk-arch-core">' + esc((x.core && x.core[0] ? x.core[0] : '').slice(0, 60)) + '</span></a>';
+    }).join('') : '<p class="wk-note">暂无历史存档。</p>') + '</div></section>';
+  h += '</div>';
+  return h;
+}
+
 /* ============ 中国宏观 ============ */
 function chinaMetricCard(m){
   return '<article class="cn-card">' +
@@ -2275,6 +2391,7 @@ function creditChart(){
 var app = $('#app');
 var html = renderOverview();
 VAR_DEFS.forEach(function(v){ html += renderVariable(v); });
+html += renderWeekly();
 html += renderChina();
 html += renderReview();
 app.innerHTML = html;

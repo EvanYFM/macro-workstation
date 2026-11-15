@@ -12,8 +12,9 @@ import { buildStageViews } from "./stage-views.mjs";
 import { mergeCbPolicy, pickFredRates } from "./global-cb.mjs";
 import { fetchBocRates } from "./boc-rates.mjs";
 import { buildPmiDerived, pmiNarrative } from "./cn-pmi-detail.mjs";
+import { buildWeeklyBrief, renderWeeklyMarkdown } from "./weekly-brief.mjs";
 import { quoteSessionDate } from "./quote-date.mjs";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile, readdir, mkdir } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -1385,6 +1386,45 @@ if (labelDrift.length) {
   updateWarnings.push(...labelDrift.map((row) => `source label drift: ${row.id} label says ${row.labelDate} but dataDate is ${row.dataDate} (${row.gapDays}d)`));
   for (const row of labelDrift) console.warn(`Source label drift: ${row.id} — label ${row.labelDate}, dataDate ${row.dataDate} (${row.gapDays}d gap)`);
 }
+// 周报：与「上一期可比快照」逐项对比后生成，正文只描述已发布读数
+try {
+  const histDir = new URL('../public/data/history/', import.meta.url);
+  const files = (await readdir(histDir)).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().reverse();
+  const target = new Date(Date.parse(snapshot.asOf) - 7 * 86_400_000).toISOString().slice(0, 10);
+  let previous = null;
+  for (const f of files) {
+    if (f.slice(0, 10) <= target && f.slice(0, 10) !== String(snapshot.asOf).slice(0, 10)) {
+      previous = JSON.parse(await readFile(new URL(f, histDir), 'utf8'));
+      break;
+    }
+  }
+  const brief = buildWeeklyBrief({ current: snapshot, previous });
+  // 存档索引进 brief 内嵌渲染：file:// 下 fetch 本地 JSON 被浏览器安全策略拦截，不能靠运行时拉取
+  let arch = [];
+  try {
+    arch = JSON.parse(await readFile(new URL('../public/reports/weekly/index.json', import.meta.url), 'utf8'));
+  } catch { arch = []; }
+  brief.archive = arch;
+  snapshot.weeklyBrief = brief;
+  await writeFile(new URL('../public/data/weekly-brief.json', import.meta.url), JSON.stringify(brief, null, 2) + '\n', 'utf8');
+
+  // 存档：每期一份 markdown + 索引（用于历史周报栏目）
+  const weeklyDir = new URL('../public/reports/weekly/', import.meta.url);
+  await mkdir(weeklyDir, { recursive: true });
+  await writeFile(new URL(`${brief.asOf}.md`, weeklyDir), renderWeeklyMarkdown(brief) + '\n', 'utf8');
+  const idxPath = new URL('index.json', weeklyDir);
+  let index = [];
+  try { index = JSON.parse(await readFile(idxPath, 'utf8')); } catch { index = []; }
+  if (!index.some((x) => x.asOf === brief.asOf)) {
+    index.unshift({ asOf: brief.asOf, title: brief.title, core: brief.core.slice(0, 2), generatedAt: brief.generatedAt });
+    index.sort((a, b) => String(b.asOf).localeCompare(String(a.asOf)));
+    await writeFile(idxPath, JSON.stringify(index.slice(0, 60), null, 2) + '\n', 'utf8');
+  }
+  console.warn(`Weekly brief generated: ${brief.asOf} (prev ${brief.previousAsOf ?? '—'})`);
+} catch (error) {
+  console.warn(`Weekly brief unavailable: ${error.message}`);
+}
+
 await writeFile(snapshotUrl, JSON.stringify(snapshot, null, 2) + "\n", "utf8");
 console.log(`Updated ${snapshot.marketGroups.flatMap((group) => group.instruments).length} daily market instruments at ${snapshot.asOf}`);
 

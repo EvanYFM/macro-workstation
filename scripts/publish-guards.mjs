@@ -6,7 +6,7 @@ export function assertTarget(remote,expected){
 }
 export function assertClean(status){if(status.trim())throw new Error("Deployment checkout has modified, untracked or ignored files; preserve them before publishing");}
 export async function validatePublicTree(root){
- const allow=/^(?:index\.html|404\.html|README\.md|robots\.txt|favicon\.svg|og\.png|run-manifest\.json|\.nojekyll|\.gitignore|\.github\/workflows\/(?:site-check|deploy|guard-public-tree)\.yml|data\/(?:latest\.json|research-views\.json|trends\.json|verdict-review\.json|history\/(?:index|\d{4}-\d{2}-\d{2})\.json)|reports\/(?:market-brief-)?\d{4}-\d{2}-\d{2}\.md|assets\/[A-Za-z0-9_.\/-]+)$/;
+ const allow=/^(?:index\.html|404\.html|README\.md|robots\.txt|favicon\.svg|og\.png|run-manifest\.json|\.nojekyll|\.gitignore|\.github\/workflows\/(?:site-check|deploy|guard-public-tree)\.yml|data\/(?:latest\.json|weekly-brief\.json|research-views\.json|trends\.json|verdict-review\.json|history\/(?:index|\d{4}-\d{2}-\d{2})\.json)|reports\/(?:weekly\/(?:\d{4}-\d{2}-\d{2}\.md|index\.json)|(?:market-brief-)?\d{4}-\d{2}-\d{2}\.md)|assets\/[A-Za-z0-9_.\/-]+)$/;
  async function walk(dir){for(const name of await readdir(dir)){if(name===".git")continue;const f=path.join(dir,name),rel=path.relative(root,f).split(path.sep).join("/"),st=await lstat(f);
   if(st.isSymbolicLink())throw new Error("Symlink prohibited: "+rel);
   if(st.isDirectory()){await walk(f);continue;}

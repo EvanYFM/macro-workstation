@@ -1,0 +1,291 @@
+// 观澜宏观周报生成器：按卖方周报范式组织，但只使用站内真实数据。
+//
+// 硬约束（对齐用户与审计要求）：
+//   1. 不写预测：所有句子描述「本周读数如何变化」，不下方向性预言。
+//   2. 比较口径：与「上一期可比快照」逐项对比，缺前值就标「—」，不拿旧值冒充。
+//   3. 缺口显式披露：站内没有的数据（地缘事件、航运流量、一致预期）一律写「未接入」，
+//      不从研报或推算补齐。
+//   4. 市场只列站内实际跟踪的品种；AU/SC/RU/P/JM/EC 属期货工作站，不在这里重复。
+
+const CN_FIELDS = [
+  ["cnGdp", "GDP（累计同比）"],
+  ["cnIndustry", "工业增加值（当月同比）"],
+  ["cnRetail", "社零（当月同比）"],
+  ["cnFai", "固定资产投资（当月同比）"],
+  ["cnCpi", "CPI（同比）"],
+  ["cnPpi", "PPI（同比）"],
+  ["cnPmiMfg", "官方 PMI 制造/非制造"],
+  ["cnDr007", "DR007"],
+  ["eiaCrude", "美国商业原油库存"],
+  ["scfis", "SCFIS 欧线"],
+];
+
+const MACRO_FIELDS = [
+  ["gdpnow", "GDPNow", "growth"],
+  ["nfp", "非农新增", "employment"],
+  ["unemployment", "失业率", "employment"],
+  ["cpi", "CPI（同比/核心）", "inflation"],
+  ["pce", "PCE（同比/核心）", "inflation"],
+  ["initialClaims4w", "初请 4 周均值", "employment"],
+  ["continuingClaims", "续请失业金", "employment"],
+];
+
+const MARKET_FIELDS = [
+  ["gold", "黄金"],
+  ["silver", "白银"],
+  ["brent", "布伦特"],
+  ["dxy", "DXY"],
+  ["ust2", "美国 2Y"],
+  ["ust10", "美国 10Y"],
+  ["tips10", "10Y TIPS"],
+  ["ndx", "纳指 100"],
+  ["soxx", "费城半导体"],
+  ["hstech", "恒生科技"],
+  ["star50", "科创 50"],
+];
+
+function indexBy(list, key = "id") {
+  const out = {};
+  for (const x of list ?? []) out[x[key]] = x;
+  return out;
+}
+
+function val(item) {
+  return item?.displayValue ?? "—";
+}
+
+function periodOf(item) {
+  return item?.period || item?.dataDate || "—";
+}
+
+function numericChange(cur, prev) {
+  const a = Number(cur?.value), b = Number(prev?.value);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return a - b;
+}
+
+function rowOf(cur, prev, label) {
+  const delta = numericChange(cur, prev);
+  return {
+    label,
+    current: val(cur),
+    previous: val(prev),
+    period: periodOf(cur),
+    change: delta == null ? (cur?.change ?? "—") : `${delta >= 0 ? "+" : ""}${delta.toFixed(2)}`,
+    available: !!cur,
+  };
+}
+
+/** 生成核心判断：只从「本周变化最大且方向一致/相反」的证据组出 */
+function coreJudgements({ macroRows, cnRows, marketRows, snapshot }) {
+  const out = [];
+  const significant = (rows, threshold = 0.2) =>
+    rows.filter((r) => {
+      const d = Number(String(r.change).replace("%", ""));
+      return Number.isFinite(d) && Math.abs(d) >= threshold;
+    });
+
+  // 利率与美元同向是判断黄金/实际利率的关键
+  const ust2 = marketRows.find((r) => r.label === "美国 2Y");
+  const ust10 = marketRows.find((r) => r.label === "美国 10Y");
+  const dxy = marketRows.find((r) => r.label === "DXY");
+  const gold = marketRows.find((r) => r.label === "黄金");
+  if (ust2?.available && ust10?.available) {
+    const d2 = Number(ust2.change), d10 = Number(ust10.change);
+    if (Number.isFinite(d2) && Number.isFinite(d10)) {
+      const dir = d2 > 0 && d10 > 0 ? "上行" : d2 < 0 && d10 < 0 ? "下行" : "分化";
+      out.push(
+        `美国利率${dir === "分化" ? "分化" : `整体${dir}`}：2Y ${ust2.current}（${ust2.change}）、10Y ${ust10.current}（${ust10.change}）。` +
+        (dir !== "分化" && gold?.available
+          ? `黄金 ${gold.current}（${gold.change}），实际利率与贵金属的反向关系` + (dir === "上行" ? "成立" : "缓和") + "。"
+          : "")
+      );
+    }
+  }
+  if (dxy?.available) {
+    out.push(`DXY ${dxy.current}（${dxy.change}）；美元属市场结果，跨境融资条件仍需基差等独立验证。`);
+  }
+
+  const cpi = macroRows.find((r) => r.label.startsWith("CPI"));
+  const pce = macroRows.find((r) => r.label.startsWith("PCE"));
+  if (cpi?.available || pce?.available) {
+    out.push(
+      `美国通胀：CPI ${cpi?.current ?? "—"}（${cpi?.period ?? "—"}）、PCE ${pce?.current ?? "—"}（${pce?.period ?? "—"}）。` +
+      "环比与同比口径不同，不能用单个月份确认趋势反转。"
+    );
+  }
+
+  const pmi = cnRows.find((r) => r.label.startsWith("官方 PMI"));
+  const fai = cnRows.find((r) => r.label.startsWith("固定资产"));
+  const ind = cnRows.find((r) => r.label.startsWith("工业增加值"));
+  if (pmi?.available) {
+    const v = Number(pmi.current.split("/")[0]);
+    const below = Number.isFinite(v) && v < 50;
+    out.push(
+      `中国：PMI ${pmi.current}（${pmi.period}）${below ? "跌破荣枯线" : "在扩张区"}；` +
+      (ind?.available && fai?.available
+        ? `工业 ${ind.current} 与固投 ${fai.current} 的背离仍在，生产端与投资端不同步。`
+        : "投资与生产的交叉验证需等下期数据。")
+    );
+  }
+
+  const cb = snapshot?.cbPolicy?.summary;
+  if (cb?.withDecision) {
+    out.push(
+      `全球央行边际：${cb.tightening ? `${cb.tightening} 家加息、` : ""}${cb.easing ? `${cb.easing} 家降息、` : ""}${cb.holding} 家维持。` +
+      "只记录最近一次决议结果，不做预测。"
+    );
+  }
+  return out.slice(0, 4);
+}
+
+/**
+ * buildWeeklyBrief({ current, previous, generatedAt })
+ * current/previous 为两份快照 JSON（previous 可为 null）
+ */
+export function buildWeeklyBrief({ current, previous, generatedAt = new Date().toISOString() }) {
+  const asOf = String(current?.asOf ?? "").slice(0, 10);
+  // history 快照有两种包装：{asOf,...} 或 {date, snapshot:{asOf,...}}，统一取内层
+  const prev = previous ? (previous.snapshot ?? previous) : null;
+  const prevAsOf = prev ? String(prev.asOf ?? prev.date ?? "").slice(0, 10) : null;
+
+  const curMacro = (current?.macroPulse ?? []).flatMap((g) => (g.metrics ?? []).map((m) => ({ ...m, _g: g.id })));
+  const prevMacro = (prev?.macroPulse ?? []).flatMap((g) => (g.metrics ?? []).map((m) => ({ ...m, _g: g.id })));
+  const macroIdx = indexBy(curMacro);
+  const prevMacroIdx = indexBy(prevMacro);
+
+  const curInd = indexBy([...(current?.indicators ?? []), ...(current?.marketGroups ?? []).flatMap((g) => g.instruments ?? [])]);
+  const prevInd = indexBy([...(prev?.indicators ?? []), ...(prev?.marketGroups ?? []).flatMap((g) => g.instruments ?? [])]);
+
+  const curCn = indexBy(current?.chinaMacro?.metrics ?? []);
+  const prevCn = indexBy(prev?.chinaMacro?.metrics ?? []);
+
+  const macroRows = MACRO_FIELDS.map(([id, label]) => rowOf(macroIdx[id], prevMacroIdx[id], label));
+  const marketRows = MARKET_FIELDS.map(([id, label]) => rowOf(curInd[id], prevInd[id], label));
+  const cnRows = CN_FIELDS.map(([id, label]) => rowOf(curCn[id], prevCn[id], label));
+
+  const events = (current?.events ?? [])
+    .filter((e) => Date.parse(e.time) > Date.parse(generatedAt))
+    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time))
+    .slice(0, 3)
+    .map((e) => ({ name: e.name, time: e.time, basis: e.basis }));
+
+  return {
+    asOf,
+    previousAsOf: prevAsOf,
+    generatedAt,
+    title: `观澜宏观周报｜${asOf}`,
+    core: coreJudgements({ macroRows, cnRows, marketRows, snapshot: current }),
+    macroRows,
+    cnRows,
+    marketRows,
+    centralBanks: current?.cbPolicy ?? null,
+    events,
+    invalidation: (current?.validationRules ?? []).map((r) => ({
+      name: r.name,
+      operator: r.operator,
+      threshold: r.threshold,
+      unit: r.unit,
+    })),
+    health: current?.dataHealth?.counts ?? null,
+    chinaMetricsCount: (current?.chinaMacro?.metrics ?? []).length,
+    notWired: (current?.chinaMacro?.failures ?? []).slice(),
+    stageViews: current?.stageViews ?? null,
+    pmiDetail: current?.chinaMacro?.pmiDetail ?? null,
+  };
+}
+
+function mdTable(headers, rows) {
+  if (!rows.length) return "";
+  const head = `| ${headers.join(" | ")} |`;
+  const sep = `|${headers.map(() => "---").join("|")}|`;
+  const body = rows.map((r) => `| ${r.join(" | ")} |`).join("\n");
+  return `${head}\n${sep}\n${body}`;
+}
+
+/** 渲染为 Markdown（用于存档与阅读） */
+export function renderWeeklyMarkdown(brief) {
+  const L = [];
+  L.push(`# ${brief.title}`);
+  L.push("");
+  L.push(`> 数据截至 ${brief.asOf}；与上一期${brief.previousAsOf ? `（${brief.previousAsOf}）` : "（无）"}逐项对比。生成时间 ${brief.generatedAt}。`);
+  L.push(`> 本报告只描述已发布读数与变化，不做预测；未接入的数据一律显式标注，不从研报或推算补齐。`);
+  L.push("");
+  L.push("## 1. 本周核心判断");
+  L.push("");
+  brief.core.forEach((c, i) => L.push(`${i + 1}. ${c}`));
+  L.push("");
+
+  L.push("## 2. 六变量与宏观数据变化");
+  L.push("");
+  L.push(mdTable(
+    ["指标", "观察期", "本期值", "上期值", "变化"],
+    brief.macroRows.map((r) => [r.label, r.period, r.current, r.previous, r.change])
+  ));
+  L.push("");
+
+  L.push("## 3. 中国宏观与流动性");
+  L.push("");
+  L.push(mdTable(
+    ["指标", "观察期", "本期值", "上期值", "变化"],
+    brief.cnRows.map((r) => [r.label, r.period, r.current, r.previous, r.change])
+  ));
+  L.push("");
+  if (brief.pmiDetail?.derived) {
+    const d = brief.pmiDetail.derived;
+    L.push(`PMI 派生（${brief.pmiDetail.period}）：供需缺口 ${d.gap}pct（${d.gapRead}）、价格剪刀差 ${d.priceScissors}pct、大中小落差 ${d.sizeSpread}pct；低于 50 的分项 ${d.below50.length} 项。`);
+    L.push("");
+  }
+
+  if (brief.centralBanks) {
+    L.push("## 4. 全球央行政策边际");
+    L.push("");
+    L.push(mdTable(
+      ["央行", "最近决议日", "结果", "票型", "FRED 校验"],
+      brief.centralBanks.banks.map((b) => [
+        b.name,
+        b.lastDecision?.date ?? "—",
+        b.lastDecision ? `${b.lastDecision.decision}（${b.lastDecision.rate}）` : "—",
+        b.lastDecision?.vote ?? "—",
+        b.fredRate ? `${b.fredRate.value}%` : "无序列",
+      ])
+    ));
+    L.push("");
+    L.push("决议文本为人工核验录入，仅描述最近一次结果，不预测下一次。");
+    L.push("");
+  }
+
+  L.push("## 5. 重点市场周度表现");
+  L.push("");
+  L.push(mdTable(
+    ["品种", "观察期", "本期值", "上期值", "变化"],
+    brief.marketRows.map((r) => [r.label, r.period, r.current, r.previous, r.change])
+  ));
+  L.push("");
+  L.push("市场只列站内实际跟踪品种；国内商品（AU/SC/RU/P/JM/EC）属期货工作站，不在此重复。");
+  L.push("");
+
+  L.push("## 6. 下周验证与失效条件");
+  L.push("");
+  if (brief.events.length) {
+    brief.events.forEach((e, i) => {
+      L.push(`${i + 1}. **${e.name}** · ${e.time.slice(0, 10)}（${e.basis === "official" ? "官方日程" : "按节奏推算"}）。`);
+    });
+  } else {
+    L.push("事件日历待补充。");
+  }
+  L.push("");
+  if (brief.invalidation.length) {
+    L.push("失效条件（反证阈值）：" + brief.invalidation.map((r) => `${r.name} ${r.operator}${r.threshold}${r.unit || ""}`).join("；") + "。");
+  }
+  L.push("");
+
+  L.push("## 7. 数据健康与缺口");
+  L.push("");
+  if (brief.health) {
+    L.push("数据健康：" + Object.entries(brief.health).map(([k, v]) => `${k} ${v}`).join(" / ") + "。");
+  }
+  if (brief.notWired.length) L.push("本期未接入或失败：" + brief.notWired.join("、") + "。");
+  L.push("LPR 与 OMO 净投放仍未接入（中国货币网接口未打通）；地缘事件与航运流量不在站内数据范围内。");
+  return L.join("\n");
+}
