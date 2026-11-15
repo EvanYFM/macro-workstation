@@ -65,13 +65,24 @@ function numericChange(cur, prev) {
 }
 
 function rowOf(cur, prev, label) {
+  const current = val(cur);
   const delta = numericChange(cur, prev);
+  // 本期不可用（如 CPI 同比因 2025-10 基期未发布显示 "— / —"）时，底层 value 是价格指数点位，
+  // 相减得到的不是变化率 —— 2026-11-15 线上曾出现「— / —　+1.18」的假变化，必须落 "—"。
+  const unavailable = typeof current === "string" && current.includes("—");
+  // 展示单位带 K 的序列（初请/续请以人存储、以 K 展示）要把差值同尺度换算，否则凭空放大 1000 倍。
+  const kilo = typeof current === "string" && /K$/.test(current.trim());
+  let change;
+  if (unavailable) change = "—";
+  else if (delta == null) change = cur?.change ?? "—";
+  else if (kilo) change = `${delta >= 0 ? "+" : ""}${(delta / 1000).toFixed(2)}K`;
+  else change = `${delta >= 0 ? "+" : ""}${delta.toFixed(2)}`;
   return {
     label,
-    current: val(cur),
+    current,
     previous: val(prev),
     period: periodOf(cur),
-    change: delta == null ? (cur?.change ?? "—") : `${delta >= 0 ? "+" : ""}${delta.toFixed(2)}`,
+    change,
     available: !!cur,
   };
 }
