@@ -1,0 +1,53 @@
+{
+  "period": "2026-11-15",
+  "compiledAt": "2026-11-15T17:00:00+08:00",
+  "compiledBy": "agent-search",
+  "note": "站外补充层：地缘与航运要点，由 Agent 检索公开报道后录入。只记录已发生或已报道的事实，逐条标注证据性质（官方确认 / 交战方声明 / 匿名消息 / 行业判断）；不做推断，不把船损声明换算成供应损失。",
+  "items": [
+    {
+      "topic": "美国—伊朗",
+      "stance": "僵持",
+      "confidence": "中等",
+      "evidence": "周初出现卡塔尔斡旋消息；11 月 12 日美方公开表态称结束战争无需与伊朗达成协议；13 日 AP 援引 IAEA 非公开报告称伊方拒绝推进核监测谈判。未取得改变伊朗出口能力的新许可或核查协议。",
+      "counter": "商业人士仍描述部分石油外运增加，说明航道存在通行活动；不证明安全恢复。",
+      "sources": [
+        { "label": "AP", "url": "https://apnews.com/article/5d73a23b5b8647d2515c35b267b36c08" },
+        { "label": "OFAC 伊朗制裁", "url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/iran-sanctions" }
+      ]
+    },
+    {
+      "topic": "沙特—胡塞",
+      "stance": "军事风险上升，生产影响未证实",
+      "confidence": "事件可信、影响可信度不足",
+      "evidence": "利雅得阿美办公楼受损发生于当地 11 月 8 日，9 日有后续报道；胡塞 11 月 12 日宣称袭击输油与延布设施。办公楼损伤有沙方拦截及坠落残骸说明。",
+      "counter": "11 月 12 日设施袭击属胡塞声明，未核实损伤、停产、减产或额外出口损失。",
+      "sources": [
+        { "label": "AP 后续", "url": "https://apnews.com/article/9b6fa963ea4766a08956e53506494468" }
+      ]
+    },
+    {
+      "topic": "霍尔木兹及附近海域",
+      "stance": "安全事件有实证，运输恢复有限",
+      "confidence": "中等",
+      "evidence": "Dominica Prosperity 于 11 月 11 日遇袭，UKMTO 12 日获迟报，记录遭不明弹体击中、船员安全撤离。JMIC 称商业通行仍低于 2025 基线，独立追踪每日个位数至十余艘。",
+      "counter": "美方列约 34 次/日协助通行，两组覆盖不同不能相加；IEA 的 10 月海湾出口恢复构成反向证据。",
+      "sources": [
+        { "label": "JMIC Advisory 113", "url": "https://www.ukmto.org/-/media/ukmto/products/jmic_advisory_update_113_12-nov.pdf" },
+        { "label": "IEA OMR", "url": "https://www.iea.org/reports/oil-market-report-november-2026" }
+      ]
+    },
+    {
+      "topic": "曼德海峡、红海与欧线",
+      "stance": "通航持续，流量低于前期",
+      "confidence": "中等",
+      "evidence": "JMIC 统计 11 月 8—11 日，引 S&P 追踪约 23 艘/日，前一周约 32 艘/日。Hapag-Lloyd 既有公告列 SE3 首班 11 月 13 日计划靠青岛，去程经吉达、苏伊士，返程经苏伊士、塞拉莱。",
+      "counter": "这是单条服务的计划，未核实首班实际过峡，也未取得全网东西向及好望角绕航比例。",
+      "sources": [
+        { "label": "JMIC Advisory 113", "url": "https://www.ukmto.org/-/media/ukmto/products/jmic_advisory_update_113_12-nov.pdf" },
+        { "label": "Hapag-Lloyd SE3 公告", "url": "https://www.hapag-lloyd.com/en/services-information/news/2026/10/far-east---europe--introducing-our-new-se5-service-and-upcoming-.headless.html" }
+      ]
+    }
+  ],
+  "transmission": "油气传导要经过实际装船、交付与保险成本：IEA 称中东至亚洲原油运费仍接近纪录高位，本期未取得可比的船舶战争险报价。EC 的传导要经过欧线实际船期、航程、有效运力及结算运价；霍尔木兹个别船损与曼德海峡商业总流量都不足以量化欧线有效舱位。",
+  "gaps": ["全量通航与 AIS 数据", "船舶战争险报价", "中东实际装船与出口量", "欧线逐航次运力变化"]
+}

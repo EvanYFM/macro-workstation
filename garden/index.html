@@ -2001,6 +2001,17 @@ function renderWeekly(){
   h += '<div class="da-sec"><h3>重点市场周度表现</h3>' + weeklyTable(['品种','观察期','本期值','上期值','变化'],
     b.marketRows.map(function(r){ return [r.label, r.period, r.current, r.previous, r.change]; })) +
     '<p class="wk-note">只列站内实际跟踪品种；国内商品（AU/SC/RU/P/JM/EC）属期货工作站，不在此重复。</p></div>';
+  if (b.external) {
+    h += '<div class="da-sec"><h3>站外补充：能源与航运地缘</h3>' +
+      weeklyTable(['主题','判断','证据','反向证据'],
+        b.external.items.map(function(x){ return [x.topic, x.stance + '（' + x.confidence + '）', x.evidence, x.counter || '—']; })) +
+      (b.external.transmission ? '<p class="wk-note">传导：' + esc(b.external.transmission) + '</p>' : '') +
+      (b.external.gaps && b.external.gaps.length ? '<p class="wk-note">未取得的证据：' + esc(b.external.gaps.join('、')) + '。</p>' : '') +
+      '<p class="wk-note">本节为站外检索录入（人工核验层），不属于站内数据；只记录已报道事实，不做断供量或运价的量化推断。</p></div>';
+  } else if (b.externalSkipped) {
+    h += '<div class="da-sec da-note"><h3>站外补充：能源与航运地缘</h3><p class="wk-note">本期未补充：站外录入期间为 ' +
+      esc(b.externalSkipped.recordedPeriod) + '，与本期 ' + esc(b.asOf) + ' 不一致；不用上期事件充当本周。地缘与航运流量不在站内数据范围内。</p></div>';
+  }
   h += '<div class="da-sec"><h3>下周验证与失效条件</h3><ul>' +
     (b.events.length ? b.events.map(function(e){
       return '<li><b>' + esc(e.name) + '</b> · ' + esc(e.time.slice(0,10)) + '（' + (e.basis === 'official' ? '官方日程' : '按节奏推算') + '）</li>';

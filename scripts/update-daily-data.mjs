@@ -1398,7 +1398,12 @@ try {
       break;
     }
   }
-  const brief = buildWeeklyBrief({ current: snapshot, previous });
+  // 站外补充（地缘/航运）由 Agent 周更时检索后写入 config/weekly-external.json；期间不匹配则不注入
+  let externalBrief = null;
+  try {
+    externalBrief = JSON.parse(await readFile(new URL('../config/weekly-external.json', import.meta.url), 'utf8'));
+  } catch { externalBrief = null; }
+  const brief = buildWeeklyBrief({ current: snapshot, previous, external: externalBrief });
   // 存档索引进 brief 内嵌渲染：file:// 下 fetch 本地 JSON 被浏览器安全策略拦截，不能靠运行时拉取
   let arch = [];
   try {

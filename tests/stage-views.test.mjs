@@ -109,3 +109,6 @@ test('no data means no fabricated headline', () => {
   assert.equal(v.macro.status, 'skipped');
   assert.equal(v.china.status, 'skipped');
 });
+
+// 站外补充：期间匹配才注入，不匹配则显式跳过（不用上期事件充当本周）
+import { buildWeeklyBrief } from '../scripts/weekly-brief.mjs';

@@ -154,7 +154,14 @@ function coreJudgements({ macroRows, cnRows, marketRows, snapshot }) {
  * buildWeeklyBrief({ current, previous, generatedAt })
  * current/previous 为两份快照 JSON（previous 可为 null）
  */
-export function buildWeeklyBrief({ current, previous, generatedAt = new Date().toISOString() }) {
+/** 两个日期是否属于同一周报周期（±3 天容差） */
+function sameWeeklyCycle(a, b) {
+  const t1 = Date.parse(String(a) + "T00:00:00Z");
+  const t2 = Date.parse(String(b) + "T00:00:00Z");
+  return Number.isFinite(t1) && Number.isFinite(t2) && Math.abs(t1 - t2) <= 3 * 86_400_000;
+}
+
+export function buildWeeklyBrief({ current, previous, external = null, generatedAt = new Date().toISOString() }) {
   const asOf = String(current?.asOf ?? "").slice(0, 10);
   // history 快照有两种包装：{asOf,...} 或 {date, snapshot:{asOf,...}}，统一取内层
   const prev = previous ? (previous.snapshot ?? previous) : null;
@@ -203,6 +210,14 @@ export function buildWeeklyBrief({ current, previous, generatedAt = new Date().t
     notWired: (current?.chinaMacro?.failures ?? []).slice(),
     stageViews: current?.stageViews ?? null,
     pmiDetail: current?.chinaMacro?.pmiDetail ?? null,
+    // 站外补充只在「同一周报周期」内生效：录入按周日锚定，而管线可能在周一才补跑，
+    // 所以用 ±3 天容差判定同周；超过容差说明本周没人补，不能拿上期事件充数。
+    external: external && sameWeeklyCycle(external.period, asOf)
+      ? { items: external.items ?? [], transmission: external.transmission ?? "", gaps: external.gaps ?? [], compiledAt: external.compiledAt ?? null }
+      : null,
+    externalSkipped: external && !sameWeeklyCycle(external.period, asOf)
+      ? { recordedPeriod: String(external.period) }
+      : null,
   };
 }
 
@@ -275,6 +290,31 @@ export function renderWeeklyMarkdown(brief) {
   L.push("");
   L.push("市场只列站内实际跟踪品种；国内商品（AU/SC/RU/P/JM/EC）属期货工作站，不在此重复。");
   L.push("");
+
+  if (brief.external) {
+    L.push("## 5b. 站外补充：能源与航运地缘");
+    L.push("");
+    L.push(mdTable(
+      ["主题", "判断", "证据", "反向证据"],
+      brief.external.items.map((x) => [x.topic, `${x.stance}（${x.confidence}）`, x.evidence, x.counter || "—"])
+    ));
+    L.push("");
+    if (brief.external.transmission) {
+      L.push(`传导：${brief.external.transmission}`);
+      L.push("");
+    }
+    if (brief.external.gaps?.length) {
+      L.push(`未取得的证据：${brief.external.gaps.join("、")}。`);
+      L.push("");
+    }
+    L.push("本节为站外检索录入（人工核验层），不属于站内数据；只记录已报道事实，不做断供量或运价的量化推断。");
+    L.push("");
+  } else if (brief.externalSkipped) {
+    L.push("## 5b. 站外补充：能源与航运地缘");
+    L.push("");
+    L.push(`本期未补充：站外录入的期间为 ${brief.externalSkipped.recordedPeriod}，与本期 ${brief.asOf} 不一致；不用上期事件充当本周。地缘与航运流量不在站内数据范围内。`);
+    L.push("");
+  }
 
   L.push("## 6. 下周验证与失效条件");
   L.push("");
