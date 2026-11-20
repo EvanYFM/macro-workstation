@@ -2012,6 +2012,12 @@ function renderWeekly(){
     h += '<div class="da-sec da-note"><h3>站外补充：能源与航运地缘</h3><p class="wk-note">本期未补充：站外录入期间为 ' +
       esc(b.externalSkipped.recordedPeriod) + '，与本期 ' + esc(b.asOf) + ' 不一致；不用上期事件充当本周。地缘与航运流量不在站内数据范围内。</p></div>';
   }
+  if (b.assets && b.assets.length) {
+    h += '<div class="da-sec"><h3>资产方向与检验期限</h3>' +
+      weeklyTable(['资产','已发生（窗口）','解释变量','判定与期限'],
+        b.assets.map(function(a){ return [a.name || a.key, a.realized || '—', (a.drivers||[]).join('；') || '—', a.direction + (a.horizon ? '（' + a.horizon + '）' : '')]; })) +
+      '<p class="wk-note">已发生收益只用于复盘，不作为方向判断依据。判定列的检验期限为 5 个快照，与复盘的验收窗口一致。</p></div>';
+  }
   h += '<div class="da-sec"><h3>下周验证与失效条件</h3><ul>' +
     (b.events.length ? b.events.map(function(e){
       return '<li><b>' + esc(e.name) + '</b> · ' + esc(e.time.slice(0,10)) + '（' + (e.basis === 'official' ? '官方日程' : '按节奏推算') + '）</li>';

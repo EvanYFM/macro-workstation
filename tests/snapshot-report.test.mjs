@@ -55,7 +55,10 @@ test('report quotes the snapshot and never invents a number', () => {
   const out = buildSnapshotReport(base, { date: '2026-10-19' });
   assert.match(out, /4\.740%/);
   assert.match(out, /-3\.0bp/);
-  assert.match(out, /\| 黄金 \| 中性 \| 黄金上涨 \+0\.21%。 \|/);
+  // 审计 P1-8：矩阵改为四栏（已发生 / 解释变量 / 判定与期限），断言同步
+  assert.match(out, /\| 资产 \| 已发生（窗口） \| 解释变量 \| 判定与检验期限 \|/);
+  assert.match(out, /\| 黄金 \|/);
+  assert.match(out, /中性/);
   assert.match(out, /下次 FOMC（2026-12-09）/);
   assert.match(out, /HY OAS：当前 3\.2%，触发线 4\.5%/);
 });

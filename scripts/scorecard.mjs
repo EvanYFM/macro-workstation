@@ -39,7 +39,7 @@ function metricValue(metrics, id, pick) {
  * bands: [{ id, label, value, unit, neutral, bands:[{min,max,score,note}] , missingNote? }]
  * 返回 { score, confidence, reason, evidence:[{label,value,unit,score,note}] }
  */
-export function synthDimension({ id, name, question, theme, inputs, weights }) {
+export function synthDimension({ id, name, question, theme, inputs, weights, measuredAs }) {
   const evidence = [];
   let sum = 0, wsum = 0, missing = 0;
   for (const inp of inputs) {
@@ -71,6 +71,8 @@ export function synthDimension({ id, name, question, theme, inputs, weights }) {
     name,
     question,
     theme,
+    // 测量边界：说明这一维「测什么、不测什么」，避免名字比证据走得远（审计 P1-5）
+    measuredAs: measuredAs ?? null,
     score,
     label: SCORECARD_SCALE.labels[String(score)],
     confidence,
@@ -82,13 +84,16 @@ export function synthDimension({ id, name, question, theme, inputs, weights }) {
 
 // ---- 各维度阈值表（可审计；数值为「紧→松」标度上的证据）----
 
-// 1. 长期生产能力（capacity）：真实利率水平 + 通胀预期锚定。
+// 1. 实际贴现率（capacity，原「长期生产能力」）：真实利率水平 + 通胀预期锚定。
 //    真实利率高=资本回报要求高=紧；但长期生产能力主题关注的是「潜在供给/生产率」，
 //    此处用 TIPS（真实贴现率）与盈亏平衡通胀（预期锚）双证据：TIPS 高=紧，通胀预期失锚=紧。
 export function scoreCapacity({ tips10, breakeven10 }) {
   return synthDimension({
     id: "capacity",
-    name: "长期生产能力",
+    // 审计 P1-5：这一维只测「贴现环境」，测不出长期产能（生产率的来源是生产率、劳动供给与资本形成）。
+    // 与其留一个名不副实的名字，不如改名并把测量边界写在维度上；产能侧未接入，不用替代指标充数。
+    name: "实际贴现率",
+    measuredAs: "10Y 实际利率 + 10Y 盈亏平衡通胀。只回答「真实贴现率在什么水平」，不回答产能与生产率；后者需生产率、劳动供给与资本形成，站内未接入。",
     question: "经济的长期供给上限在哪里？",
     theme: "capacity",
     inputs: [
@@ -124,6 +129,7 @@ export function scoreReal({ gdpnow, realConsumptionMom, mfgPmi }) {
   return synthDimension({
     id: "real",
     name: "实体经济循环",
+    measuredAs: "GDPNow + 实际消费月环比 + 地区联储制造业景气。回答「支出与生产在扩张还是收缩」，不含就业与价格。",
     question: "谁在增加支出，资金从哪里来？",
     theme: "real",
     inputs: [
@@ -175,6 +181,7 @@ export function scoreTriangle({ nfp, unemployment, sahm, initialClaims4w, core3m
   return synthDimension({
     id: "triangle",
     name: "增长就业通胀",
+    measuredAs: "非农、失业率、Sahm 规则、初请、核心通胀 3M 年化。是「三角背离」的粗略合成，不是增长预测模型。",
     question: "增长、就业和通胀的组合如何变化？",
     theme: "triangle",
     inputs: [
@@ -245,6 +252,7 @@ export function scoreCredit({ hy, cccBbb }) {
   return synthDimension({
     id: "credit",
     name: "信用与金融条件",
+    measuredAs: "HY OAS 水平 + CCC−BBB 分层。只测信用价格与分层，不含发行量、到期墙与银行信贷标准。",
     question: "融资的量、价和门槛是否变化？",
     theme: "credit",
     inputs: [
@@ -283,6 +291,7 @@ export function scorePolicy({ sofrIorb, reservesChangePct, proxy }) {
   return synthDimension({
     id: "policy",
     name: "政策与流动性",
+    measuredAs: "SOFR−IORB + 准备金变化 + 代理比率。测货币市场压力与准备金充裕度，不含财政与离岸美元。",
     question: "政策立场与流动性是松是紧？",
     theme: "policy",
     inputs: [
@@ -325,11 +334,14 @@ export function scorePolicy({ sofrIorb, reservesChangePct, proxy }) {
   });
 }
 
-// 6. 估值与定价（pricing）：波动率 + 利率水平。MOVE/VIX 高=紧=负分。
+// 6. 波动与风险定价（pricing，原「估值与定价」）：波动率 + 利率水平。MOVE/VIX 高=紧=负分。
 export function scorePricing({ move, vix, ust10 }) {
   return synthDimension({
     id: "pricing",
-    name: "估值与定价",
+    // 审计 P1-5：MOVE/VIX/10Y 名义利率测的是「波动与利率约束」，测不出估值贵贱
+    // （那需要盈利收益率、股权风险溢价等）。改名并把边界写明。
+    name: "波动与风险定价",
+    measuredAs: "MOVE + VIX + 10Y 名义利率。只回答「波动与利率约束是否收紧」，不回答估值高低；估值需盈利收益率或对应资产的估值指标，站内未接入。",
     question: "市场对风险的定价是贵是便宜？",
     theme: "pricing",
     inputs: [

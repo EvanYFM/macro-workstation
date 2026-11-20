@@ -977,28 +977,55 @@ const stocksTailwind = -dirOf(ratesDeltaBp) + dirOf(asiaTechMove);
 const bondsTailwind = -dirOf(twoYearMove * 100); // 3M SOFR 已停跟踪：债券顺风改用 2Y 变动方向
 const usdTailwind = dirOf(twoYearMove * 100);
 const dirInput = (priceMove, tailwind) => ({ priceMove, tailwind });
+// 审计 P1-8：资产矩阵原先混用「当期表现」「宏观解释」「未来方向」。
+// 拆成三栏：realized（已经发生的收益，标窗口）/ drivers（独立解释变量）/ horizon（这条判断的检验期限）。
+const pct = (x) => (Number.isFinite(Number(x)) ? `${Number(x) > 0 ? "+" : ""}${Number(x).toFixed(2)}%` : "—");
+const realizedOf = (id) => {
+  const x = byId[id];
+  if (!x) return null;
+  return `日 ${pct(x.pctChange)}${Number.isFinite(Number(x.pctChange5d)) ? `、5 日 ${pct(x.pctChange5d)}` : ""}（截至 ${x.dataDate ?? "—"}）`;
+};
+const horizonOf = "5 个快照"; // 与复盘检验窗口一致，说明放在表下注释
 Object.assign(snapshot.assetDirections.gold, {
   direction: deriveDirection(dirInput(byId.gold.pctChange, goldTailwind)),
+  realized: realizedOf("gold"),
+  drivers: [`10Y TIPS ${bpMove(tipsDelta * 100)} 至 ${indicatorMap.get("tips10").displayValue}`, `DXY ${byId.dxy.change}`],
+  horizon: horizonOf,
   reason:`黄金${moveWord(byId.gold.pctChange)} ${byId.gold.change}，10Y TIPS ${bpMove(tipsDelta*100)} 至 ${indicatorMap.get("tips10").displayValue}；价格方向仍需美元、通胀和持仓确认。${directionClause(dirInput(byId.gold.pctChange, goldTailwind))}`,
 });
 Object.assign(snapshot.assetDirections.silver, {
   direction: deriveDirection(dirInput(byId.silver.pctChange, silverTailwind)),
+  realized: realizedOf("silver"),
+  drivers: [`与黄金${Math.sign(byId.silver.pctChange) === Math.sign(byId.gold.pctChange) ? "同向" : "背离"}`, `铜 ${byId.copper?.change ?? "—"}`],
+  horizon: horizonOf,
   reason:`白银${moveWord(byId.silver.pctChange)} ${byId.silver.change}，与黄金${Math.sign(byId.silver.pctChange) === Math.sign(byId.gold.pctChange) ? "同向" : "背离"}；工业需求与风险偏好仍需确认。${directionClause(dirInput(byId.silver.pctChange, silverTailwind))}`,
 });
 Object.assign(snapshot.assetDirections.oil, {
   direction: deriveDirection(dirInput(byId.brent.pctChange, oilTailwind)),
+  realized: realizedOf("brent"),
+  drivers: [`Brent 5 日 ${pct(byId.brent.pctChange5d)}`, `美国商业原油库存 ${snapshot.chinaMacro?.metrics?.find((m) => m.id === "eiaCrude")?.displayValue ?? "—"}`],
+  horizon: horizonOf,
   reason:`Brent${moveWord(byId.brent.pctChange)} ${byId.brent.change} 至 ${byId.brent.displayValue}；供给风险、库存与月差仍需确认。${directionClause(dirInput(byId.brent.pctChange, oilTailwind))}`,
 });
 Object.assign(snapshot.assetDirections.stocks, {
   direction: deriveDirection(dirInput(average(["ndx", "soxx"]), stocksTailwind)),
+  realized: `美股科技日 ${pct(average(["ndx", "soxx"]))}（美股上一交易日）、亚洲科技日 ${pct(average(["star50", "hstech", "kospi"]))}（当日盘中）`,
+  drivers: [`${ratesState}`, `纳指100 5 日 ${pct(byId.ndx.pctChange5d)}、SOXX 5 日 ${pct(byId.soxx.pctChange5d)}`],
+  horizon: horizonOf,
   reason:`美股科技${moveWord(average(["ndx", "soxx"]))}，亚洲科技${moveWord(average(["star50", "hstech", "kospi"]))}；${ratesState}。${directionClause(dirInput(average(["ndx", "soxx"]), stocksTailwind))}`,
 });
 Object.assign(snapshot.assetDirections.bonds, {
   direction: deriveDirection(dirInput(-ratesDeltaBp, bondsTailwind)),
+  realized: `10Y 收益率日 ${rateItems[1].change}（收益率下行=债券上涨）`,
+  drivers: [`2Y ${rateItems[0].change}、10Y ${rateItems[1].change}，${ratesState}`, `10Y TIPS ${indicatorMap.get("tips10").displayValue}`],
+  horizon: horizonOf,
   reason:`${ratesState}；2Y ${rateItems[0].change} 至 ${rateItems[0].displayValue}，10Y ${rateItems[1].change} 至 ${rateItems[1].displayValue}。${directionClause(dirInput(-ratesDeltaBp, bondsTailwind))}`,
 });
 Object.assign(snapshot.assetDirections.usd, {
   direction: deriveDirection(dirInput(byId.dxy.pctChange, usdTailwind)),
+  realized: realizedOf("dxy"),
+  drivers: [`2Y ${rateItems[0].change}、10Y ${rateItems[1].change}`, `USDCNH ${byId.usdcnh?.change ?? "—"}`],
+  horizon: horizonOf,
   reason:`DXY${moveWord(byId.dxy.pctChange)} ${byId.dxy.change}；2Y ${rateItems[0].change}、10Y ${rateItems[1].change}，利差与风险偏好需共同确认。${directionClause(dirInput(byId.dxy.pctChange, usdTailwind))}`,
 });
 const liquidityByName = new Map(snapshot.liquidity.map((item) => [item.dimension, item]));

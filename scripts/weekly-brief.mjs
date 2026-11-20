@@ -210,6 +210,15 @@ export function buildWeeklyBrief({ current, previous, external = null, generated
     health: current?.dataHealth?.counts ?? null,
     chinaMetricsCount: (current?.chinaMacro?.metrics ?? []).length,
     notWired: (current?.chinaMacro?.failures ?? []).slice(),
+    // 审计 P1-8：资产方向拆出「已发生 / 解释变量 / 检验期限」，与当期表现分开呈现
+    assets: Object.entries(current?.assetDirections ?? {}).map(([key, v]) => ({
+      key,
+      name: { gold: "黄金", silver: "白银", oil: "原油", stocks: "股票", bonds: "债券", usd: "美元" }[key] ?? key,
+      direction: v?.direction ?? "—",
+      realized: v?.realized ?? null,
+      drivers: Array.isArray(v?.drivers) ? v.drivers : [],
+      horizon: v?.horizon ?? null,
+    })),
     stageViews: current?.stageViews ?? null,
     pmiDetail: current?.chinaMacro?.pmiDetail ?? null,
     // 站外补充只在「同一周报周期」内生效：录入按周日锚定，而管线可能在周一才补跑，
@@ -296,6 +305,18 @@ export function renderWeeklyMarkdown(brief) {
   L.push("");
   L.push("市场只列站内实际跟踪品种；国内商品（AU/SC/RU/P/JM/EC）属期货工作站，不在此重复。");
   L.push("");
+
+  if (brief.assets?.length) {
+    L.push("### 资产方向与检验期限");
+    L.push("");
+    L.push("已发生收益只用于复盘，不作为方向判断的依据。判定列的检验期限为 5 个快照，与复盘的验收窗口一致。");
+    L.push("");
+    L.push(mdTable(
+      ["资产", "已发生（窗口）", "解释变量", "判定与期限"],
+      brief.assets.map((a) => [a.name ?? a.key, a.realized ?? "—", a.drivers.join("；") || "—", `${a.direction}${a.horizon ? "（" + a.horizon + "）" : ""}`])
+    ));
+    L.push("");
+  }
 
   if (brief.external) {
     L.push("## 5b. 站外补充：能源与航运地缘");

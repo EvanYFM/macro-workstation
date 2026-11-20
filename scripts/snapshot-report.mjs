@@ -50,11 +50,18 @@ export function buildSnapshotReport(snapshot, { date, priorDate } = {}) {
   L.push("");
   L.push("## 资产方向矩阵");
   L.push("");
-  L.push("| 资产 | 判定 | 依据 |");
-  L.push("| --- | --- | --- |");
+  // 审计 P1-8：拆成「已发生收益 / 解释变量 / 检验期限 / 判定」四栏，
+  // 避免把当期表现、宏观解释与未来方向混在同一格里。
+  L.push("| 资产 | 已发生（窗口） | 解释变量 | 判定与检验期限 |");
+  L.push("| --- | --- | --- | --- |");
   for (const [key, row] of Object.entries(snapshot.assetDirections ?? {})) {
-    L.push(`| ${ASSET_LABELS[key] ?? key} | ${fmt(row.direction)} | ${fmt(row.reason)} |`);
+    const realized = fmt(row.realized);
+    const drivers = Array.isArray(row.drivers) && row.drivers.length ? row.drivers.join("；") : fmt(row.reason);
+    const verdict = `${fmt(row.direction)}${row.horizon ? "（" + row.horizon + "）" : ""}`;
+    L.push(`| ${ASSET_LABELS[key] ?? key} | ${realized} | ${drivers} | ${verdict} |`);
   }
+  L.push("");
+  L.push("注：已发生收益只用于复盘，不作为方向判断的依据；判定列的检验期限指这条判断日后按多少份快照验收。");
   L.push("");
   L.push("## 利率与政策定价");
   L.push("");
