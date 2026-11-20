@@ -68,6 +68,7 @@ export function callOf(direction) {
 export function buildVerdictReview(docs, { horizon = 5 } = {}) {
   const proxies = selectProxies(docs);
   const samples = [];
+  let prevCalls = {};        // 上一期各资产的判断，用于「延续上期」基准
   for (let i = 0; i + horizon < docs.length; i++) {
     const from = docs[i], to = docs[i + horizon];
     const src = from.snapshot ?? from, dst = to.snapshot ?? to;
@@ -78,6 +79,7 @@ export function buildVerdictReview(docs, { horizon = 5 } = {}) {
       const call = callOf(dirs[id]?.direction);
       if (call === 'neutral') continue;
       const proxyId = proxies[id];
+      const prevSnapshotId = proxyId;
       if (!proxyId) continue; // 该资产没有任何可用标的：跳过并在覆盖率里体现
       const p0 = priceOf(src, proxyId), p1 = priceOf(dst, proxyId);
       if (p0 == null || p1 == null || p0 === 0) continue;
@@ -86,13 +88,24 @@ export function buildVerdictReview(docs, { horizon = 5 } = {}) {
       if (Math.abs(chgPct) < 1e-9) continue;
       // 债券是收益率口径：收益率下行代表债券价格上涨
       const up = id === 'bonds' ? chgPct < 0 : chgPct > 0;
+      // 基准对照需要上一窗口的价格方向（价格动量）与上一窗口的判断（延续上期）
+      const prevDoc = i > 0 ? docs[i - 1] : null;
+      const prevSnap = prevDoc ? (prevDoc.snapshot ?? prevDoc) : null;
+      const prevProxy = prevSnapshotId;
+      const pp0 = prevSnap && prevProxy ? priceOf(prevSnap, prevProxy) : null;
+      const pastUp = pp0 != null && p0 != null && pp0 !== 0 ? p0 > pp0 : null;
       rows.push({
         asset: id, name: NAMES[id] ?? id,
         call, callLabel: dirs[id]?.direction,
         changePct: Math.round(chgPct * 100) / 100,
         hit: call === 'bull' ? up : !up,
+        up,           // 事后实际方向：true=上涨（债券为收益率下行）
+        pastUp,       // 上一窗口方向：用于价格动量基准
+        callPrev: prevCalls[id] ?? null, // 上一期该资产的判断：用于「延续上期」基准
       });
     }
+    // 记录本期判断，供下一个窗口做「延续上期」基准
+    prevCalls = Object.fromEntries(rows.map((r) => [r.asset, r.call]));
     if (!rows.length) continue;
     samples.push({
       date: from.date,
@@ -104,16 +117,53 @@ export function buildVerdictReview(docs, { horizon = 5 } = {}) {
   }
   const hits = samples.reduce((s, x) => s + x.hits, 0);
   const total = samples.reduce((s, x) => s + x.total, 0);
+  // 基准对照：仪表盘 vs 四个「不用判断」的策略
+  //   alwaysBull / alwaysBear：每个窗口固定看多或看空
+  //   persist：照抄上一期的判断（不看新数据）
+  //   momentum：按上一窗口价格方向外推（过去涨就继续看涨）
+  // 命中率必须与这些基准并列读，否则「58% 命中」无法说明是否优于随机。
+  const rate = (h, t) => (t ? Math.round((h / t) * 1000) / 10 : null);
+  const benchOf = (rows) => {
+    const b = {
+      bull: { hits: 0, total: 0 },
+      bear: { hits: 0, total: 0 },
+      persist: { hits: 0, total: 0 },
+      momentum: { hits: 0, total: 0 },
+    };
+    for (const r of rows) {
+      b.bull.total += 1; if (r.up) b.bull.hits += 1;
+      b.bear.total += 1; if (!r.up) b.bear.hits += 1;
+      if (r.callPrev) { b.persist.total += 1; if ((r.callPrev === 'bull') === r.up) b.persist.hits += 1; }
+      if (r.pastUp != null) { b.momentum.total += 1; if ((r.pastUp === true) === r.up) b.momentum.hits += 1; }
+    }
+    return Object.fromEntries(Object.entries(b).map(([k, v]) => [k, { ...v, rate: rate(v.hits, v.total) }]));
+  };
   const byAsset = {};
   for (const id of IDS) {
     const rows = samples.flatMap((s) => s.rows.filter((r) => r.asset === id));
     if (!rows.length) continue;
+    const hits = rows.filter((r) => r.hit).length;
+    const fav = rows.filter((r) => r.hit).map((r) => Math.abs(r.changePct));
+    const adv = rows.filter((r) => !r.hit).map((r) => Math.abs(r.changePct));
+    const avg = (list) => (list.length ? Math.round((list.reduce((a, b) => a + b, 0) / list.length) * 100) / 100 : null);
+    const benchmarks = benchOf(rows);
+    const bestBench = Math.max(...Object.values(benchmarks).map((x) => x.rate ?? -Infinity));
     byAsset[id] = {
       name: NAMES[id], total: rows.length,
-      hits: rows.filter((r) => r.hit).length,
-      hitRate: Math.round((rows.filter((r) => r.hit).length / rows.length) * 1000) / 10,
+      hits,
+      hitRate: rate(hits, rows.length),
+      avgFavorable: avg(fav),
+      avgAdverse: avg(adv),
+      benchmarks,
+      // 相对最好的「不用判断」策略的增量：正值才说明仪表盘提供了信息
+      edgeVsBestBenchmark: rate(hits, rows.length) != null && Number.isFinite(bestBench)
+        ? Math.round((rate(hits, rows.length) - bestBench) * 10) / 10
+        : null,
     };
   }
+  const allRows = samples.flatMap((s) => s.rows);
+  const overallBench = benchOf(allRows);
+  const judgedAssets = Object.keys(byAsset).length;
   return {
     proxies,
     horizon,
@@ -124,7 +174,10 @@ export function buildVerdictReview(docs, { horizon = 5 } = {}) {
       samples: samples.length,
       hits,
       total,
-      hitRate: total ? Math.round((hits / total) * 1000) / 10 : null,
+      hitRate: rate(hits, total),
+      benchmarks: overallBench,
+      coverage: { judgedAssets, trackedAssets: IDS.length },
+      note: "命中率需与四个基准并列读：若与固定看多/看空或动量接近，说明方向判断未提供额外信息。",
     },
   };
 }

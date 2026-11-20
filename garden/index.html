@@ -401,6 +401,22 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .wk-arch-core{font-size:12px;color:var(--gray);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:900px){.wk-banner{grid-template-columns:1fr;gap:6px}.wk-banner-core{white-space:normal}.wk-tbl{font-size:11px}.wk-arch-item{grid-template-columns:1fr;gap:2px}}
 
+/* 复盘基准对照 */
+.vr-bench{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.vr-bench-head{font-size:11px;color:var(--gray);letter-spacing:.14em;margin-bottom:6px}
+.vr-bench-row{display:grid;grid-template-columns:120px 72px minmax(0,1fr);gap:10px;align-items:baseline;
+  padding:5px 0;border-bottom:1px dotted var(--line);font-size:12.5px}
+.vr-bench-row b{font-family:var(--serif);font-size:14px;font-variant-numeric:tabular-nums}
+.vr-bench-best b{color:var(--cinnabar)}
+.vr-warn{margin-top:10px;font-size:12px;line-height:1.8;color:var(--cinnabar);
+  border-left:2px solid var(--cinnabar);padding-left:10px}
+.vr-byasset{margin-top:14px}
+.vr-byasset-head{font-size:11px;color:var(--gray);letter-spacing:.14em;margin-bottom:6px}
+.vr-ba-row{display:grid;grid-template-columns:64px minmax(0,1.2fr) 76px 62px 72px 72px;gap:8px;
+  padding:5px 0;border-bottom:1px solid var(--line);font-size:12px;font-variant-numeric:tabular-nums}
+.vr-ba-row.vr-th{font-size:11px;color:var(--gray);letter-spacing:.05em;border-bottom-color:var(--line-strong)}
+@media(max-width:900px){.vr-ba-row{grid-template-columns:1fr 1fr 1fr}.vr-ba-row.vr-th{display:none}}
+
 /* 中国宏观 */
 .cn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:14px}
 .cn-card{background:var(--paper);padding:16px 18px}
@@ -1529,6 +1545,48 @@ function renderVerdictReview(){
   h += '<div class="vr-head"><span>命中 <b>' + (sm.hits == null ? '—' : sm.hits) + '/' + (sm.total == null ? '—' : sm.total) + '</b></span>' +
     '<span>命中率 <b>' + (sm.hitRate == null ? '—' : sm.hitRate + '%') + '</b></span>' +
     '<span class="vr-na">' + esc(v.horizonNote || '') + ' · 只给有方向标签的判断打分，中性不计分</span></div>';
+  // 基准对照：命中率必须与「不用判断」的策略并列读，否则 58% 无法解释是否优于随机
+  if (sm.benchmarks) {
+    var bm = sm.benchmarks;
+    var edge = (sm.hitRate != null && bm.persist && bm.persist.rate != null)
+      ? Math.round((sm.hitRate - Math.max(...Object.keys(bm).map(function(k){ return bm[k].rate == null ? -Infinity : bm[k].rate; }))) * 10) / 10
+      : null;
+    h += '<div class="vr-bench">';
+    h += '<div class="vr-bench-head">基准对照</div>';
+    h += '<div class="vr-bench-row"><span>仪表盘</span><b>' + (sm.hitRate == null ? '—' : sm.hitRate + '%') + '</b><span class="vr-na">n=' + (sm.total || 0) + '</span></div>';
+    [['bull','固定看多'],['bear','固定看空'],['persist','延续上期判断'],['momentum','价格动量']].forEach(function(pair){
+      var k = pair[0], label = pair[1];
+      var x = bm[k] || {};
+      var isBest = edge != null && x.rate != null && x.rate >= (sm.hitRate || 0) && x.rate === Math.max(...Object.keys(bm).map(function(y){ return bm[y].rate == null ? -Infinity : bm[y].rate; }));
+      h += '<div class="vr-bench-row' + (isBest ? ' vr-bench-best' : '') + '"><span>' + label + '</span><b>' +
+        (x.rate == null ? '—' : x.rate + '%') + '</b><span class="vr-na">n=' + (x.total || 0) + '</span></div>';
+    });
+    h += '</div>';
+    if (edge != null && edge < 0) {
+      h += '<p class="vr-warn">当前样本下，仪表盘命中率比最强的「不用判断」策略低 ' + Math.abs(edge) +
+        ' 个百分点——也就是说，方向标签尚未证明比照抄上期或固定方向更有信息。</p>';
+    } else if (edge != null) {
+      h += '<p class="vr-note">相对最强基准 +' + edge + ' 个百分点。</p>';
+    }
+    h += '<p class="vr-note">' + esc(sm.note || '') + ' 覆盖率：' + (sm.coverage ? sm.coverage.judgedAssets + '/' + sm.coverage.trackedAssets + ' 类资产有可评样本' : '—') + '。</p>';
+  }
+
+  if (v.byAsset) {
+    h += '<div class="vr-byasset"><div class="vr-byasset-head">分资产（含最优基准与有利/不利幅度）</div>';
+    h += '<div class="vr-ba-row vr-th"><span>资产</span><span>命中</span><span>最优基准</span><span>增量</span><span>平均有利</span><span>平均不利</span></div>';
+    Object.keys(v.byAsset).forEach(function(k){
+      var x = v.byAsset[k];
+      var best = Math.max.apply(null, Object.keys(x.benchmarks || {}).map(function(y){ return x.benchmarks[y].rate == null ? -Infinity : x.benchmarks[y].rate; }));
+      h += '<div class="vr-ba-row"><span>' + esc(x.name) + '</span>' +
+        '<span>' + x.hits + '/' + x.total + '（' + x.hitRate + '%）</span>' +
+        '<span>' + (Number.isFinite(best) ? best + '%' : '—') + '</span>' +
+        '<span class="' + (x.edgeVsBestBenchmark > 0 ? 'vr-hit' : 'vr-miss') + '">' + (x.edgeVsBestBenchmark == null ? '—' : (x.edgeVsBestBenchmark > 0 ? '+' : '') + x.edgeVsBestBenchmark) + '</span>' +
+        '<span>' + (x.avgFavorable == null ? '—' : '+' + x.avgFavorable + '%') + '</span>' +
+        '<span>' + (x.avgAdverse == null ? '—' : '-' + x.avgAdverse + '%') + '</span></div>';
+    });
+    h += '</div>';
+  }
+
   h += '<div class="vr-tbl"><div class="vr-row vr-th"><span>判定日</span><span>检验日</span><span>资产</span><span>当时判定</span><span>事后涨跌</span><span>结果</span></div>';
   v.samples.slice(-12).reverse().forEach(function(s){
     s.rows.forEach(function(r){
