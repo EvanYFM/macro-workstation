@@ -41,7 +41,7 @@ test('per-asset edge is measured against the best benchmark, not against 50%', (
 
 test('coverage reports how many assets actually had evaluable samples', () => {
   const r = buildVerdictReview(docs, { horizon: 1 });
-  assert.equal(r.summary.coverage.trackedAssets, 6);
+  assert.equal(r.summary.coverage.trackedAssets, 5); // 股票已退出（独立仪表盘）
   assert.equal(r.summary.coverage.judgedAssets, 1); // 只有 gold 有方向与价格
 });
 

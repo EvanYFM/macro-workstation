@@ -14,11 +14,14 @@ const ASSETS = [
   { key: 'gold', name: '黄金', ids: ['gold'] },
   { key: 'silver', name: '白银', ids: ['silver'] },
   { key: 'oil', name: '原油', ids: ['brent', 'wti'] },
-  { key: 'stocks', name: '股票', ids: ['sp500', 'ndx'] },
+  // 2026-11-20 起不再纳入：股票有独立的日频仪表盘，宏观站不重复做方向判断。
+  // 保留映射是为了在报告里显式列出「被排除的样本数」，而不是静默消失在分母里。
+  { key: 'stocks', name: '股票', ids: ['sp500', 'ndx'], retired: true, retiredNote: '股票已有独立仪表盘日频观察，宏观站自 2026-11-20 起不再产出方向判断' },
   { key: 'bonds', name: '债券', ids: ['ust10', 'ust2'] },
   { key: 'usd', name: '美元', ids: ['dxy'] },
 ];
-const IDS = ASSETS.map((a) => a.key);
+const ACTIVE = ASSETS.filter((a) => !a.retired);
+const IDS = ACTIVE.map((a) => a.key);
 const NAMES = Object.fromEntries(ASSETS.map((a) => [a.key, a.name]));
 
 function itemsOf(snap) {
@@ -42,7 +45,7 @@ export function priceOf(snap, snapshotId) {
 export function selectProxies(docs) {
   const snaps = docs.map((d) => d.snapshot ?? d);
   const out = {};
-  for (const asset of ASSETS) {
+  for (const asset of ACTIVE) {
     let best = null;
     for (const cid of asset.ids) {
       const n = snaps.filter((sn) => itemsOf(sn).some((x) => x.id === cid && Number.isFinite(x.value))).length;
@@ -176,7 +179,11 @@ export function buildVerdictReview(docs, { horizon = 5 } = {}) {
       total,
       hitRate: rate(hits, total),
       benchmarks: overallBench,
-      coverage: { judgedAssets, trackedAssets: IDS.length },
+      coverage: {
+        judgedAssets,
+        trackedAssets: IDS.length,
+        retiredAssets: ASSETS.filter((a) => a.retired).map((a) => ({ key: a.key, name: a.name, note: a.retiredNote })),
+      },
       note: "命中率需与四个基准并列读：若与固定看多/看空或动量接近，说明方向判断未提供额外信息。",
     },
   };

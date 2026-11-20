@@ -1007,13 +1007,9 @@ Object.assign(snapshot.assetDirections.oil, {
   horizon: horizonOf,
   reason:`Brent${moveWord(byId.brent.pctChange)} ${byId.brent.change} 至 ${byId.brent.displayValue}；供给风险、库存与月差仍需确认。${directionClause(dirInput(byId.brent.pctChange, oilTailwind))}`,
 });
-Object.assign(snapshot.assetDirections.stocks, {
-  direction: deriveDirection(dirInput(average(["ndx", "soxx"]), stocksTailwind)),
-  realized: `美股科技日 ${pct(average(["ndx", "soxx"]))}（美股上一交易日）、亚洲科技日 ${pct(average(["star50", "hstech", "kospi"]))}（当日盘中）`,
-  drivers: [`${ratesState}`, `纳指100 5 日 ${pct(byId.ndx.pctChange5d)}、SOXX 5 日 ${pct(byId.soxx.pctChange5d)}`],
-  horizon: horizonOf,
-  reason:`美股科技${moveWord(average(["ndx", "soxx"]))}，亚洲科技${moveWord(average(["star50", "hstech", "kospi"]))}；${ratesState}。${directionClause(dirInput(average(["ndx", "soxx"]), stocksTailwind))}`,
-});
+// 股票方向判断已停止（2026-11-20）：股票有独立仪表盘日频观察，宏观站不重复判断。
+// 行情本身（ndx/soxx/star50/hstech/kospi）仍在指标里，用于风险偏好与市场强弱对比，不产出方向标签。
+delete snapshot.assetDirections.stocks;
 Object.assign(snapshot.assetDirections.bonds, {
   direction: deriveDirection(dirInput(-ratesDeltaBp, bondsTailwind)),
   realized: `10Y 收益率日 ${rateItems[1].change}（收益率下行=债券上涨）`,
