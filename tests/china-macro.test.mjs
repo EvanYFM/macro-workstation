@@ -44,7 +44,7 @@ test('missing fields produce null instead of zeros', () => {
 
 test('EIA crude stock converts thousand barrels to 100M barrels', () => {
   const m = parseEiaCrude({ response: { data: [{ period: '2026-10-16', value: 412517 }] } });
-  assert.equal(m.displayValue, '41.252 亿桶');
+  assert.equal(m.displayValue, '4.125 亿桶'); // 412,517 千桶 = 4.125 亿桶（1 亿桶 = 100,000 千桶）
   assert.equal(m.period, '2026-10-16');
   assert.match(m.interpretation, /不等于全球供需缺口/);
   assert.equal(parseEiaCrude({}), null);
@@ -77,7 +77,7 @@ test('EIA dnav table: month rows with alternating date/value cells', () => {
   ].join('');
   const r = parseEiaDnav(html);
   assert.equal(r.period, '2026-10-23'); // 11 月行里的 10/23 属于 10 月
-  assert.equal(r.displayValue, '41.063 亿桶');
+  assert.equal(r.displayValue, '4.106 亿桶');
 });
 test('EIA dnav returns null when no parsable rows', () => {
   assert.equal(parseEiaDnav('<table><tr><td>header</td></tr></table>'), null);

@@ -55,8 +55,11 @@ export function cipBasis({ spot, futures, asOf, expiry, usdRatePct, eurRatePct }
     impliedDiffBp: Math.round(impliedDiffBp),
     actualDiffBp: Math.round(actualDiffBp),
     basisBp,
-    // 基差 = 期货隐含利差 − 实际利差；为负说明合成借美元比直接借美元贵
-    tight: basisBp < 0,
+    // 基差 = 期货隐含利差 − 现金利差 = 合成美元利率 − 现金美元利率。
+    // EURUSD 远期 = spot × (1 + (r_usd − r_eur)·t)，所以 fwdAnnualPct 近似「合成美元 − 欧元」。
+    // 差值为正 = 合成借美元比直接借更贵 = 美元融资偏紧；为负 = 合成更便宜 = 偏松。
+    // 2026-11-19 审计 P0-2：旧实现判 basisBp < 0 为紧张，方向写反（BIS 对同一报价方向的定义相反）。
+    tight: basisBp > 0,
   };
 }
 

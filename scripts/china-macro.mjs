@@ -148,7 +148,7 @@ export function parseFrrHistory(payload) {
   };
 }
 
-/** EIA 美国商业原油库存（不含 SPR），千桶 → 亿桶 */
+/** EIA 美国商业原油库存（不含 SPR），千桶 → 亿桶（1 亿桶 = 100,000 千桶） */
 export function parseEiaCrude(payload) {
   const row = payload?.response?.data?.[0];
   if (!row) return null;
@@ -157,9 +157,11 @@ export function parseEiaCrude(payload) {
   return {
     id: "eiaCrude",
     name: "美国商业原油库存（不含 SPR）",
-    displayValue: `${(kb / 10000).toFixed(3)} 亿桶`,
+    // 2026-11-19 审计 P0-3：旧实现除 10000，把 4.125 亿桶写成 41.25 亿桶（放大十倍），
+    // 且与同卡片的「413 百万桶」自相矛盾。1 亿桶 = 100,000 千桶，1 百万桶 = 1,000 千桶。
+    displayValue: `${(kb / 100000).toFixed(3)} 亿桶`,
     change: `${(kb / 1000).toFixed(0)} 百万桶`,
-    value: kb / 10000,
+    value: kb / 100000,
     period: String(row.period ?? ""),
     source: { label: "EIA Weekly Petroleum Status Report", url: "https://www.eia.gov/petroleum/supply/weekly/" },
     interpretation: "美国库存证据，不等于全球供需缺口；不能据此推算任何单一产地的断供量。",

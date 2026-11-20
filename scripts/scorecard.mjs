@@ -152,15 +152,18 @@ export function scoreReal({ gdpnow, realConsumptionMom, mfgPmi }) {
         ],
       },
       {
-        label: "制造业 PMI",
+        // 输入是纽约联储 + 费城联储的制造业景气扩散指数均值，不是全国 ISM/S&P PMI。
+        // 扩散指数的中点（荣枯线）是 0，不是 50 —— 用 ISM 标度会把 23.2 判成「明显收缩」，
+        // 方向完全相反（2026-11-19 审计 P0-1）。这里按 0 为中点重定分档。
+        label: "地区联储制造业景气（0 为荣枯线）",
         value: mfgPmi,
         unit: "",
         bands: [
-          { min: -Infinity, max: 45, score: -2, note: "制造业明显收缩" },
-          { min: 45, max: 48, score: -1, note: "制造业偏弱" },
-          { min: 48, max: 52, score: 0, note: "制造业荣枯线附近" },
-          { min: 52, max: 56, score: 1, note: "制造业扩张" },
-          { min: 56, max: Infinity, score: 2, note: "制造业加速扩张" },
+          { min: -Infinity, max: -20, score: -2, note: "地区调查显著收缩" },
+          { min: -20, max: -5, score: -1, note: "地区调查温和收缩" },
+          { min: -5, max: 5, score: 0, note: "地区调查接近荣枯线" },
+          { min: 5, max: 20, score: 1, note: "地区调查扩张" },
+          { min: 20, max: Infinity, score: 2, note: "地区调查显著扩张" },
         ],
       },
     ],
@@ -250,11 +253,14 @@ export function scoreCredit({ hy, cccBbb }) {
         value: hy,
         unit: "%",
         bands: [
-          { min: -Infinity, max: 3.0, score: 2, note: "信用利差低位，风险偏好良好" },
-          { min: 3.0, max: 3.6, score: 1, note: "信用利差温和" },
-          { min: 3.6, max: 4.2, score: 0, note: "信用利差中性" },
-          { min: 4.2, max: 5.0, score: -1, note: "信用利差偏阔，压力上升" },
-          { min: 5.0, max: Infinity, score: -2, note: "信用利差很阔，信用压力显著" },
+          // 只表达「水平」：不含走阔速度。允许与下方 CCC-BBB「分层」给出相反方向——
+          // 审计 P1-6 指出，同一套信用数据在评分卡里读作「温和」、在简报里读作「转向压力」，
+          // 根因是把水平、变化、扩散塞进了同一个阈值。这里显式拆开。
+          { min: -Infinity, max: 3.0, score: 2, note: "HY 水平低位" },
+          { min: 3.0, max: 3.6, score: 1, note: "HY 水平温和" },
+          { min: 3.6, max: 4.2, score: 0, note: "HY 水平中性" },
+          { min: 4.2, max: 5.0, score: -1, note: "HY 水平偏阔" },
+          { min: 5.0, max: Infinity, score: -2, note: "HY 水平很阔" },
         ],
       },
       {
@@ -264,8 +270,8 @@ export function scoreCredit({ hy, cccBbb }) {
         bands: [
           { min: -Infinity, max: 8.0, score: 1, note: "低评级分层不明显" },
           { min: 8.0, max: 10.5, score: 0, note: "分层中性" },
-          { min: 10.5, max: 12.5, score: -1, note: "低评级承压，信用分层扩大" },
-          { min: 12.5, max: Infinity, score: -2, note: "低评级显著承压" },
+          { min: 10.5, max: 12.5, score: -1, note: "分层走阔：低评级相对 BBB 承压" },
+          { min: 12.5, max: Infinity, score: -2, note: "分层显著走阔：低评级明显承压" },
         ],
       },
     ],

@@ -27,7 +27,8 @@ test('cip basis: negative when futures imply a smaller rate differential than th
   assert.equal(r.days, 48);
   assert.ok(r.basisBp < 0, `expected negative basis, got ${r.basisBp}`);
   assert.equal(r.basisBp, Math.round(r.impliedDiffBp - r.actualDiffBp));
-  assert.equal(r.tight, true);
+  // 负基差 = 合成借美元比直接借更便宜 = 美元融资偏松（2026-11-19 审计 P0-2 修正了旧实现的反向判断）
+  assert.equal(r.tight, false);
 });
 
 test('cip basis refuses invalid inputs instead of guessing', () => {

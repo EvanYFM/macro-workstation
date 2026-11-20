@@ -84,6 +84,8 @@ function rowOf(cur, prev, label) {
     period: periodOf(cur),
     change,
     available: !!cur,
+    // 审计 P1-9：中国宏观多为月度/季度数据，本期与上期同值时不能暗示「本周变了」
+    unchanged: !unavailable && current === val(prev) && periodOf(cur) === periodOf(prev),
   };
 }
 
@@ -254,9 +256,13 @@ export function renderWeeklyMarkdown(brief) {
   L.push("");
   L.push(mdTable(
     ["指标", "观察期", "本期值", "上期值", "变化"],
-    brief.cnRows.map((r) => [r.label, r.period, r.current, r.previous, r.change])
+    brief.cnRows.map((r) => [r.label, r.period, r.current, r.previous, r.unchanged ? "与上期相同（沿用上期判断）" : r.change])
   ));
   L.push("");
+  if (brief.cnRows.some((r) => r.unchanged)) {
+    L.push("注：标注「与上期相同」的项本期无新发布，不构成本周新增证据，不得据此推断本周变化。");
+    L.push("");
+  }
   if (brief.pmiDetail?.derived) {
     const d = brief.pmiDetail.derived;
     L.push(`PMI 派生（${brief.pmiDetail.period}）：供需缺口 ${d.gap}pct（${d.gapRead}）、价格剪刀差 ${d.priceScissors}pct、大中小落差 ${d.sizeSpread}pct；低于 50 的分项 ${d.below50.length} 项。`);

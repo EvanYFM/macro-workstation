@@ -785,8 +785,14 @@ const horizonDetail = () => {
     .map((id) => `${byId[id].name} 周${byId[id].change5d}、月${byId[id].change20d}`);
   return `${parts.join("；")}。日变动更多是噪音，方向与持续性按周和月确认；科创50、恒生科技、USDCNH、3M SOFR 隐含利率与伦敦锡的源不提供可用历史，不做周月外推。`;
 };
-snapshot.mainConflict = `${leader.name}领涨、${laggard.name}${laggard.score < 0 ? "走弱" : "相对落后"}，但${ratesState}`;
-snapshot.summary = `纳指100 ${byId.ndx.change}、SOXX ${byId.soxx.change}；科创50 ${byId.star50.change}、恒生科技 ${byId.hstech.change}、KOSPI ${byId.kospi.change}。黄金 ${byId.gold.change}、白银 ${byId.silver.change}、Brent ${byId.brent.change}。美国 2Y ${rateItems[0].change} 至 ${rateItems[0].displayValue}，10Y ${rateItems[1].change} 至 ${rateItems[1].displayValue}；DXY ${byId.dxy.change}。当前由${leader.name}领涨，${laggard.name}${laggard.score < 0 ? "走弱" : "相对落后"}，同时${ratesState}。`;
+// 强弱结论必须带窗口与截止日：审计 P1-7 指出旧文案把「日变化」写成了无限定语的「领涨/走弱」，
+// 而各品种的价格截止时间不同（美股上一交易日 / 亚洲与商品当日盘中）。这里显式标注口径。
+{
+  const asOfDate = byId.ndx?.dataDate || snapshot.asOf.slice(0, 10);
+  const windowNote = `（日变化，行情截至 ${asOfDate}；美股为上一交易日收盘，亚洲与商品含当日盘中）`;
+  snapshot.mainConflict = `${leader.name}领涨、${laggard.name}${laggard.score < 0 ? "走弱" : "相对落后"}${windowNote}，但${ratesState}`;
+}
+snapshot.summary = `纳指100 ${byId.ndx.change}、SOXX ${byId.soxx.change}；科创50 ${byId.star50.change}、恒生科技 ${byId.hstech.change}、KOSPI ${byId.kospi.change}。黄金 ${byId.gold.change}、白银 ${byId.silver.change}、Brent ${byId.brent.change}。美国 2Y ${rateItems[0].change} 至 ${rateItems[0].displayValue}，10Y ${rateItems[1].change} 至 ${rateItems[1].displayValue}；DXY ${byId.dxy.change}。当前由${leader.name}领涨，${laggard.name}${laggard.score < 0 ? "走弱" : "相对落后"}；上述均为日变化，各品种价格截止时间不同，不构成同一收盘窗口的横截面排序。同时${ratesState}。`;
 const marketRegime = `${leader.name}强 · ${laggard.name}${laggard.score < 0 ? "弱" : "落后"} · ${ratesState}`;
 snapshot.regime = marketRegime; // 两段式合成在 scorecard 落盘前覆写为「合成结果 + 市场结果」
 snapshot.keyChanges = [

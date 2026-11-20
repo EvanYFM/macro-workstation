@@ -19,7 +19,8 @@ function snap({ gold, bonds, goldDir, bondDir }) {
     },
     marketGroups: [
       { id: 'commodities', instruments: [{ id: 'gold', value: gold }] },
-      { id: 'rates', instruments: [{ id: 'bonds', value: bonds }] },
+      // 快照里的真实 ID 是 ust10，不是逻辑资产名 bonds（审计 P0-4）
+      { id: 'rates', instruments: [{ id: 'ust10', value: bonds }] },
     ],
   };
 }
