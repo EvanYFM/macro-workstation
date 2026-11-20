@@ -2093,7 +2093,9 @@ function renderWeekly(){
       return '<a class="wk-arch-item" href="reports/weekly/' + esc(x.asOf) + '.md" target="_blank" rel="noreferrer">' +
         '<span class="wk-arch-date">' + esc(x.asOf) + '</span>' +
         '<span class="wk-arch-core">' + esc((x.core && x.core[0] ? x.core[0] : '').slice(0, 60)) + '</span></a>';
-    }).join('') : '<p class="wk-note">暂无历史存档。</p>') + '</div></section>';
+    }).join('') : '<p class="wk-note">暂无历史存档。</p>') +
+    '<p class="wk-note wk-arch-note">口径修正：2026-11-20 之前的周报中，EIA 美国商业原油库存的「亿桶」数值放大十倍（应为千桶÷100,000）。代码已修正，旧存档保留原值不改写，读历史时请按 1/10 换算。</p>' +
+    '</div></section>';
   h += '</div>';
   return h;
 }

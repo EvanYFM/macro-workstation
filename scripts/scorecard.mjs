@@ -248,7 +248,7 @@ export function scoreTriangle({ nfp, unemployment, sahm, initialClaims4w, core3m
 }
 
 // 4. 信用与金融条件（credit）：利差走阔=紧=负分。
-export function scoreCredit({ hy, cccBbb }) {
+export function scoreCredit({ hy, cccBbb, hyChange5d, ratingBreadth }) {
   return synthDimension({
     id: "credit",
     name: "信用与金融条件",
@@ -280,6 +280,32 @@ export function scoreCredit({ hy, cccBbb }) {
           { min: 8.0, max: 10.5, score: 0, note: "分层中性" },
           { min: 10.5, max: 12.5, score: -1, note: "分层走阔：低评级相对 BBB 承压" },
           { min: 12.5, max: Infinity, score: -2, note: "分层显著走阔：低评级明显承压" },
+        ],
+      },
+      {
+        // 审计 P1-6：水平温和 ≠ 未恶化。这一项只测「变化速度」，与上面两项的「水平/结构」互补，
+        // 允许出现「HY 水平温和、但 5 日快速走阔」的组合。
+        label: "HY OAS 5 日变化",
+        value: hyChange5d,
+        unit: "bp",
+        bands: [
+          { min: -Infinity, max: -25, score: 1, note: "利差明显收窄，风险偏好改善" },
+          { min: -25, max: 10, score: 0, note: "利差变化平稳" },
+          { min: 10, max: 40, score: -1, note: "利差走阔，压力上升" },
+          { min: 40, max: Infinity, score: -2, note: "利差快速走阔" },
+        ],
+      },
+      {
+        // 扩散范围：HY / BBB / CCC 三档里，5 日内走阔（> +10bp）的有几个。
+        // 用于区分「总量平稳但低评级恶化」与「三档同步改善」这两种完全不同的状态。
+        label: "评级扩散（5 日走阔档数）",
+        value: ratingBreadth,
+        unit: "/3",
+        bands: [
+          { min: -Infinity, max: 0.5, score: 1, note: "三档均未走阔" },
+          { min: 0.5, max: 1.5, score: 0, note: "单一档走阔（常见于低评级）" },
+          { min: 1.5, max: 2.5, score: -1, note: "两档走阔，扩散中" },
+          { min: 2.5, max: Infinity, score: -2, note: "三档同步走阔，系统性压力" },
         ],
       },
     ],
@@ -387,7 +413,7 @@ export function scorePricing({ move, vix, ust10 }) {
 
 /**
  * buildScorecard(context) → snapshot.scorecard
- * context: { indicators:{tips10,breakeven10,sofrIorb,proxy,move,vix,ust10,hy,cccBbb,reserves,reservesPrev},
+ * context: { indicators:{tips10,breakeven10,sofrIorb,proxy,move,vix,ust10,hy,cccBbb,hyChange5d,ratingBreadth,reserves,reservesPrev},
  *            metrics:{gdpnow,realConsumptionMom,mfgPmi,nfp,unemployment,sahm,initialClaims4w,core3mAnnualized} }
  * 任一输入缺失即为 null，对应维度降置信、不虚构。
  */
@@ -408,7 +434,7 @@ export function buildScorecard(context = {}) {
       initialClaims4w: met.initialClaims4w,
       core3mAnnualized: met.core3mAnnualized,
     }),
-    scoreCredit({ hy: ind.hy, cccBbb: ind.cccBbb }),
+    scoreCredit({ hy: ind.hy, cccBbb: ind.cccBbb, hyChange5d: ind.hyChange5d, ratingBreadth: ind.ratingBreadth }),
     scorePolicy({ sofrIorb: ind.sofrIorb, reservesChangePct, proxy: ind.proxy }),
     scorePricing({ move: ind.move, vix: ind.vix, ust10: ind.ust10 }),
   ];

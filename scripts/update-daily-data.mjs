@@ -1286,6 +1286,42 @@ const officialReleases = await fetchOfficialReleases(
   async (url) => await (await fetchWithRetry(url)).text(), fredKey,
 ).catch((error) => { console.warn(`Official release calendar unavailable: ${error.message}`); return null; });
 snapshot.events = buildEvents({ snapshot, asOf: snapshot.asOf, officialReleases });
+// 信用利差的 5/20 日变化（审计 P1-6）：水平温和不等于没有恶化，必须单独给出变化。
+// 快照非逐日，所以按「N 天前最近一份快照」取值，并在字段名里保留天数而非「第 N 份」。
+try {
+  const histDir = new URL('../public/data/history/', import.meta.url);
+  const histFiles = (await readdir(histDir)).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+  const loadHist = async (name) => {
+    const doc = JSON.parse(await readFile(new URL(name, histDir), 'utf8'));
+    return doc.snapshot ?? doc;
+  };
+  const asOfMs = Date.parse(snapshot.asOf);
+  const findAgo = async (days) => {
+    const target = new Date(asOfMs - days * 86_400_000).toISOString().slice(0, 10);
+    for (let k = histFiles.length - 1; k >= 0; k--) {
+      if (histFiles[k].slice(0, 10) <= target) return await loadHist(histFiles[k]);
+    }
+    return null;
+  };
+  const creditIds = ["hy", "cccOas", "bbbOas", "cccBbbOas"];
+  for (const [days, field] of [[7, "change5d"], [28, "change20d"]]) {
+    const old = await findAgo(days);
+    if (!old) continue;
+    const oldItems = [...(old.indicators ?? []), ...(old.marketGroups ?? []).flatMap((g) => g.instruments ?? [])];
+    const oldMap = new Map(oldItems.map((x) => [x.id, x.value]));
+    for (const item of [...(snapshot.indicators ?? []), ...(snapshot.marketGroups ?? []).flatMap((g) => g.instruments ?? [])]) {
+      if (!creditIds.includes(item.id)) continue;
+      const prev = oldMap.get(item.id);
+      if (Number.isFinite(prev) && Number.isFinite(item.value)) {
+        item[field] = Math.round((item.value - prev) * 100); // 美债利差以 % 存，转 bp
+        item[field + "Ref"] = old.asOf ? String(old.asOf).slice(0, 10) : null;
+      }
+    }
+  }
+} catch (error) {
+  console.warn(`Credit change unavailable: ${error.message}`);
+}
+
 // 中国 PMI 分项（人工核验层）：东财只有总指数，分项只在统计局/中物联新闻稿里，按月经人录入
 try {
   const pmiDetail = JSON.parse(await readFile(new URL('../config/cn-pmi-detail.json', import.meta.url), 'utf8'));
@@ -1338,6 +1374,13 @@ const scoreContext = {
     ust10: indicatorMap.get("ust10")?.value ?? null,
     hy: indicatorMap.get("hy")?.value ?? null,
     cccBbb: indicatorMap.get("cccBbbOas")?.value ?? null,
+    hyChange5d: Number.isFinite(indicatorMap.get("hy")?.change5d) ? indicatorMap.get("hy").change5d : null,
+    // 三档里 5 日走阔超过 +10bp 的个数（0-3）；缺任一档则该输入为 null，不让缺失被算成「未走阔」
+    ratingBreadth: (() => {
+      const ids = ["hy", "bbbOas", "cccOas"];
+      const vals = ids.map((id) => indicatorMap.get(id)?.change5d);
+      return vals.every((v) => Number.isFinite(v)) ? vals.filter((v) => v > 10).length : null;
+    })(),
     reserves: indicatorMap.get("reserves")?.value ?? null,
     reservesPrev: indicatorMap.get("reserves")?.previous ?? null,
   },
