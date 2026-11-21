@@ -1462,10 +1462,13 @@ if (labelDrift.length) {
 try {
   const histDir = new URL('../public/data/history/', import.meta.url);
   const files = (await readdir(histDir)).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().reverse();
-  const target = new Date(Date.parse(snapshot.asOf) - 7 * 86_400_000).toISOString().slice(0, 10);
+  // 对比「上一份快照」，不是「7 天前」：周报讲的是自上次更新以来的增量，
+  // 间隔天数由发布节奏决定。2026-11-21 曾因硬编码 7 天跳过 11-20 的快照、直接对比 11-08，
+  // 把两周变化当成「本周」写进核心判断（利率方向因此说反）。
+  const today = String(snapshot.asOf).slice(0, 10);
   let previous = null;
   for (const f of files) {
-    if (f.slice(0, 10) <= target && f.slice(0, 10) !== String(snapshot.asOf).slice(0, 10)) {
+    if (f.slice(0, 10) < today) {
       previous = JSON.parse(await readFile(new URL(f, histDir), 'utf8'));
       break;
     }

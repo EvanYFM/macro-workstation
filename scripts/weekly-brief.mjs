@@ -35,9 +35,9 @@ const MARKET_FIELDS = [
   ["silver", "白银"],
   ["brent", "布伦特"],
   ["dxy", "DXY"],
-  ["ust2", "美国 2Y"],
-  ["ust10", "美国 10Y"],
-  ["tips10", "10Y TIPS"],
+  ["ust2", "美国 2Y", "bp"],
+  ["ust10", "美国 10Y", "bp"],
+  ["tips10", "10Y TIPS", "bp"],
   ["ndx", "纳指 100"],
   ["soxx", "费城半导体"],
   ["hstech", "恒生科技"],
@@ -58,13 +58,19 @@ function periodOf(item) {
   return item?.period || item?.dataDate || "—";
 }
 
+/** 从 "-13bp" / "+0.12" 这类展示字符串里取数值（利率以 bp 展示后，Number() 会得到 NaN） */
+function numFromDisplay(s) {
+  const m = String(s ?? "").match(/-?\d+(?:\.\d+)?/);
+  return m ? Number(m[0]) : NaN;
+}
+
 function numericChange(cur, prev) {
   const a = Number(cur?.value), b = Number(prev?.value);
   if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
   return a - b;
 }
 
-function rowOf(cur, prev, label) {
+function rowOf(cur, prev, label, unit = null) {
   const current = val(cur);
   const delta = numericChange(cur, prev);
   // 本期不可用（如 CPI 同比因 2025-10 基期未发布显示 "— / —"）时，底层 value 是价格指数点位，
@@ -76,6 +82,7 @@ function rowOf(cur, prev, label) {
   if (unavailable) change = "—";
   else if (delta == null) change = cur?.change ?? "—";
   else if (kilo) change = `${delta >= 0 ? "+" : ""}${(delta / 1000).toFixed(2)}K`;
+  else if (unit === "bp") change = `${delta >= 0 ? "+" : ""}${Math.round(delta * 100)}bp`; // 利率以百分点存储，差 ×100 = bp
   else change = `${delta >= 0 ? "+" : ""}${delta.toFixed(2)}`;
   return {
     label,
@@ -104,13 +111,20 @@ function coreJudgements({ macroRows, cnRows, marketRows, snapshot }) {
   const dxy = marketRows.find((r) => r.label === "DXY");
   const gold = marketRows.find((r) => r.label === "黄金");
   if (ust2?.available && ust10?.available) {
-    const d2 = Number(ust2.change), d10 = Number(ust10.change);
+    const d2 = numFromDisplay(ust2.change), d10 = numFromDisplay(ust10.change);
     if (Number.isFinite(d2) && Number.isFinite(d10)) {
       const dir = d2 > 0 && d10 > 0 ? "上行" : d2 < 0 && d10 < 0 ? "下行" : "分化";
       out.push(
-        `美国利率${dir === "分化" ? "分化" : `整体${dir}`}：2Y ${ust2.current}（${ust2.change}）、10Y ${ust10.current}（${ust10.change}）。` +
+        `美国利率${dir === "分化" ? "分化" : `整体${dir}`}：2Y ${ust2.current}（较上期 ${ust2.change}）、10Y ${ust10.current}（${ust10.change}）。` +
         (dir !== "分化" && gold?.available
-          ? `黄金 ${gold.current}（${gold.change}），实际利率与贵金属的反向关系` + (dir === "上行" ? "成立" : "缓和") + "。"
+          ? (() => {
+              // 反向关系判断要看两侧方向：利率上行+金跌、或利率下行+金涨 = 成立；
+              // 同向（利率下行+金跌）就是背离，不能说成「缓和」。
+              const goldUp = numFromDisplay(gold.change) > 0;
+              const consistent = (dir === "上行" && !goldUp) || (dir === "下行" && goldUp);
+              return `黄金 ${gold.current}（${gold.change}），` +
+                (consistent ? "实际利率与贵金属的反向关系成立" : "但金价与利率同向，反向关系本期背离，不能据此归因") + "。";
+            })()
           : "")
       );
     }
@@ -122,8 +136,10 @@ function coreJudgements({ macroRows, cnRows, marketRows, snapshot }) {
   const cpi = macroRows.find((r) => r.label.startsWith("CPI"));
   const pce = macroRows.find((r) => r.label.startsWith("PCE"));
   if (cpi?.available || pce?.available) {
+    const cpiMissing = !cpi?.current || /—/.test(String(cpi.current));
     out.push(
       `美国通胀：CPI ${cpi?.current ?? "—"}（${cpi?.period ?? "—"}）、PCE ${pce?.current ?? "—"}（${pce?.period ?? "—"}）。` +
+      (cpiMissing ? "本期 CPI 同比未发布（BLS 说明 2025 年 10 月缺少基期，多数序列无法计算同比），只能用环比判断，不能据此说同比回落。" : "") +
       "环比与同比口径不同，不能用单个月份确认趋势反转。"
     );
   }
@@ -181,7 +197,7 @@ export function buildWeeklyBrief({ current, previous, external = null, generated
   const prevCn = indexBy(prev?.chinaMacro?.metrics ?? []);
 
   const macroRows = MACRO_FIELDS.map(([id, label]) => rowOf(macroIdx[id], prevMacroIdx[id], label));
-  const marketRows = MARKET_FIELDS.map(([id, label]) => rowOf(curInd[id], prevInd[id], label));
+  const marketRows = MARKET_FIELDS.map(([id, label, unit]) => rowOf(curInd[id], prevInd[id], label, unit));
   const cnRows = CN_FIELDS.map(([id, label]) => rowOf(curCn[id], prevCn[id], label));
 
   const events = (current?.events ?? [])
