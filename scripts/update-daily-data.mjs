@@ -985,7 +985,7 @@ const realizedOf = (id) => {
   if (!x) return null;
   return `日 ${pct(x.pctChange)}${Number.isFinite(Number(x.pctChange5d)) ? `、5 日 ${pct(x.pctChange5d)}` : ""}（截至 ${x.dataDate ?? "—"}）`;
 };
-const horizonOf = "5 个快照"; // 与复盘检验窗口一致，说明放在表下注释
+const horizonOf = "7 个自然日"; // 与复盘的验收窗口同口径
 Object.assign(snapshot.assetDirections.gold, {
   direction: deriveDirection(dirInput(byId.gold.pctChange, goldTailwind)),
   realized: realizedOf("gold"),

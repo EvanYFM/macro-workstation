@@ -65,15 +65,27 @@ export function callOf(direction) {
 }
 
 /**
- * buildVerdictReview(docs, { horizon })
- * docs: [{ date, snapshot }] 按日期升序；horizon: 事后看第 N 份快照（默认 5）。
+ * buildVerdictReview(docs, { horizonDays })
+ * docs: [{ date, snapshot }] 按日期升序；horizonDays: 验收窗口的自然日数（默认 7）。
+ *
+ * 为什么用「天」而不是「第 N 份快照」：快照是混合频率（周末周更 + 手动补跑 + 长缺口），
+ * 按份数会让验收窗口从 1 天到 33 天不等，无法与周报的「较上一份快照」对齐。
+ * 统一为 7 个自然日 = 一个周更周期。
  */
-export function buildVerdictReview(docs, { horizon = 5 } = {}) {
+export function buildVerdictReview(docs, { horizonDays = 7 } = {}) {
   const proxies = selectProxies(docs);
   const samples = [];
   let prevCalls = {};        // 上一期各资产的判断，用于「延续上期」基准
-  for (let i = 0; i + horizon < docs.length; i++) {
-    const from = docs[i], to = docs[i + horizon];
+  for (let i = 0; i < docs.length; i++) {
+    const from = docs[i];
+    // 验收点：从该快照起 >= horizonDays 天的第一份快照（不是「第 N 份」）
+    const fromMs = Date.parse(from.date);
+    let j = -1;
+    for (let k = i + 1; k < docs.length; k++) {
+      if (Date.parse(docs[k].date) - fromMs >= horizonDays * 86_400_000) { j = k; break; }
+    }
+    if (j < 0) continue; // 末端不足一个窗口的快照不参与评分
+    const to = docs[j];
     const src = from.snapshot ?? from, dst = to.snapshot ?? to;
     const dirs = src.assetDirections;
     if (!dirs) continue;
@@ -164,13 +176,17 @@ export function buildVerdictReview(docs, { horizon = 5 } = {}) {
         : null,
     };
   }
+  const gaps = samples
+    .map((x) => Math.round((Date.parse(x.checkDate) - Date.parse(x.date)) / 86_400_000))
+    .sort((a, b) => a - b);
+  const medianGap = gaps.length ? gaps[Math.floor(gaps.length / 2)] : null;
   const allRows = samples.flatMap((s) => s.rows);
   const overallBench = benchOf(allRows);
   const judgedAssets = Object.keys(byAsset).length;
   return {
     proxies,
-    horizon,
-    horizonNote: `事后窗口 = 第 ${horizon} 份快照（快照非逐日连续，不用自然日）`,
+    horizonDays,
+    horizonNote: `事后窗口 = 判断日后 ${horizonDays} 个自然日内的第一份快照（与周报的「较上一份快照」同一周期）`,
     samples,
     byAsset,
     summary: {
@@ -179,6 +195,7 @@ export function buildVerdictReview(docs, { horizon = 5 } = {}) {
       total,
       hitRate: rate(hits, total),
       benchmarks: overallBench,
+      windowDays: { median: medianGap, min: gaps[0] ?? null, max: gaps[gaps.length - 1] ?? null },
       coverage: {
         judgedAssets,
         trackedAssets: IDS.length,

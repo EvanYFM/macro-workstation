@@ -16,7 +16,7 @@ const docs = readdirSync(historyDir)
     return { date: f.replace(/\.json$/, ''), snapshot: doc.snapshot ?? doc };
   });
 
-const payload = { generatedAt: new Date().toISOString(), ...buildVerdictReview(docs, { horizon: 5 }) };
+const payload = { generatedAt: new Date().toISOString(), ...buildVerdictReview(docs, { horizonDays: 7 }) };
 
 // Idempotent write: `npm run publish` recomputes this every time so the sample
 // pool can never freeze, but a rewrite that only moves `generatedAt` would leave

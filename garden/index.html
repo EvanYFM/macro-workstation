@@ -1565,8 +1565,10 @@ function renderVerdictReview(){
     if (edge != null && edge < 0) {
       h += '<p class="vr-warn">当前样本下，仪表盘命中率比最强的「不用判断」策略低 ' + Math.abs(edge) +
         ' 个百分点——也就是说，方向标签尚未证明比照抄上期或固定方向更有信息。</p>';
-    } else if (edge != null) {
+    } else if (edge != null && edge > 0) {
       h += '<p class="vr-note">相对最强基准 +' + edge + ' 个百分点。</p>';
+    } else if (edge != null) {
+      h += '<p class="vr-warn">与最强的「不用判断」策略完全打平（0 个百分点）——方向标签没有提供可测量的额外信息。</p>';
     }
     h += '<p class="vr-note">' + esc(sm.note || '') + ' 覆盖率：' + (sm.coverage ? sm.coverage.judgedAssets + '/' + sm.coverage.trackedAssets + ' 类资产有可评样本' : '—') + '。</p>';
   }

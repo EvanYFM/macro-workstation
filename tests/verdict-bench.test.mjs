@@ -21,7 +21,7 @@ const docs = [
 ];
 
 test('benchmarks cover fixed-bull, fixed-bear, persist and momentum', () => {
-  const r = buildVerdictReview(docs, { horizon: 1 });
+  const r = buildVerdictReview(docs, { horizonDays: 1 });
   assert.ok(r.summary.benchmarks, 'benchmarks must exist');
   const b = r.summary.benchmarks;
   // 三个窗口：涨、跌、涨 → 固定看多 2/3、固定看空 1/3
@@ -32,7 +32,7 @@ test('benchmarks cover fixed-bull, fixed-bear, persist and momentum', () => {
 });
 
 test('per-asset edge is measured against the best benchmark, not against 50%', () => {
-  const r = buildVerdictReview(docs, { horizon: 1 });
+  const r = buildVerdictReview(docs, { horizonDays: 1 });
   const gold = r.byAsset.gold;
   assert.ok(gold, 'gold must be scored');
   const best = Math.max(...Object.values(gold.benchmarks).map((x) => (x.rate == null ? -Infinity : x.rate)));
@@ -40,13 +40,13 @@ test('per-asset edge is measured against the best benchmark, not against 50%', (
 });
 
 test('coverage reports how many assets actually had evaluable samples', () => {
-  const r = buildVerdictReview(docs, { horizon: 1 });
+  const r = buildVerdictReview(docs, { horizonDays: 1 });
   assert.equal(r.summary.coverage.trackedAssets, 5); // 股票已退出（独立仪表盘）
   assert.equal(r.summary.coverage.judgedAssets, 1); // 只有 gold 有方向与价格
 });
 
 test('favorable and adverse magnitudes are reported separately', () => {
-  const r = buildVerdictReview(docs, { horizon: 1 });
+  const r = buildVerdictReview(docs, { horizonDays: 1 });
   const gold = r.byAsset.gold;
   assert.ok(gold.avgFavorable != null || gold.avgAdverse != null);
   // 命中时平均涨幅应大于 0（若存在命中样本）
@@ -54,7 +54,7 @@ test('favorable and adverse magnitudes are reported separately', () => {
 });
 
 test('empty history does not throw and yields null summary', () => {
-  const r = buildVerdictReview([], { horizon: 1 });
+  const r = buildVerdictReview([], { horizonDays: 1 });
   assert.equal(r.summary.hitRate, null);
   assert.equal(r.summary.total, 0);
   assert.deepEqual(r.summary.coverage.judgedAssets, 0);
