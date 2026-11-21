@@ -1553,7 +1553,11 @@ function renderVerdictReview(){
       : null;
     h += '<div class="vr-bench">';
     h += '<div class="vr-bench-head">基准对照</div>';
-    h += '<div class="vr-bench-row"><span>仪表盘</span><b>' + (sm.hitRate == null ? '—' : sm.hitRate + '%') + '</b><span class="vr-na">n=' + (sm.total || 0) + '</span></div>';
+    h += '<div class="vr-bench-row"><span>仪表盘（v1 趋势）</span><b>' + (sm.hitRate == null ? '—' : sm.hitRate + '%') + '</b><span class="vr-na">n=' + (sm.total || 0) + '</span></div>';
+    if (sm.lab) {
+      h += '<div class="vr-bench-row"><span>实验 v2（水平分位）</span><b>' + (sm.lab.rate == null ? '—' : sm.lab.rate + '%') + '</b><span class="vr-na">n=' + (sm.lab.total || 0) +
+        '（只在极端分位下注，多数时间为中性）</span></div>';
+    }
     [['bull','固定看多'],['bear','固定看空'],['persist','延续上期判断'],['momentum','价格动量']].forEach(function(pair){
       var k = pair[0], label = pair[1];
       var x = bm[k] || {};
@@ -1571,6 +1575,10 @@ function renderVerdictReview(){
       h += '<p class="vr-warn">与最强的「不用判断」策略完全打平（0 个百分点）——方向标签没有提供可测量的额外信息。</p>';
     }
     h += '<p class="vr-note">' + esc(sm.note || '') + ' 覆盖率：' + (sm.coverage ? sm.coverage.judgedAssets + '/' + sm.coverage.trackedAssets + ' 类资产有可评样本' : '—') + '。</p>';
+    if (sm.lab && sm.lab.total < 30) {
+      h += '<p class="vr-note">实验 v2 样本仅 ' + sm.lab.total + ' 个（v1 为 ' + (sm.total || 0) + ' 个）：它只在驱动项处于历史极端分位时才给方向，' +
+        '命中率更高但下注次数少得多，两者不能直接比高低，需要更长样本才能判断。</p>';
+    }
   }
 
   if (v.byAsset) {

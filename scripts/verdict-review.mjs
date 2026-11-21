@@ -10,6 +10,8 @@
 // 判断对象（assetDirections 的键）→ 验证标的（快照里真实存在的行情 ID）。
 // 2026-11-19 审计 P0-4：旧实现直接用 oil/stocks/bonds/usd 去快照里找价格，而这四个 ID 并不存在
 // （实际是 brent/sp500/ust10/dxy），匹配不到就整条跳过 —— 结果 14 个有效判断里 13 个是白银、1 个黄金。
+import { buildLabDirections, labCall } from './asset-direction-lab.mjs';
+
 const ASSETS = [
   { key: 'gold', name: '黄金', ids: ['gold'] },
   { key: 'silver', name: '白银', ids: ['silver'] },
@@ -89,6 +91,8 @@ export function buildVerdictReview(docs, { horizonDays = 7 } = {}) {
     const src = from.snapshot ?? from, dst = to.snapshot ?? to;
     const dirs = src.assetDirections;
     if (!dirs) continue;
+    // 实验分支：用该快照及其之前的历史算宏观水平分位方向（不读生产版 assetDirections）
+    const labDirs = buildLabDirections({ docs: docs.slice(0, i + 1) });
     const rows = [];
     for (const id of IDS) {
       const call = callOf(dirs[id]?.direction);
@@ -114,6 +118,14 @@ export function buildVerdictReview(docs, { horizonDays = 7 } = {}) {
         call, callLabel: dirs[id]?.direction,
         changePct: Math.round(chgPct * 100) / 100,
         hit: call === 'bull' ? up : !up,
+        // 实验分支 v2：同一窗口、同一验证标的，只换方向来源
+        labCall: labCall(labDirs[id]?.direction),
+        labHit: (() => {
+          const lc = labCall(labDirs[id]?.direction);
+          if (lc === 'neutral') return null; // 中性不计分，与生产版口径一致
+          return lc === 'bull' ? up : !up;
+        })(),
+        labPercentile: labDirs[id]?.percentile ?? null,
         up,           // 事后实际方向：true=上涨（债券为收益率下行）
         pastUp,       // 上一窗口方向：用于价格动量基准
         callPrev: prevCalls[id] ?? null, // 上一期该资产的判断：用于「延续上期」基准
@@ -163,10 +175,13 @@ export function buildVerdictReview(docs, { horizonDays = 7 } = {}) {
     const avg = (list) => (list.length ? Math.round((list.reduce((a, b) => a + b, 0) / list.length) * 100) / 100 : null);
     const benchmarks = benchOf(rows);
     const bestBench = Math.max(...Object.values(benchmarks).map((x) => x.rate ?? -Infinity));
+    const labRows = rows.filter((r) => r.labHit != null);
+    const labHits = labRows.filter((r) => r.labHit).length;
     byAsset[id] = {
       name: NAMES[id], total: rows.length,
       hits,
       hitRate: rate(hits, rows.length),
+      lab: { hits: labHits, total: labRows.length, rate: rate(labHits, labRows.length) },
       avgFavorable: avg(fav),
       avgAdverse: avg(adv),
       benchmarks,
@@ -194,6 +209,11 @@ export function buildVerdictReview(docs, { horizonDays = 7 } = {}) {
       hits,
       total,
       hitRate: rate(hits, total),
+      lab: (() => {
+        const labRows = allRows.filter((r) => r.labHit != null);
+        const labHits = labRows.filter((r) => r.labHit).length;
+        return { hits: labHits, total: labRows.length, rate: rate(labHits, labRows.length) };
+      })(),
       benchmarks: overallBench,
       windowDays: { median: medianGap, min: gaps[0] ?? null, max: gaps[gaps.length - 1] ?? null },
       coverage: {

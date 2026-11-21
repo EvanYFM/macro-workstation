@@ -13,6 +13,7 @@ import { mergeCbPolicy, pickFredRates } from "./global-cb.mjs";
 import { fetchBocRates } from "./boc-rates.mjs";
 import { buildPmiDerived, pmiNarrative } from "./cn-pmi-detail.mjs";
 import { buildWeeklyBrief, renderWeeklyMarkdown } from "./weekly-brief.mjs";
+import { buildLabDirections } from "./asset-direction-lab.mjs";
 import { quoteSessionDate } from "./quote-date.mjs";
 import { readFile, writeFile, readdir, mkdir } from "node:fs/promises";
 import { execFile } from "node:child_process";
@@ -1458,6 +1459,19 @@ if (labelDrift.length) {
   updateWarnings.push(...labelDrift.map((row) => `source label drift: ${row.id} label says ${row.labelDate} but dataDate is ${row.dataDate} (${row.gapDays}d)`));
   for (const row of labelDrift) console.warn(`Source label drift: ${row.id} — label ${row.labelDate}, dataDate ${row.dataDate} (${row.gapDays}d gap)`);
 }
+// 资产方向实验分支 v2（宏观水平分位 / 均值回归）：只用于对比，不进 scorecard
+try {
+  const labHistDir = new URL('../public/data/history/', import.meta.url);
+  const labFiles = (await readdir(labHistDir)).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+  const labDocs = [];
+  for (const f of labFiles) labDocs.push(JSON.parse(await readFile(new URL(f, labHistDir), 'utf8')));
+  labDocs.push(snapshot);
+  snapshot.assetDirectionsLab = buildLabDirections({ docs: labDocs });
+  console.warn(`Lab directions generated: ${Object.keys(snapshot.assetDirectionsLab).length} assets`);
+} catch (error) {
+  console.warn(`Lab directions unavailable: ${error.message}`);
+}
+
 // 周报：与「上一期可比快照」逐项对比后生成，正文只描述已发布读数
 try {
   const histDir = new URL('../public/data/history/', import.meta.url);
