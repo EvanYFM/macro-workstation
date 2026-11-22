@@ -29,6 +29,26 @@
 
 ## 当前状态
 
+- 2026-11-22（周更，全量发布完成）：源仓 `3230fc2`（数据）+ `56cbfb9`（文档计数 136→153），公开仓 `6dbb02f`；
+  线上 asOf `2026-11-22T21:20:01+08:00`、manifest `latestDate 2026-11-20`、snapshotCount 29（与 history 29 一致），首读即新。
+  - 采集 `status=partial`（13 warnings，全部已知回退：科创50/恒生科技/USDCNH → 腾讯/新浪；1Y swap → 12M Term SOFR 代理；
+    `spPmi`/`ism` retired 属设计）。数据健康 fresh 48 / stale 2（continuingClaims、cpiBreakdown）/ missing 0 / **failed 0** /
+    manual 1 / scheduled 1。
+  - 六维 −1/0/0/0/0/−1，合成 −0.33（中性）。相对 11-15 的**构成变化**是 `real −1→0`（实际贴现率缓和）与
+    `pricing 0→−1`（波动与风险定价转紧），合成水位不变。反证 1 条（黄金 vs 实际利率，**tips10 2.77%** > 2.4）；
+    events 5 条全 official，下一事件 **11-25 PCE**；12-09 FOMC `scheduled`（距 17 天，自算窗口 11-25 开，Guard 拒写保留官方值）；
+    fiscalPulse 2026-10 赤字 $404.1bn；cipBasis **+1bp @11-20**（前值 +25bp）但 `breaks:14`、`seriesReliable:false`。
+  - **本周是去杠杆式抛售，不是常规避险**：SPX −8.6%、NDX −10.4%、SOXX −17.3%、KOSPI −7.9%、VIX 19.3→35.9、
+    HY OAS +32bp；同时 2Y −25bp、10Y −23bp、黄金 −9.5%、白银 −16.4%、铜 −9.9%。债涨而金跌、信用走阔，
+    优先按流动性/保证金压力解读；「避险买金」的直觉与本期数据相反。
+  - 站外补充（`period 2026-11-22`）四主题齐全并注入周报 5b 节。**注**：并行会话 20:58 留下的草稿有三处无法核实或与报道不符
+    （「31 艘油轮已过霍尔木兹」、「吉赞上空拦截 2 枚导弹、碎片落舒盖格」、「苏伊士日均 14.8 艘」），已按 UKMTO 逐起通报、
+    Al Jazeera 与赫伯罗特官方公告逐条改写；主题与来源均保留可点链接。
+  - `npm test` **153/153** + `check:pages` OK（history 29）；CI `site-check` / `verified-pages` 均 success，build 未跳过。
+  - **新登记缺陷（未修）**：周报「核心判断」的对比基准是**上一份快照**，周内存在多次跑批（11-16/11-20/11-21/11-22）时
+    退化为日变化——本期核心判断因此写成「2Y +0bp、10Y +0bp」，与真实的周变化（−25bp/−23bp）相反。
+    「这一周变了什么」目前只能人工对比 7 天前快照。修法方向：周报固定取「7 天前或更早的最近一份」为 baseline，
+    或给 `buildWeeklyBrief` 传入显式 baseline 而不是隐式取上一份。
 - 2026-11-15（周更，全量发布完成）：源仓 `3c91396` + `e52bad7`，线上 manifest `latestDate 2026-11-13`、snapshotCount 25。
   - 采集 `status=partial`（11 warnings，全部已知回退）；数据健康 fresh 48 / stale 1（continuingClaims）/ missing 0 /
     **failed 1（ois1y：Investing 1Y swap 解析失败 + global-rates 12M Term SOFR 取不到，保留旧值）** / manual 1 / scheduled 1。
@@ -193,6 +213,9 @@
     而 ECB 11-06 参考价 1.1165、Yahoo 当日尾盘 tick 1.1143 推出的真实基差约 **−20…−30bp**（与上期 −23bp 连续）。
     管线自身已标 `seriesReliable:false` 与 `breaks:7`，但 `basisBp` 仍会照常展示并置 `tight:true`。
     修法方向：末点改用带时间戳的最新 tick，或在「回落取前一日即期」时把该点标为不可用并抑制当期数值；需小马确认口径。
+    **2026-11-22 复核：缺陷仍在且在扩大** —— `breaks` 已由 7 升到 **14**，11-06…11-12 段在 −755…+717bp 之间跳动
+    （11-09 单日 +717bp 与另日 −759bp 相邻），末点 11-20 为 +1bp、前值 +25bp 属正常量级。结论不变：只看末点量级，
+    整段序列不可当趋势线读。
   - **SOXX 3:1 拆股造成的水平断点（2026-11-08 发现，未修）**：2026-11-06 生效 3:1 拆股，Yahoo 历史已回溯调整，
     但 `history/2026-11-02.json` 等旧快照保留拆股前价（471.51 vs 拆股后 136.53）→ 跨 11-06 的**水平**比较失真
     （周/月涨跌幅走调整后序列，仍正确）。目前无公司行动层；若前端将来按快照画价格序列，必须先做拆股回溯归一。
