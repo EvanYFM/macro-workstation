@@ -666,6 +666,8 @@ const fredIds = [
   "RRPONTSYD", "VIXCLS", "BAMLH0A0HYM2", "BAMLH0A3HYC", "BAMLC0A4CBBB", "DCOILWTICO",
   "WALCL", "WRESBAL", "WTREGEN", "THREEFYTP10", "TOTBKCR", "ECBDFR", "CCSA",
   "DFEDTARU", "IRSTCI01JPM156N", "IRSTCI01CAM156N",
+  // 高盛三大指数的免费等价物（只观察，不进 scorecard）
+  "NFCI", "NFCIRISK", "NFCICREDIT", "WEI",
 ];
 // Per-series tolerance: one unreachable series must not wipe out the whole
 // FRED batch (the old all-or-nothing Promise.all turned a single timeout into
@@ -807,6 +809,61 @@ snapshot.crossAssetRelations = [
   { title:"亚洲科技 vs 美股科技", evidence:`纳指100 ${byId.ndx.change}、SOXX ${byId.soxx.change}；科创50 ${byId.star50.change}、恒生科技 ${byId.hstech.change}、KOSPI ${byId.kospi.change}。`, implication:"科技风险偏好存在明显地域分化，不能把美股半导体强势外推至全部亚洲科技。" },
   { title:"利率曲线 vs 风险资产", evidence:`2Y ${rateItems[0].change}、10Y ${rateItems[1].change}，10Y TIPS ${byId.tips10?.displayValue ?? "—"}。`, implication:"风险资产内部明显分化，利率上行也不支持把局部上涨归因于降息或全面宽松。" },
 ];
+
+// 金融条件与实时活动（观察项，不进 scorecard）
+//   NFCI ≈ 高盛 GS FCI 的公开等价物：芝加哥联储全国金融条件指数，周频，0 = 历史平均，负 = 宽松。
+//   WEI  ≈ 高盛 GS CAI 的公开等价物：纽约联储周度经济指数，按年化增速理解。
+// 两者都只用于观察与交叉验证，不参与六维评分——WEI 与 GDPNow 测同一件事，进评分会重复计权。
+{
+  const obs = [
+    {
+      id: "nfci", name: "金融条件指数（NFCI）", fredId: "NFCI",
+      fmt: (v) => v.toFixed(3),
+      interpretation: "芝加哥联储全国金融条件指数：0 = 历史平均，负值 = 金融条件宽松，正值 = 偏紧。" +
+        "与高盛 GS FCI 同向，但口径、分项权重与标准化方式不同，不能换算或直接比较数值。",
+    },
+    {
+      id: "wei", name: "周度经济指数（WEI）", fredId: "WEI",
+      fmt: (v) => v.toFixed(2) + "%",
+      interpretation: "纽约联储周度经济指数，按年化增速理解，覆盖硬数据为主。" +
+        "它与 GDPNow 测的是同一件事（实时活动），一个周频、一个季度 nowcast，不要当成两个独立证据。",
+    },
+  ];
+  for (const spec of obs) {
+    const row = fredResults.get(spec.fredId);
+    if (!row || !Number.isFinite(row.value)) {
+      console.warn(`Observation ${spec.fredId} unavailable; skipped`);
+      continue;
+    }
+    const idx = snapshot.indicators.findIndex((x) => x.id === spec.id);
+    const item = {
+      id: spec.id,
+      name: spec.name,
+      symbol: spec.fredId,
+      value: row.value,
+      displayValue: spec.fmt(row.value),
+      previous: Number.isFinite(row.previous) ? row.previous : null,
+      change: Number.isFinite(row.previous) ? `${row.value > row.previous ? "+" : ""}${(row.value - row.previous).toFixed(3)}` : "—",
+      dataDate: String(row.date ?? ""),
+      status: "fresh",
+      source: sources.fred(spec.fredId),
+      interpretation: spec.interpretation,
+      observationOnly: true, // 标记：不进评分
+    };
+    if (idx >= 0) snapshot.indicators[idx] = item;
+    else snapshot.indicators.push(item);
+  }
+  const nfci = snapshot.indicators.find((x) => x.id === "nfci");
+  const risk = fredResults.get("NFCIRISK");
+  const credit = fredResults.get("NFCICREDIT");
+  if (nfci && risk && credit) {
+    nfci.components = {
+      risk: Number(risk.value),
+      credit: Number(credit.value),
+      note: "风险与信用两个子指数；杠杆子指数在 FRED 已停更，不展示。",
+    };
+  }
+}
 
 const indicatorMap = new Map(snapshot.indicators.map((item) => [item.id, item]));
 function updateIndicator(id, data, displayValue, change) {
@@ -1066,7 +1123,11 @@ frameworkById.get("pricing").currentExample = `美股科技偏强、商品内部
 frameworkById.get("pricing").assetImpact = `美股科技相对占优；实际利率${realYieldDirection}，商品与长久期资产仍需分别验证驱动。`;
 frameworkById.get("policy").currentExample = `SOFR-IORB ${indicatorMap.get("sofrIorb").displayValue}、ON RRP ${indicatorMap.get("rrp").displayValue}；周频准备金与 TGA 尚未更新。`;
 frameworkById.get("policy").assetImpact = `资金价格仍顺畅、信用${creditState}，但 MOVE ${moveState}且利率约束${ratesConstraint}，不支持把当前行情定义为流动性宽松驱动。`;
-frameworkById.get("credit").currentExample = `CCC OAS ${indicatorMap.get("cccOas").change}、BBB OAS ${indicatorMap.get("bbbOas").change}、CCC-BBB ${indicatorMap.get("cccBbbOas").change}；分层扩大不等于系统性流动性收缩。`;
+frameworkById.get("credit").currentExample = `CCC OAS ${indicatorMap.get("cccOas").change}、BBB OAS ${indicatorMap.get("bbbOas").change}、CCC-BBB ${indicatorMap.get("cccBbbOas").change}；分层扩大不等于系统性流动性收缩。` +
+  (indicatorMap.get("nfci")
+    ? ` 金融条件 NFCI ${indicatorMap.get("nfci").displayValue}（${indicatorMap.get("nfci").change}，负值=宽松，观察项不进评分）` +
+      (indicatorMap.get("nfci").components ? `，其中风险 ${indicatorMap.get("nfci").components.risk}、信用 ${indicatorMap.get("nfci").components.credit}` : "") + "。"
+    : "");
 
 const aiByLabel = new Map(snapshot.aiModule.map((item) => [item.label, item]));
 Object.assign(aiByLabel.get("AI vs 黄金"), { status:average(["ndx", "soxx"]) > average(["gold", "silver"]) ? "美股科技占优" : "贵金属占优", meaning:`美股科技均值 ${signed(average(["ndx", "soxx"]))}，贵金属均值 ${signed(average(["gold", "silver"]))}；实际利率${realYieldDirection}，黄金机会成本${realYieldDirection === "上升" ? "提高" : realYieldDirection === "回落" ? "缓和" : "未变"}。` });

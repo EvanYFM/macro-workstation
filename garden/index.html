@@ -418,6 +418,16 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 @media(max-width:900px){.vr-ba-row{grid-template-columns:1fr 1fr 1fr}.vr-ba-row.vr-th{display:none}}
 
 .wk-quarter{margin-top:12px;padding:8px 10px;border-left:2px solid var(--line-strong);background:var(--paper-warm)}
+/* 观察项 */
+.obs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:10px}
+.obs-item{padding:12px 0;border-top:1px solid var(--line)}
+.obs-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.obs-head b{font-family:var(--serif);font-size:13.5px;font-weight:600}
+.obs-val{font-family:var(--serif);font-size:18px;font-variant-numeric:tabular-nums}
+.obs-chg{font-size:11.5px;color:var(--gray);font-variant-numeric:tabular-nums}
+.obs-meta{font-size:11px;color:var(--gray);margin-top:3px}
+.obs-note{font-size:11.5px;color:var(--charcoal);line-height:1.85;margin-top:6px}
+
 /* 中国宏观 */
 .cn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:14px}
 .cn-card{background:var(--paper);padding:16px 18px}
@@ -1450,6 +1460,7 @@ function renderRealRateDecomp(){
     h += '</div>';
   }
   h += renderWeeklyCore();
+  h += renderObservations();
   return h;
 }
 /* ---------- 财政收支脉冲（MTS 月度赤字） ---------- */
@@ -2005,6 +2016,26 @@ function renderStageViews(scope){
   h += '</section>';
   return h;
 }
+/* ---------- 观察项（observationOnly）：不进评分的辅助指标 ---------- */
+function renderObservations(){
+  var all = (S.indicators || []).filter(function(x){ return x.observationOnly; });
+  if (!all.length) return '';
+  var h = '<section class="blk rv" id="observations"><div class="line-head"><h2>观察项</h2>' +
+    '<span class="en">Watch Only</span><span class="note">不参与六维评分 · 只作交叉验证</span></div>';
+  h += '<div class="obs-grid">';
+  all.forEach(function(x){
+    h += '<div class="obs-item"><div class="obs-head"><b>' + esc(x.name) + '</b>' +
+      '<span class="obs-val">' + esc(x.displayValue) + '</span>' +
+      '<span class="obs-chg">' + esc(x.change || '') + '</span></div>' +
+      '<div class="obs-meta">数据日 ' + esc(x.dataDate || '—') +
+      (x.components ? ' · 风险 ' + x.components.risk + ' / 信用 ' + x.components.credit : '') + '</div>' +
+      '<p class="obs-note">' + esc(x.interpretation || '') + '</p></div>';
+  });
+  h += '</div>';
+  h += '<p class="wk-note">观察项与评分的边界：它们能提供背景，但不参与打分，也不会因为「看起来重要」而临时加权。</p>';
+  return h + '</section>';
+}
+
 /* ---------- 首页顶部：最新周报入口 ---------- */
 function renderWeeklyBanner(){
   var b = S.weeklyBrief;
