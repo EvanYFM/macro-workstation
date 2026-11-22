@@ -1,53 +1,70 @@
 {
-  "period": "2026-11-15",
-  "compiledAt": "2026-11-15T17:00:00+08:00",
+  "period": "2026-11-22",
+  "compiledAt": "2026-11-22T21:30:00+08:00",
   "compiledBy": "agent-search",
-  "note": "站外补充层：地缘与航运要点，由 Agent 检索公开报道后录入。只记录已发生或已报道的事实，逐条标注证据性质（官方确认 / 交战方声明 / 匿名消息 / 行业判断）；不做推断，不把船损声明换算成供应损失。",
+  "note": "站外补充层：地缘与航运要点，由 Agent 检索公开报道后录入。只记录已发生或已报道的事实，逐条标注证据性质（官方确认 / 交战方声明 / 匿名消息 / 承运人公告 / 行业判断）；不做推断，不把船损声明换算成供应损失，不把集结或过驳当成出口恢复。",
   "items": [
     {
       "topic": "美国—伊朗",
-      "stance": "僵持",
-      "confidence": "中等",
-      "evidence": "周初出现卡塔尔斡旋消息；11 月 12 日美方公开表态称结束战争无需与伊朗达成协议；13 日 AP 援引 IAEA 非公开报告称伊方拒绝推进核监测谈判。未取得改变伊朗出口能力的新许可或核查协议。",
-      "counter": "商业人士仍描述部分石油外运增加，说明航道存在通行活动；不证明安全恢复。",
+      "stance": "和谈信号与突围试探同时出现，谈判未启动",
+      "confidence": "中高（双方表态与封锁执法可核实；出口是否恢复未证实）",
+      "evidence": "【官方确认】11-21 特朗普在福克斯新闻频道播出的采访中称将寻求与伊朗达成「永久性协议」，并称未考虑伊朗政权更迭。【官方确认】11-21 伊朗副外长加里巴巴迪证实卡塔尔代表团 11-20 晚抵德黑兰、会谈约两小时，明确「伊美尚未启动谈判」；伊方「两日计划」（美方第一天履约、伊朗第二天开放霍尔木兹）仍是唯一方案，并坚持浓缩核材料不出境，把海上封锁称为「战争行为」。【匿名消息】两名知情人士称，美特使威特科夫与库什纳 11-19 在柏林会见卡塔尔首相穆罕默德，讨论美伊斡旋。【官方确认】美中央司令部 11-18 扩大封锁执法口径：在海上从受封锁船舶接收「在伊朗港口或海岸装载」货物的船只，即使未进入伊朗领水，也可被拦截、检查、扣押或改道；封锁自 7-14 重启，至本期约 130 天。【行业判断】Kpler / UANI 与彭博口径：11-17 受制裁油轮 Olim 在 Kharg 岛以南海域向 Hao Fan 过驳约 20 万桶伊朗原油；卫星与船位数据显示 14 艘以上（Kpler 识别约 20 艘）满载油轮在 Kharg 集结、悬挂伊朗旗，尚未穿越封锁线；Kpler 记录 9 月起无原油装船。",
+      "counter": "尚无任何一艘载伊朗原油的船舶被确认突破封锁（UANI 称自 7 月复围以来零记录），集结可被解读为谈判筹码而非出口恢复；美能源部长称霍尔木兹流量在上升但未给出可核对的量；另有报道称美以仍在考虑新的军事打击，外交轨道未取代军事选项。",
       "sources": [
-        { "label": "AP", "url": "https://apnews.com/article/5d73a23b5b8647d2515c35b267b36c08" },
-        { "label": "OFAC 伊朗制裁", "url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/iran-sanctions" }
+        { "label": "新华社（11-22，加里巴巴迪证实卡塔尔代表团访德黑兰）", "url": "https://www.xinhuanet.com/20261122/92f235a684f84afd834b992936fbb05b/c.html" },
+        { "label": "国际在线（11-22，特朗普「永久性协议」与互袭未停）", "url": "https://news.cri.cn/20261122/742f8cec-f227-485c-9a62-f9ce1ab38580.html" },
+        { "label": "IranWire 转彭博（11-20，Olim 向 Hao Fan 过驳约 20 万桶）", "url": "https://iranwire.com/en/news/160515-sanctioned-tanker-transfers-200000-barrels-of-iranian-oil-amid-us-naval-blockade" },
+        { "label": "Saudi Gazette（11-19，Kharg 集结与 Kpler 装船数据）", "url": "https://saudigazette.com.sa/article/666407/world/iran-readies-tanker-convoy-at-kharg-island-to-test-us-oil-blockade" },
+        { "label": "Gulf News（11-21，封锁机制与 11-18 执法扩围）", "url": "https://gulfnews.com/world/mena/iran-readies-14-tankers-to-break-us-blockade-what-happens-if-they-try-1.500756460" }
       ]
     },
     {
       "topic": "沙特—胡塞",
-      "stance": "军事风险上升，生产影响未证实",
-      "confidence": "事件可信、影响可信度不足",
-      "evidence": "利雅得阿美办公楼受损发生于当地 11 月 8 日，9 日有后续报道；胡塞 11 月 12 日宣称袭击输油与延布设施。办公楼损伤有沙方拦截及坠落残骸说明。",
-      "counter": "11 月 12 日设施袭击属胡塞声明，未核实损伤、停产、减产或额外出口损失。",
+      "stance": "港口互指为打击目标，出口设施受损未证实",
+      "confidence": "中（袭击与拦截有官方通报；损毁与产量影响均未核实）",
+      "evidence": "【官方确认】11-20 沙特主导联军发言人马利基称对荷台达港「相关设施」实施打击，指其被用于走私与运输武器、弹道导弹，并称在萨那、萨达、塔伊兹的行动仍在继续；胡塞确认荷台达遇袭，其控制的马西拉电视台称 24 小时内沙特行动致 41 人死亡。【交战方声明】胡塞军事发言人萨雷亚 11-20 称，若联军袭击荷台达港，吉达港及红海沿岸所有沙特港口都将成为打击目标，要求港口员工与航运公司立即撤离船舶，警告航空公司避开沙特领空（麦加、麦地那除外），并点名利雅得金融区与舒盖格电厂。【多方报道】11-19 胡塞袭击利雅得金融区一栋大楼，沙特主权基金（PIF）总部所在、利雅得最高楼受损。【官方确认】联军称 11-21 凌晨拦截并摧毁 3 枚射向利雅得的弹道导弹，利雅得连续第三晚发布防空警报；同日另摧毁一架飞向沙特南部的无人机（未指明省份）。",
+      "counter": "尚无沙特出口终端、装船作业或产量受损的可核实报道；胡塞所称命中与沙方所称全部拦截互相矛盾，双方战果与伤亡数字均无法独立核实；胡塞对吉达等港口的威胁目前停留在声明层面，未见实际袭击港口设施的报道。",
       "sources": [
-        { "label": "AP 后续", "url": "https://apnews.com/article/9b6fa963ea4766a08956e53506494468" }
+        { "label": "Al Jazeera（11-21，联军拦截 3 枚射向利雅得的导弹）", "url": "https://www.aljazeera.com/news/2026/11/21/saudi-led-coalition-intercepts-three-houthi-missiles-headed-for-riyadh" },
+        { "label": "Al Jazeera（11-20 直播，胡塞威胁吉达等红海港口）", "url": "https://www.aljazeera.com/news/liveblog/2026/11/19/iran-war-live-houthis-escalate-attacks-on-saudi-capital" },
+        { "label": "新华社（11-20，联军袭击荷台达港）", "url": "https://www.163.com/dy/article/LC7GPGF505346RC6.html" },
+        { "label": "The National（11-20，联军要求荷台达港撤离）", "url": "https://www.thenationalnews.com/news/mena/2026/11/20/saudi-led-coalition-tells-civilians-to-leave-yemens-hodeidah-port-ahead-of-strikes" }
       ]
     },
     {
       "topic": "霍尔木兹及附近海域",
-      "stance": "安全事件有实证，运输恢复有限",
-      "confidence": "中等",
-      "evidence": "Dominica Prosperity 于 11 月 11 日遇袭，UKMTO 12 日获迟报，记录遭不明弹体击中、船员安全撤离。JMIC 称商业通行仍低于 2025 基线，独立追踪每日个位数至十余艘。",
-      "counter": "美方列约 34 次/日协助通行，两组覆盖不同不能相加；IEA 的 10 月海湾出口恢复构成反向证据。",
+      "stance": "商船遇袭频次上升，通航未中断",
+      "confidence": "中高（UKMTO 逐起通报；袭击方与船名多未公开）",
+      "evidence": "【官方确认】UKMTO 11-20 通报：一艘驶离海峡的油轮在阿曼海塞卜以北约 8 海里左舷被不明物体击中并起火。【官方确认】UKMTO 11-21 连报两起：约 05:00 GMT 一艘出峡油轮在海塞卜以北约 11 海里船尾被不明发射物击中；约 50 分钟后另一艘在海塞卜以东约 17 海里机舱中弹；两起均无伤亡、环境影响未确认，是否涉及同一艘船当时不明。此前 11-16 至 17 日同一海域另有一艘过峡油轮（报道称 LPG 船）遇袭起火、失去动力。【交战方声明】伊朗海军 11-21 称一艘油轮在霍尔木兹以东禁航区触雷起火，指该船违反德黑兰通行限制；路透称无法独立核实，也不能确认是否与 UKMTO 通报为同一事件。",
+      "counter": "海塞卜一带锚地拥堵严重但船舶仍在通行；伊朗对过峡船舶实施指定航线与事先协调，属「受控通行」而非关闭。二手汇总对近七日袭击计数不一致，本期不采用汇总计数，只采用 UKMTO 逐起通报。",
       "sources": [
-        { "label": "JMIC Advisory 113", "url": "https://www.ukmto.org/-/media/ukmto/products/jmic_advisory_update_113_12-nov.pdf" },
-        { "label": "IEA OMR", "url": "https://www.iea.org/reports/oil-market-report-november-2026" }
+        { "label": "新华网英文（11-21，UKMTO 两起通报细节）", "url": "https://english.news.cn/20261121/bde62a1819ed466584ab3c21a86c8230/c.html" },
+        { "label": "新华社（11-21，一艘油轮驶出海峡时遭袭）", "url": "https://www.news.cn/world/20261121/093dafa61faa49a898ba0f3fbee2e23a/c.html" },
+        { "label": "光明网转联合早报（11-21，两起通报与 20 日事件）", "url": "https://m.gmw.cn/2026-11/21/content_1304588162.htm" },
+        { "label": "Gulf News（11-21，海峡通行量与触雷说法）", "url": "https://gulfnews.com/world/mena/iran-readies-14-tankers-to-break-us-blockade-what-happens-if-they-try-1.500756460" }
       ]
     },
     {
       "topic": "曼德海峡、红海与欧线",
-      "stance": "通航持续，流量低于前期",
-      "confidence": "中等",
-      "evidence": "JMIC 统计 11 月 8—11 日，引 S&P 追踪约 23 艘/日，前一周约 32 艘/日。Hapag-Lloyd 既有公告列 SE3 首班 11 月 13 日计划靠青岛，去程经吉达、苏伊士，返程经苏伊士、塞拉莱。",
-      "counter": "这是单条服务的计划，未核实首班实际过峡，也未取得全网东西向及好望角绕航比例。",
+      "stance": "班轮结构性复航与港口威胁同时推进",
+      "confidence": "中（承运人公告可核实；实际挂靠与全网运力未核实）",
+      "evidence": "【承运人公告】赫伯罗特 11 月公告：在既有调整之外，Gemini 的 NE1、NE2、NE3 三条亚洲—北欧航线在双向基础上回归红海/苏伊士，替代好望角绕行；首航西行 NE1 Mary Maersk 650W 宁波 12-04、NE3 Alette Maersk 652W 上海 12-20、NE2 Damietta Express 702W 上海 2027-01-14，公司注明日期为估算、视运营条件调整。【行业判断】此前 ME1/IOS 已于 11 月初改经苏伊士，SE1/AE12 亦已回归。【多方报道】胡塞近周在曼德海峡与亚丁附近夺取更多地盘，也门政府军自海峡周边撤离，其威胁航运的能力上升。【交战方声明】11-20 胡塞要求航运公司撤离吉达等红海港口船舶并威胁袭击，同日联军打击荷台达港。",
+      "counter": "复航是逐条航线的商业决定，承运人仍以安全评估为前提，未公布全网东西向恢复比例；胡塞对红海港口的威胁与实际挂靠、装船变化之间缺少逐航次证据；复航缩短航程、释放运力，与港口威胁方向相反，净效应须由逐航次挂靠数据判断。",
       "sources": [
-        { "label": "JMIC Advisory 113", "url": "https://www.ukmto.org/-/media/ukmto/products/jmic_advisory_update_113_12-nov.pdf" },
-        { "label": "Hapag-Lloyd SE3 公告", "url": "https://www.hapag-lloyd.com/en/services-information/news/2026/10/far-east---europe--introducing-our-new-se5-service-and-upcoming-.headless.html" }
+        { "label": "Hapag-Lloyd 公告（11 月，NE1/NE2/NE3 回归红海与苏伊士）", "url": "https://www.hapag-lloyd.com/en/services-information/news/2026/11/routing-update-for-our-ne1--ne2-and-ne3-services.html" },
+        { "label": "Container News（11-17，Gemini 三条航线结构性回归）", "url": "https://container-news.com/red-sea-returns-are-rewriting-carrier-reliability-not-just-transit-times" },
+        { "label": "The National（11-20，胡塞在曼德海峡附近扩张）", "url": "https://www.thenationalnews.com/news/mena/2026/11/20/saudi-led-coalition-tells-civilians-to-leave-yemens-hodeidah-port-ahead-of-strikes" },
+        { "label": "Al Jazeera（11-20，红海港口威胁）", "url": "https://www.aljazeera.com/news/liveblog/2026/11/19/iran-war-live-houthis-escalate-attacks-on-saudi-capital" }
       ]
     }
   ],
-  "transmission": "油气传导要经过实际装船、交付与保险成本：IEA 称中东至亚洲原油运费仍接近纪录高位，本期未取得可比的船舶战争险报价。EC 的传导要经过欧线实际船期、航程、有效运力及结算运价；霍尔木兹个别船损与曼德海峡商业总流量都不足以量化欧线有效舱位。",
-  "gaps": ["全量通航与 AIS 数据", "船舶战争险报价", "中东实际装船与出口量", "欧线逐航次运力变化"]
+  "transmission": "油气链要经过实际装船、交付与战争险定价：本期只取得逐起船损通报与出口试探报道，未取得装船量、出口量与战争险费率，不能据此推算供应损失；欧线链要经过逐航次运力与结算运价：苏伊士结构性复航缩短航程、释放运力，与胡塞对红海港口的威胁方向相反，净效应须由逐航次挂靠数据判断。",
+  "gaps": [
+    "UKMTO / JMIC 原始通报与周报（仅二手转述）",
+    "霍尔木兹与曼德海峡逐日通行量与 AIS 总量",
+    "沙特红海港口实际挂靠与装船变化",
+    "船舶战争险报价",
+    "伊朗原油出口实测量（Kpler / Vortexa 原始口径）",
+    "欧线逐航次运力与结算运价"
+  ]
 }
