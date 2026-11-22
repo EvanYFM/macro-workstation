@@ -24,7 +24,7 @@ node scripts/update-data.mjs --scope=all # 强制全量
 1. `UPDATE_RESULT=...` 输出：`updated` 为佳；`partial` 时逐条看 console.warn 的 `Xxx fallback failed` / `FRED ... unavailable` 行。
 2. `public/data/latest.json` 的 `dataHealth.counts`：fresh 应 ≥ 48（58 项总量，2026-09-21 基线为 50）；对照 `dataHealth.records` 中非 fresh 项逐个判断（见第四节）。**不要为了提高 fresh 数去改阈值或补数据**——阈值代表"来源是否还有机会再发布一次"，改它只是自欺。
 3. 行情部分抽查 2–3 项的 `dataDate` 是否为最近交易日。
-4. `npm test` 必须全绿（当前 136 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
+4. `npm test` 必须全绿（当前 153 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
    `run-verdict-review.mjs`（日志出现 `[verdict-review] samples=…`），`npm run publish` 亦以前置方式再跑一次——
    判断检验样本不再冻结；周更下 horizon=5 份快照约等于 5 周，口径本身未改。
 
