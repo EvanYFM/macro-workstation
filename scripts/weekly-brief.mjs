@@ -179,7 +179,29 @@ function sameWeeklyCycle(a, b) {
   return Number.isFinite(t1) && Number.isFinite(t2) && Math.abs(t1 - t2) <= 3 * 86_400_000;
 }
 
-export function buildWeeklyBrief({ current, previous, external = null, generatedAt = new Date().toISOString() }) {
+/**
+ * 本季度累计命中（v1 趋势 / v2 水平分位）。
+ * 注意：复盘在周报之后生成，传入的 verdictReview 是「上一期」的，所以要带 generatedAt 一起展示。
+ */
+function quarterTally(verdictReview, asOf) {
+  if (!verdictReview?.samples?.length) return null;
+  const d = new Date(asOf + "T00:00:00Z");
+  if (!Number.isFinite(d.getTime())) return null;
+  const q = Math.floor(d.getUTCMonth() / 3) + 1;
+  const start = `${d.getUTCFullYear()}-${String((q - 1) * 3 + 1).padStart(2, "0")}-01`;
+  const rows = verdictReview.samples.filter((x) => String(x.date) >= start);
+  if (!rows.length) return { quarter: `${d.getUTCFullYear()}Q${q}`, v1: null, v2: null, reviewedAt: verdictReview.generatedAt ?? null };
+  const v1Rows = rows.flatMap((x) => x.rows ?? []);
+  const v2Rows = v1Rows.filter((r) => r.labHit != null);
+  return {
+    quarter: `${d.getUTCFullYear()}Q${q}`,
+    v1: { hits: v1Rows.filter((r) => r.hit).length, total: v1Rows.length },
+    v2: { hits: v2Rows.filter((r) => r.labHit).length, total: v2Rows.length },
+    reviewedAt: verdictReview.generatedAt ?? null,
+  };
+}
+
+export function buildWeeklyBrief({ current, previous, external = null, verdictReview = null, generatedAt = new Date().toISOString() }) {
   const asOf = String(current?.asOf ?? "").slice(0, 10);
   // history 快照有两种包装：{asOf,...} 或 {date, snapshot:{asOf,...}}，统一取内层
   const prev = previous ? (previous.snapshot ?? previous) : null;
@@ -237,6 +259,7 @@ export function buildWeeklyBrief({ current, previous, external = null, generated
     })),
     stageViews: current?.stageViews ?? null,
     pmiDetail: current?.chinaMacro?.pmiDetail ?? null,
+    quarterTally: quarterTally(verdictReview, asOf),
     // 站外补充只在「同一周报周期」内生效：录入按周日锚定，而管线可能在周一才补跑，
     // 所以用 ±3 天容差判定同周；超过容差说明本周没人补，不能拿上期事件充数。
     external: external && sameWeeklyCycle(external.period, asOf)
@@ -356,6 +379,14 @@ export function renderWeeklyMarkdown(brief) {
     L.push("## 5b. 站外补充：能源与航运地缘");
     L.push("");
     L.push(`本期未补充：站外录入的期间为 ${brief.externalSkipped.recordedPeriod}，与本期 ${brief.asOf} 不一致；不用上期事件充当本周。地缘与航运流量不在站内数据范围内。`);
+    L.push("");
+  }
+
+  if (brief.quarterTally && (brief.quarterTally.v1 || brief.quarterTally.v2)) {
+    const t = brief.quarterTally;
+    const pct = (h, n) => (n ? `${Math.round((h / n) * 1000) / 10}%（n=${n}）` : "—");
+    L.push(`本季度（${t.quarter}）方向命中：v1 趋势 ${pct(t.v1?.hits, t.v1?.total)} / v2 水平分位 ${pct(t.v2?.hits, t.v2?.total)}` +
+      `。数据截至 ${String(t.reviewedAt ?? "—").slice(0, 10)} 的复盘（复盘在周报之后生成，滞后一期）。`);
     L.push("");
   }
 

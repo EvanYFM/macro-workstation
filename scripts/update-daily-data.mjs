@@ -1492,7 +1492,12 @@ try {
   try {
     externalBrief = JSON.parse(await readFile(new URL('../config/weekly-external.json', import.meta.url), 'utf8'));
   } catch { externalBrief = null; }
-  const brief = buildWeeklyBrief({ current: snapshot, previous, external: externalBrief });
+  // 复盘在周报之后生成，这里读到的是上一期（滞后一次），quarterTally 会带上截止日
+  let verdictReview = null;
+  try {
+    verdictReview = JSON.parse(await readFile(new URL('../public/data/verdict-review.json', import.meta.url), 'utf8'));
+  } catch { verdictReview = null; }
+  const brief = buildWeeklyBrief({ current: snapshot, previous, external: externalBrief, verdictReview });
   // 存档索引进 brief 内嵌渲染：file:// 下 fetch 本地 JSON 被浏览器安全策略拦截，不能靠运行时拉取
   let arch = [];
   try {

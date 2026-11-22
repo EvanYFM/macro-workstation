@@ -417,6 +417,7 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .vr-ba-row.vr-th{font-size:11px;color:var(--gray);letter-spacing:.05em;border-bottom-color:var(--line-strong)}
 @media(max-width:900px){.vr-ba-row{grid-template-columns:1fr 1fr 1fr}.vr-ba-row.vr-th{display:none}}
 
+.wk-quarter{margin-top:12px;padding:8px 10px;border-left:2px solid var(--line-strong);background:var(--paper-warm)}
 /* 中国宏观 */
 .cn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:14px}
 .cn-card{background:var(--paper);padding:16px 18px}
@@ -2085,6 +2086,13 @@ function renderWeekly(){
       weeklyTable(['资产','已发生（窗口）','解释变量','判定与期限'],
         b.assets.map(function(a){ return [a.name || a.key, a.realized || '—', (a.drivers||[]).join('；') || '—', a.direction + (a.horizon ? '（' + a.horizon + '）' : '')]; })) +
       '<p class="wk-note">已发生收益只用于复盘，不作为方向判断依据。判定列的检验期限为 5 个快照，与复盘的验收窗口一致。</p></div>';
+  }
+  if (b.quarterTally && (b.quarterTally.v1 || b.quarterTally.v2)) {
+    var t = b.quarterTally;
+    var fmt = function(x){ return x && x.total ? Math.round(x.hits / x.total * 1000) / 10 + '%（n=' + x.total + '）' : '—'; };
+    h += '<p class="wk-note wk-quarter"><b>本季度（' + esc(t.quarter) + '）方向命中</b>：v1 趋势 ' + fmt(t.v1) +
+      ' / v2 水平分位 ' + fmt(t.v2) + '。数据截至 ' + esc(String(t.reviewedAt || '—').slice(0,10)) +
+      ' 的复盘（复盘在周报之后生成，滞后一期）。</p>';
   }
   h += '<div class="da-sec"><h3>下周验证与失效条件</h3><ul>' +
     (b.events.length ? b.events.map(function(e){

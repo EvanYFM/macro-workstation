@@ -71,3 +71,28 @@ test('markdown keeps the seven sections and never predicts', () => {
   }
   assert.doesNotMatch(md, /预计|将会|有望/);
 });
+
+test('quarter tally only counts samples inside the current quarter', () => {
+  const vr = {
+    generatedAt: '2026-11-22T00:00:00Z',
+    samples: [
+      { date: '2026-09-20', rows: [{ hit: true, labHit: true }] },   // 上一季度，应排除
+      { date: '2026-10-05', rows: [{ hit: true, labHit: null }, { hit: false, labHit: true }] },
+      { date: '2026-11-10', rows: [{ hit: false, labHit: true }] },
+    ],
+  };
+  const b = buildWeeklyBrief({ current: snap('2026-11-15'), previous: null, verdictReview: vr });
+  assert.equal(b.quarterTally.quarter, '2026Q4');
+  assert.equal(b.quarterTally.v1.total, 3); // 10-05 两条 + 11-10 一条
+  assert.equal(b.quarterTally.v1.hits, 1);
+  assert.equal(b.quarterTally.v2.total, 2); // labHit 非 null 的两条
+  assert.equal(b.quarterTally.v2.hits, 2);
+  const md = renderWeeklyMarkdown(b);
+  assert.match(md, /本季度（2026Q4）/);
+  assert.match(md, /滞后一期/);
+});
+
+test('missing verdict review yields null tally instead of zeros', () => {
+  const b = buildWeeklyBrief({ current: snap('2026-11-15'), previous: null });
+  assert.equal(b.quarterTally, null);
+});
