@@ -26,3 +26,13 @@ test('NFCI sign convention is documented, not implied', () => {
   assert.match(nfci.interpretation, /负值.*宽松|负.*宽松/);
   assert.match(nfci.interpretation, /不能换算|不能直接比较/);
 });
+
+test('NFCI cross-check states both data dates and downgrades on lag', () => {
+  const nfci = (latest.indicators ?? []).find((x) => x.id === 'nfci');
+  assert.ok(nfci?.crossCheck, 'crossCheck missing');
+  // 必须把两边的数据日摆出来，否则会把时间差误读成结构性分歧
+  assert.match(nfci.crossCheck.detail, /数据日/);
+  if (nfci.crossCheck.lagDays != null && nfci.crossCheck.lagDays >= 5) {
+    assert.match(nfci.crossCheck.verdict, /滞后/);
+  }
+});

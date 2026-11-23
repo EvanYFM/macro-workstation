@@ -428,6 +428,9 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .obs-meta{font-size:11px;color:var(--gray);margin-top:3px}
 .obs-note{font-size:11.5px;color:var(--charcoal);line-height:1.85;margin-top:6px}
 
+.obs-xcheck{font-size:11.5px;line-height:1.85;margin-top:6px;padding:6px 8px;border-left:2px solid var(--line-strong)}
+.obs-agree{border-left-color:var(--cinnabar)}
+.obs-diverge{border-left-color:var(--gray)}
 /* 中国宏观 */
 .cn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:14px}
 .cn-card{background:var(--paper);padding:16px 18px}
@@ -2029,6 +2032,10 @@ function renderObservations(){
       '<span class="obs-chg">' + esc(x.change || '') + '</span></div>' +
       '<div class="obs-meta">数据日 ' + esc(x.dataDate || '—') +
       (x.components ? ' · 风险 ' + x.components.risk + ' / 信用 ' + x.components.credit : '') + '</div>' +
+      (x.crossCheck
+        ? '<p class="obs-xcheck ' + (x.crossCheck.agreement ? 'obs-agree' : 'obs-diverge') + '">' +
+          esc(x.crossCheck.detail) + '——' + esc(x.crossCheck.verdict) + '</p>'
+        : '') +
       '<p class="obs-note">' + esc(x.interpretation || '') + '</p></div>';
   });
   h += '</div>';

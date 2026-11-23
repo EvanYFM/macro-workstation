@@ -863,6 +863,46 @@ snapshot.crossAssetRelations = [
       note: "风险与信用两个子指数；杠杆子指数在 FRED 已停更，不展示。",
     };
   }
+  // 交叉验证：NFCI 周变化（+ = 收紧）与 HY OAS 5 日变化（+bp = 走阔）是否同向
+  // 同向收紧 = 股票端压力已传到信用端；同向放松 = 两端同步改善；
+  // 背离则说明压力/改善还停在单一市场，不能据此升级为系统性判断。
+  if (nfci && Number.isFinite(nfci.value) && Number.isFinite(nfci.previous)) {
+    const dNfci = nfci.value - nfci.previous;
+    const hyItem = snapshot.indicators.find((x) => x.id === "hy");
+    const hy5 = hyItem?.change5d;
+    if (Number.isFinite(hy5)) {
+      const sign = (x) => (x > 0 ? 1 : x < 0 ? -1 : 0);
+      const nfciDir = sign(dNfci), hyDir = sign(hy5);
+      const fmtNfci = `${dNfci > 0 ? "+" : ""}${dNfci.toFixed(3)}`;
+      const fmtHy = `${hy5 > 0 ? "+" : ""}${hy5}bp`;
+      let verdict;
+      if (nfciDir === hyDir) {
+        verdict = nfciDir > 0
+          ? "同向收紧：股票端压力已传到信用端，可升级为信用条件观察"
+          : nfciDir < 0
+            ? "同向放松：金融条件与信用利差同步改善"
+            : "两端基本持平";
+      } else if (nfciDir > 0 && hyDir < 0) {
+        verdict = "背离：金融条件收紧但信用利差未走阔，压力仍集中在股票与估值端";
+      } else if (nfciDir < 0 && hyDir > 0) {
+        verdict = "背离：信用利差走阔但综合金融条件仍在放松，需查是否单一行业事件";
+      } else {
+        verdict = "一端持平，方向未确认";
+      }
+      // 两个源的数据日不同步时，「背离」可能只是滞后：NFCI 是周频（通常滞后 1 周），
+      // HY 是日频。必须把数据日摆出来，否则会把时间差误读成结构性分歧。
+      const lagDays = Math.abs(
+        (Date.parse(String(nfci.dataDate)) || 0) - (Date.parse(String(hyItem?.dataDate)) || 0)
+      ) / 86_400_000;
+      const lagged = Number.isFinite(lagDays) && lagDays >= 5;
+      nfci.crossCheck = {
+        detail: `NFCI 周变化 ${fmtNfci}（${dNfci > 0 ? "收紧" : dNfci < 0 ? "放松" : "持平"}，数据日 ${nfci.dataDate}）、HY OAS 5 日 ${fmtHy}（数据日 ${hyItem?.dataDate ?? "—"}）`,
+        verdict: lagged ? `${verdict}；但两者数据日相差 ${Math.round(lagDays)} 天，该背离可能是周频滞后造成，不宜当作结构性分歧` : verdict,
+        agreement: nfciDir === hyDir,
+        lagDays: Number.isFinite(lagDays) ? Math.round(lagDays) : null,
+      };
+    }
+  }
 }
 
 const indicatorMap = new Map(snapshot.indicators.map((item) => [item.id, item]));
