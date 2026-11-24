@@ -2119,6 +2119,12 @@ function renderWeekly(){
     h += '<div class="da-sec da-note"><h3>站外补充：能源与航运地缘</h3><p class="wk-note">本期未补充：站外录入期间为 ' +
       esc(b.externalSkipped.recordedPeriod) + '，与本期 ' + esc(b.asOf) + ' 不一致；不用上期事件充当本周。地缘与航运流量不在站内数据范围内。</p></div>';
   }
+  if (b.usLiquidity) {
+    h += '<div class="da-sec"><h3>美国流动性与 RMP 触发条件</h3>' +
+      weeklyTable(['指标','读数','变化'], b.usLiquidity.rows) +
+      (b.usLiquidity.rmp ? '<p class="wk-note">' + esc(b.usLiquidity.rmp.text) + '</p>' : '') + '</div>';
+  }
+
   if (b.assets && b.assets.length) {
     h += '<div class="da-sec"><h3>资产方向与检验期限</h3>' +
       weeklyTable(['资产','已发生（窗口）','解释变量','判定与期限'],

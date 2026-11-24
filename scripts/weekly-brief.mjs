@@ -7,6 +7,8 @@
 //      不从研报或推算补齐。
 //   4. 市场只列站内实际跟踪的品种；AU/SC/RU/P/JM/EC 属期货工作站，不在这里重复。
 
+import { buildRmpTrigger } from "./rmp-trigger.mjs";
+
 const CN_FIELDS = [
   ["cnGdp", "GDP（累计同比）"],
   ["cnIndustry", "工业增加值（当月同比）"],
@@ -260,6 +262,22 @@ export function buildWeeklyBrief({ current, previous, external = null, verdictRe
     stageViews: current?.stageViews ?? null,
     pmiDetail: current?.chinaMacro?.pmiDetail ?? null,
     quarterTally: quarterTally(verdictReview, asOf),
+    // 美国流动性与 RMP 触发条件（观察层，不进六维评分）
+    usLiquidity: (() => {
+      const items = current?.indicators ?? [];
+      const pick = (id) => items.find((x) => x.id === id);
+      const w = pick("walcl"), r = pick("reserves"), t = pick("tga"), rp = pick("rrp"), so = pick("sofrIorb");
+      return {
+        rows: [
+          ["WALCL 总资产", w?.displayValue ?? "—", w?.change ?? "—"],
+          ["准备金", r?.displayValue ?? "—", r?.change ?? "—"],
+          ["TGA", t?.displayValue ?? "—", t?.change ?? "—"],
+          ["ON RRP", rp?.displayValue ?? "—", rp?.change ?? "—"],
+          ["SOFR−IORB", so?.displayValue ?? "—", so?.change ?? "—"],
+        ],
+        rmp: buildRmpTrigger(items),
+      };
+    })(),
     // 站外补充只在「同一周报周期」内生效：录入按周日锚定，而管线可能在周一才补跑，
     // 所以用 ±3 天容差判定同周；超过容差说明本周没人补，不能拿上期事件充数。
     external: external && sameWeeklyCycle(external.period, asOf)
@@ -344,6 +362,17 @@ export function renderWeeklyMarkdown(brief) {
   L.push("");
   L.push("市场只列站内实际跟踪品种；国内商品（AU/SC/RU/P/JM/EC）属期货工作站，不在此重复。");
   L.push("");
+
+  if (brief.usLiquidity) {
+    L.push("### 美国流动性与 RMP 触发条件");
+    L.push("");
+    L.push(mdTable(["指标", "读数", "变化"], brief.usLiquidity.rows.map((r) => [r[0], r[1], r[2]])));
+    L.push("");
+    if (brief.usLiquidity.rmp) {
+      L.push(brief.usLiquidity.rmp.text);
+      L.push("");
+    }
+  }
 
   if (brief.assets?.length) {
     L.push("### 资产方向与检验期限");
