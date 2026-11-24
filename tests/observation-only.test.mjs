@@ -36,3 +36,14 @@ test('NFCI cross-check states both data dates and downgrades on lag', () => {
     assert.match(nfci.crossCheck.verdict, /滞后/);
   }
 });
+
+test('RMP is described as a trigger condition, never as a confirmed operation', () => {
+  const liq = (latest.liquidity ?? []).find((x) => x.dimension === '负债端净流动性');
+  assert.ok(liq, 'liquidity row missing');
+  const txt = String(liq.evidence ?? '');
+  assert.match(txt, /RMP/);
+  // 必须写明「不等于 QE」与「不判断是否已启动」，不能把触发条件说成已发生
+  assert.match(txt, /不等于 QE/);
+  assert.match(txt, /不判断是否已启动/);
+  assert.doesNotMatch(txt, /RMP 已启动|已开始购买/);
+});

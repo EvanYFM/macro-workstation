@@ -1123,7 +1123,23 @@ Object.assign(snapshot.assetDirections.usd, {
   reason:`DXY${moveWord(byId.dxy.pctChange)} ${byId.dxy.change}；2Y ${rateItems[0].change}、10Y ${rateItems[1].change}，利差与风险偏好需共同确认。${directionClause(dirInput(byId.dxy.pctChange, usdTailwind))}`,
 });
 const liquidityByName = new Map(snapshot.liquidity.map((item) => [item.dimension, item]));
-liquidityByName.get("负债端净流动性").evidence = `准备金 ${indicatorMap.get("reserves").displayValue}，TGA ${indicatorMap.get("tga").displayValue}，ON RRP ${indicatorMap.get("rrp").displayValue}`;
+liquidityByName.get("负债端净流动性").evidence = `准备金 ${indicatorMap.get("reserves").displayValue}，TGA ${indicatorMap.get("tga").displayValue}，ON RRP ${indicatorMap.get("rrp").displayValue}` +
+  // RMP（准备金管理购买）没有可观测的时间序列——它是操作类型，不是指标。
+  // 能观测的是「触发条件」：ON RRP 缓冲耗尽 + 准备金偏薄 + 融资利差走阔；以及「是否已在扩表」（看 WALCL 方向）。
+  // 这里只陈述读数与触发条件，不判断 RMP 是否已启动，也不把它当宽松信号。
+  (() => {
+    const rrp = indicatorMap.get("rrp");
+    const walcl = indicatorMap.get("walcl");
+    const sofr = indicatorMap.get("sofrIorb");
+    const rrpVal = Number(rrp?.value);
+    if (!Number.isFinite(rrpVal)) return "";
+    const drained = rrpVal < 5; // 十亿美元计，< $5bn 视为缓冲基本耗尽
+    const shrinking = Number.isFinite(walcl?.value) && Number.isFinite(walcl?.previous) && walcl.value < walcl.previous;
+    return `。RMP 触发条件：ON RRP ${drained ? "已基本耗尽（缓冲用尽）" : "仍有余额"}` +
+      `${shrinking ? "、WALCL 本周仍在下降（未见主动扩表）" : "、WALCL 本周回升（需核是否为主动购买）"}` +
+      `${sofr ? `、SOFR-IORB ${sofr.displayValue}` : ""}。RMP 属技术性补充准备金，不等于 QE，不能直接当宽松信号；` +
+      `本行仅陈述触发条件，不判断是否已启动`;
+  })();
 liquidityByName.get("货币市场/回购").evidence = `SOFR-IORB ${indicatorMap.get("sofrIorb").displayValue}，需结合准备金与回购使用量验证融资压力`;
 const hyData = fredResults.get("BAMLH0A0HYM2");
 const creditState = !hyData ? "待核验" : hyData.value > hyData.previous ? "走弱" : hyData.value < hyData.previous ? "改善" : "持稳";
