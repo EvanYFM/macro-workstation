@@ -70,13 +70,33 @@ npm.cmd run publish       # 同步到 ../macro-workstation-site 并推送 main
 
 ## 仓库结构
 
-- `app/`：站点源码（Next RSC on Vite / vinext），`page.tsx` 在构建期读取 `public/data/` 快照
+- `garden/`：唯一前端，`index.html` 单文件
 - `public/data/`：`latest.json` + `history/` 历史快照
 - `config/`：数据源目录 `data-sources.json` 与最近一次执行审计 `update-state.json`
 - `scripts/`：数据更新（`update-*.mjs`）、静态化构建（`build-static.mjs`）、双仓发布（`publish-pages.mjs`）
-- `tests/rendered-html.test.mjs`：渲染 HTML 与结构化数据的语义同步检查
-- `docs/data-update-runbook.md`：数据更新规则手册
-- `worker/index.ts`：vinext 构建所需的 Worker 入口（本地开发/构建用）
+- `tests/`：`*.test.mjs` 单测；`npm test` 按 `package.json` 跑登记的测试文件，再执行 `check:pages`
+- `docs/`：运维文档；入口为 `data-update-guide.md` 与 `data-update-runbook.md`
+- `researchoutput/`：研究笔记与历史产出（框架、学习记录、宏观日报/周报），不参与站点构建
+
+## 架构
+
+总览汇总六个变量页。发布从私有源码仓经 `npm run publish` 镜像到公开 Pages 仓。
+
+```mermaid
+flowchart TB
+  subgraph pages ["页面"]
+    overview[总览]
+    overview --- growth[增长]
+    overview --- inflation[通胀]
+    overview --- monetary[货币政策]
+    overview --- fiscal["财政 / 供给"]
+    overview --- liquidity["流动性 / 杠杆"]
+    overview --- dollar[全球美元]
+  end
+  subgraph release ["发布"]
+    src[私有源码仓] --> publish["npm run publish"] --> site[公开 Pages 仓]
+  end
+```
 
 ## 迁移说明
 
