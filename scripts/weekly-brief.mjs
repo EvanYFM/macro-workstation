@@ -262,6 +262,7 @@ export function buildWeeklyBrief({ current, previous, external = null, verdictRe
     stageViews: current?.stageViews ?? null,
     pmiDetail: current?.chinaMacro?.pmiDetail ?? null,
     quarterTally: quarterTally(verdictReview, asOf),
+    recall: recallPreviousJudgement({ prevBrief: previous?.weeklyBrief ?? previous?.snapshot?.weeklyBrief, current }),
     // 美国流动性与 RMP 触发条件（观察层，不进六维评分）
     usLiquidity: (() => {
       const items = current?.indicators ?? [];
@@ -295,6 +296,118 @@ function mdTable(headers, rows) {
   const sep = `|${headers.map(() => "---").join("|")}|`;
   const body = rows.map((r) => `| ${r.join(" | ")} |`).join("\n");
   return `${head}\n${sep}\n${body}`;
+}
+
+/**
+ * 上期判断回收：把上一期的核心判断原文取出来，与本期读数对照。
+ *
+ * 只做「能机械核对」的判定，不做语义推断：
+ *   - 上期句子里出现方向词（上行/下行/上涨/下跌/走弱/走强）且能映射到站内指标 → 判延续或反转
+ *   - 映射不到、或本期读数没更新 → 明确写「无法自动判定」
+ * 这与方法论里的警告一致：不能把「页面刷新了」读成「多了一条证据」。
+ */
+const RECALL_MAP = [
+  { tag: "利率", ids: ["ust2", "ust10"], label: "美债 2Y/10Y" },
+  { tag: "黄金", ids: ["gold"], label: "黄金" },
+  { tag: "白银", ids: ["silver"], label: "白银" },
+  { tag: "美元", ids: ["dxy"], label: "DXY" },
+  { tag: "DXY", ids: ["dxy"], label: "DXY" },
+  { tag: "原油", ids: ["brent"], label: "Brent" },
+  { tag: "PMI", ids: ["cnPmiMfg"], label: "中国官方 PMI" },
+  { tag: "工业", ids: ["cnIndustry"], label: "中国工业增加值" },
+  { tag: "消费", ids: ["cnRetail"], label: "中国社零" },
+  { tag: "CPI", ids: ["cpi"], label: "美国 CPI" },
+  { tag: "PCE", ids: ["pce"], label: "美国 PCE" },
+];
+
+const UP_WORDS = /上行|上涨|走强|走高|反弹|涨/;
+const DOWN_WORDS = /下行|下跌|走弱|走低|回落|跌/;
+
+const NEGATION = /不能|并非|不是|不宜|未发布|未公布|无法|难以|缺少/;
+
+function directionWord(text) {
+  // 否定语境里的方向词不算方向。例：「不能据此说同比回落」里的「回落」是否定用法，
+  // 若照字面判为看空，会把「拒绝推断」误读成「看空判断」，进而产出一个假的反转。
+  if (NEGATION.test(text)) return 0;
+  // 先看是否明确「上行/下行」这类成对表述，避免「跌」与「回落」重复计数
+  if (UP_WORDS.test(text) && !DOWN_WORDS.test(text)) return 1;
+  if (DOWN_WORDS.test(text) && !UP_WORDS.test(text)) return -1;
+  return 0;
+}
+
+export function recallPreviousJudgement({ prevBrief, current }) {
+  if (!prevBrief?.core?.length) return null;
+  // 指标散落在四个地方：顶层 indicators、marketGroups、中国宏观、宏观脉冲。
+  // 只查 indicators 会把 DXY、黄金、CPI 全判成「缺失」（实际是查错了地方）。
+  const pools = [
+    current?.indicators ?? [],
+    (current?.marketGroups ?? []).flatMap((g) => g.instruments ?? []),
+    current?.chinaMacro?.metrics ?? [],
+    (current?.macroPulse ?? []).flatMap((g) => g.metrics ?? []),
+  ];
+  const find = (id) => pools.map((pool) => pool.find((x) => x.id === id)).find(Boolean);
+
+  const rows = prevBrief.core.map((text) => {
+    const hit = RECALL_MAP.find((m) => text.includes(m.tag));
+    if (!hit) {
+      return { text, target: null, now: null, verdict: "无法自动判定", reason: "上期句子没有可映射到站内指标的变量" };
+    }
+    const got = hit.ids.map((id) => find(id)).filter(Boolean);
+    if (!got.length) {
+      return { text, target: hit.label, now: null, verdict: "无法自动判定", reason: "本期该指标缺失" };
+    }
+    const prevDir = directionWord(text);
+    if (prevDir === 0) {
+      return {
+        text, target: hit.label,
+        now: got.map((x) => `${x.name ?? x.id} ${x.displayValue}`).join("、"),
+        verdict: "无法自动判定",
+        reason: "上期句子未含明确方向词（或同时出现涨跌），只列本期读数",
+      };
+    }
+    // 本期方向：用 pctChange（价格类）或 change 符号（利率类）
+    const dirs = got.map((x) => {
+      const pct = Number(x.pctChange);
+      if (Number.isFinite(pct) && pct !== 0) return Math.sign(pct);
+      const ch = String(x.change ?? "");
+      const m = ch.match(/-?\d+(\.\d+)?/);
+      if (m) {
+        const v = Number(m[0]);
+        if (v !== 0) return Math.sign(v);
+      }
+      return 0;
+    });
+    const nowDir = dirs.find((d) => d !== 0) ?? 0;
+    if (nowDir === 0) {
+      return {
+        text, target: hit.label,
+        now: got.map((x) => `${x.name ?? x.id} ${x.displayValue}`).join("、"),
+        // 上期自己就说「分化 / 持平」，本期也没动 —— 这是「未变化」，不是「判不出来」
+        verdict: prevDir === 0 ? "持平" : "无法自动判定",
+        reason: prevDir === 0 ? "上期即无明确方向，本期读数未变" : "本期读数与上期持平，方向未确认",
+      };
+    }
+    return {
+      text,
+      target: hit.label,
+      now: got.map((x) => `${x.name ?? x.id} ${x.displayValue}（${x.change}）`).join("、"),
+      verdict: nowDir === prevDir ? "延续" : "反转",
+      reason: nowDir === prevDir ? "本期方向与上期一致" : "本期方向与上期相反",
+    };
+  });
+
+  return {
+    previousAsOf: prevBrief.asOf ?? null,
+    generatedAt: prevBrief.generatedAt ?? null,
+    rows,
+    summary: {
+      total: rows.length,
+      continued: rows.filter((r) => r.verdict === "延续").length,
+      reversed: rows.filter((r) => r.verdict === "反转").length,
+      flat: rows.filter((r) => r.verdict === "持平").length,
+      undetermined: rows.filter((r) => r.verdict === "无法自动判定").length,
+    },
+  };
 }
 
 /** 渲染为 Markdown（用于存档与阅读） */
@@ -433,6 +546,33 @@ export function renderWeeklyMarkdown(brief) {
     L.push("失效条件（反证阈值）：" + brief.invalidation.map((r) => `${r.name} ${r.operator}${r.threshold}${r.unit || ""}`).join("；") + "。");
   }
   L.push("");
+
+  if (brief.recall) {
+    L.push("## 6b. 上期判断回收");
+    L.push("");
+    const rs = brief.recall.summary;
+    L.push(`上期（${brief.recall.previousAsOf ?? "—"}）共 ${rs.total} 条核心判断：` +
+      `延续 ${rs.continued}、反转 ${rs.reversed}、持平 ${rs.flat}、无法自动判定 ${rs.undetermined}。`);
+    if (rs.continued === 0 && rs.reversed === 0) {
+      L.push("");
+      L.push("**诊断**：本期没有任何一条判断可被判定为延续或反转。这说明上期判断的表述是「描述当期状态」，" +
+        "不是「可验证的假设」——它没有方向、没有验证条件，因此无法回收。要真正做判断回收，" +
+        "需要先有带验证条件的假设层（见 docs/ 中的协同方法论评估）。");
+    }
+    L.push("");
+    L.push(mdTable(
+      ["上期判断", "本期读数", "判定", "说明"],
+      brief.recall.rows.map((r) => [
+        r.text.length > 60 ? r.text.slice(0, 60) + "…" : r.text,
+        r.now ?? "—",
+        r.verdict,
+        r.reason,
+      ])
+    ));
+    L.push("");
+    L.push("说明：只核对能机械映射到站内指标的方向词；映射不到的一律标「无法自动判定」，不做事后合理化。");
+    L.push("");
+  }
 
   L.push("## 7. 数据健康与缺口");
   L.push("");

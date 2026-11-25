@@ -2143,6 +2143,20 @@ function renderWeekly(){
       return '<li><b>' + esc(e.name) + '</b> · ' + esc(e.time.slice(0,10)) + '（' + (e.basis === 'official' ? '官方日程' : '按节奏推算') + '）</li>';
     }).join('') : '<li>事件日历待补充</li>') + '</ul>' +
     (b.invalidation.length ? '<p class="wk-note">失效条件：' + b.invalidation.map(function(r){ return esc(r.name + ' ' + r.operator + r.threshold + (r.unit || '')); }).join('；') + '</p>' : '') + '</div>';
+  if (b.recall && b.recall.rows.length) {
+    var rs = b.recall.summary;
+    h += '<div class="da-sec"><h3>上期判断回收</h3>' +
+      '<p class="wk-note">上期（' + esc(b.recall.previousAsOf || '—') + '）共 ' + rs.total + ' 条：延续 ' + rs.continued +
+      '、反转 ' + rs.reversed + '、持平 ' + (rs.flat || 0) + '、无法自动判定 ' + rs.undetermined + '</p>' +
+      weeklyTable(['上期判断','本期读数','判定','说明'], b.recall.rows.map(function(r){
+        return [r.text.length > 46 ? r.text.slice(0,46) + '…' : r.text, r.now || '—', r.verdict, r.reason];
+      })) +
+      (rs.continued === 0 && rs.reversed === 0
+        ? '<p class="vr-warn">本期没有任何一条判断可判为延续或反转：上期表述是「描述当期状态」而非「可验证假设」——' +
+          '它没有方向、没有验证条件，因此无法回收。要做真正的判断回收，需先有带验证条件的假设层。</p>'
+        : '') +
+      '<p class="wk-note">只核对能机械映射到站内指标的方向词，映射不到一律标「无法自动判定」，不做事后合理化。</p></div>';
+  }
   h += '<div class="da-sec da-note"><h3>数据健康与缺口</h3><ul>';
   if (b.health) h += '<li>数据健康：' + Object.entries(b.health).map(function(kv){ return kv[0] + ' ' + kv[1]; }).join(' / ') + '</li>';
   if (b.notWired.length) h += '<li>本期未接入或失败：' + esc(b.notWired.join('、')) + '</li>';

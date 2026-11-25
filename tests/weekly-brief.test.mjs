@@ -96,3 +96,21 @@ test('missing verdict review yields null tally instead of zeros', () => {
   const b = buildWeeklyBrief({ current: snap('2026-11-15'), previous: null });
   assert.equal(b.quarterTally, null);
 });
+
+test('negated direction words are not treated as calls', async () => {
+  const { recallPreviousJudgement } = await import('../scripts/weekly-brief.mjs');
+  const prevBrief = { asOf: '2026-11-08', core: ['CPI 同比未发布，不能据此说同比回落'] };
+  const cur = { indicators: [{ id: 'cpi', name: 'CPI', displayValue: '3.7%', change: '月环比 0.35%', pctChange: 0.35 }], marketGroups: [], chinaMacro: { metrics: [] }, macroPulse: [] };
+  const r = recallPreviousJudgement({ prevBrief, current: cur });
+  assert.equal(r.rows[0].verdict, '无法自动判定');
+});
+
+test('direction continuation and reversal are distinguished', async () => {
+  const { recallPreviousJudgement } = await import('../scripts/weekly-brief.mjs');
+  const mk = (pct) => ({ indicators: [{ id: 'gold', name: '黄金', displayValue: 'x', change: '+1', pctChange: pct }], marketGroups: [], chinaMacro: { metrics: [] }, macroPulse: [] });
+  const prev = { asOf: '2026-11-08', core: ['黄金下跌 -26.00'] };
+  const cont = recallPreviousJudgement({ prevBrief: prev, current: mk(-1.5) });
+  const rev = recallPreviousJudgement({ prevBrief: prev, current: mk(1.5) });
+  assert.equal(cont.rows[0].verdict, '延续');
+  assert.equal(rev.rows[0].verdict, '反转');
+});
