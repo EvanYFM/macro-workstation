@@ -276,3 +276,7 @@
     因为远端历史已被前几次 API 推送 squash 改写。
   - 09-20 那批**已推送**：本地 `20c129a`→`153c444`，远端经 REST Git Data API 落地为
     单 commit `7fb278a0`（tree `75efaf65` 与本地一致），后追加文档提交至 `8a670e0`。
+
+## 数据更新任务书
+
+[观澜周更、到期检查与断点交接](docs/tasks/macro-data-update.md)
