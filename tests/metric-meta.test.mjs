@@ -42,3 +42,16 @@ test('meta does not declare ids that no longer exist (stale entries)', () => {
   // 允许少量（当期缺失），但不超过 5 个，否则说明 id 写错了
   assert.ok(orphan.length <= 5, `meta 中可能有拼错的 id：${orphan.join(',')}`);
 });
+
+test('credit ladder is complete: BBB -> BB -> B -> CCC plus effective yield', () => {
+  const live = new Set(allMetrics.map((x) => x.id));
+  for (const id of ['bbbOas', 'hyBB', 'hyB', 'cccOas', 'hyEy']) {
+    assert.ok(live.has(id), `信用阶梯缺档：${id}`);
+  }
+  // 阶梯必须单调递增（BBB 最窄、CCC 最宽），否则说明取错了序列
+  const val = (id) => Number(allMetrics.find((x) => x.id === id)?.value);
+  const seq = ['bbbOas', 'hyBB', 'hyB', 'cccOas'].map(val);
+  for (let i = 1; i < seq.length; i++) {
+    assert.ok(seq[i] > seq[i - 1], `信用阶梯未单调递增：${seq.join(' → ')}`);
+  }
+});

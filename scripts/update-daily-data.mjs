@@ -670,6 +670,8 @@ const fredIds = [
   "DFEDTARU", "IRSTCI01JPM156N", "IRSTCI01CAM156N",
   // 高盛三大指数的免费等价物（只观察，不进 scorecard）
   "NFCI", "NFCIRISK", "NFCICREDIT", "WEI",
+  // 信用阶梯补全：BB / B 两档 + HY 有效收益率（日度）
+  "BAMLH0A1HYBB", "BAMLH0A2HYB", "BAMLH0A0HYM2EY",
 ];
 // Per-series tolerance: one unreachable series must not wipe out the whole
 // FRED batch (the old all-or-nothing Promise.all turned a single timeout into
@@ -904,6 +906,48 @@ snapshot.crossAssetRelations = [
         lagDays: Number.isFinite(lagDays) ? Math.round(lagDays) : null,
       };
     }
+  }
+}
+
+// 信用阶梯补全：BB / B 两档 + HY 有效收益率
+//   阶梯意义：BBB → BB → B → CCC，看压力停在哪一档。
+//   若只有 CCC 走阔而 BB 未动，多为个别事件；若 BB 同步走阔，才更像系统性重定价。
+{
+  const creditLadder = [
+    { id: "hyBB", name: "HY · BB 档 OAS", fredId: "BAMLH0A1HYBB", rank: 2 },
+    { id: "hyB", name: "HY · B 档 OAS", fredId: "BAMLH0A2HYB", rank: 3 },
+  ];
+  for (const spec of creditLadder) {
+    const row = fredResults.get(spec.fredId);
+    if (!row || !Number.isFinite(row.value)) { console.warn(`${spec.fredId} unavailable; skipped`); continue; }
+    const idx = snapshot.indicators.findIndex((x) => x.id === spec.id);
+    const item = {
+      id: spec.id, name: spec.name, symbol: spec.fredId,
+      value: row.value,
+      displayValue: `${row.value.toFixed(2)}%`,
+      previous: Number.isFinite(row.previous) ? row.previous : null,
+      change: Number.isFinite(row.previous) ? `${row.value > row.previous ? "+" : ""}${Math.round((row.value - row.previous) * 100)}bp` : "—",
+      dataDate: String(row.date ?? ""), status: "fresh",
+      source: sources.fred(spec.fredId),
+      interpretation: `信用阶梯第 ${spec.rank} 档。与相邻档位一起读：单档走阔多为个别事件，多档同步走阔才是系统性重定价。`,
+    };
+    if (idx >= 0) snapshot.indicators[idx] = item;
+    else snapshot.indicators.push(item);
+  }
+  const ey = fredResults.get("BAMLH0A0HYM2EY");
+  if (ey && Number.isFinite(ey.value)) {
+    const idx = snapshot.indicators.findIndex((x) => x.id === "hyEy");
+    const item = {
+      id: "hyEy", name: "HY 有效收益率", symbol: "BAMLH0A0HYM2EY",
+      value: ey.value, displayValue: `${ey.value.toFixed(2)}%`,
+      previous: Number.isFinite(ey.previous) ? ey.previous : null,
+      change: Number.isFinite(ey.previous) ? `${ey.value > ey.previous ? "+" : ""}${Math.round((ey.value - ey.previous) * 100)}bp` : "—",
+      dataDate: String(ey.date ?? ""), status: "fresh",
+      source: sources.fred("BAMLH0A0HYM2EY"),
+      interpretation: "高收益债的到期收益率（不是价差），代表企业实际融资成本。与 OAS 的差别是它把无风险利率也算进去了：OAS 收窄但收益率上升，说明是无风险利率在推高融资成本。",
+    };
+    if (idx >= 0) snapshot.indicators[idx] = item;
+    else snapshot.indicators.push(item);
   }
 }
 
@@ -1170,7 +1214,22 @@ frameworkById.get("pricing").currentExample = `美股科技偏强、商品内部
 frameworkById.get("pricing").assetImpact = `美股科技相对占优；实际利率${realYieldDirection}，商品与长久期资产仍需分别验证驱动。`;
 frameworkById.get("policy").currentExample = `SOFR-IORB ${indicatorMap.get("sofrIorb").displayValue}、ON RRP ${indicatorMap.get("rrp").displayValue}；周频准备金与 TGA 尚未更新。`;
 frameworkById.get("policy").assetImpact = `资金价格仍顺畅、信用${creditState}，但 MOVE ${moveState}且利率约束${ratesConstraint}，不支持把当前行情定义为流动性宽松驱动。`;
-frameworkById.get("credit").currentExample = `CCC OAS ${indicatorMap.get("cccOas").change}、BBB OAS ${indicatorMap.get("bbbOas").change}、CCC-BBB ${indicatorMap.get("cccBbbOas").change}；分层扩大不等于系统性流动性收缩。` +
+frameworkById.get("credit").currentExample = (() => {
+  const ladder = [
+    ["BBB", indicatorMap.get("bbbOas")],
+    ["BB", indicatorMap.get("hyBB")],
+    ["B", indicatorMap.get("hyB")],
+    ["CCC", indicatorMap.get("cccOas")],
+  ].filter(([, x]) => x);
+  const text = ladder.map(([k, x]) => `${k} ${x.displayValue}`).join(" → ");
+  const widening = ladder.filter(([, x]) => /^\+/.test(String(x.change ?? ""))).length;
+  const verdict = widening === 0
+    ? "四档均未走阔，信用条件本期稳定。"
+    : widening >= 3
+      ? "多档同步走阔，更像系统性重定价。"
+      : `局部走阔（${widening}/${ladder.length} 档），先按个别事件处理。`;
+  return `信用阶梯 ${text}（${widening}/${ladder.length} 档本期走阔）；${verdict}`;
+})() + ` CCC-BBB 分层 ${indicatorMap.get("cccBbbOas").change}；分层扩大不等于系统性流动性收缩。` +
   (indicatorMap.get("nfci")
     ? ` 金融条件 NFCI ${indicatorMap.get("nfci").displayValue}（${indicatorMap.get("nfci").change}，负值=宽松，观察项不进评分）` +
       (indicatorMap.get("nfci").components ? `，其中风险 ${indicatorMap.get("nfci").components.risk}、信用 ${indicatorMap.get("nfci").components.credit}` : "") + "。"

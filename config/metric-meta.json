@@ -307,6 +307,21 @@
       "timing": "coincident",
       "freq": "月",
       "layer": "growth"
+    },
+    "hyBB": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "credit"
+    },
+    "hyB": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "credit"
+    },
+    "hyEy": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "credit"
     }
   }
 }
