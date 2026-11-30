@@ -24,7 +24,7 @@
 
 - `scripts/` 数据管线（update-daily / update-low-frequency / build-static / ci-check-pages / publish-pages / futu-quote / snapshot-health）；`public/data/` 数据产物（latest.json + history/ 归档）；`garden/index.html` 前端源（单文件）；`docs/` 运维文档；`config/` 密钥与源注册（fred_api_key.txt 等已 gitignore）。
 - 双仓架构：本仓为唯一真相源，公开仓只含构建产物、禁止直接修改。
-- `tests/` 单测（`npm test`，当前 153 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
+- `tests/` 单测（`npm test`，当前 162 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
   `snapshot-text` / `event-calendar` / `snapshot-report` / `aggregate-trends` / `scorecard` / `basis-gap` / `boc-rates`。
 
 ## 当前状态
