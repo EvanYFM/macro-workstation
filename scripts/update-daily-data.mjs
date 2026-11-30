@@ -1722,6 +1722,54 @@ try {
   console.warn(`Lab directions unavailable: ${error.message}`);
 }
 
+// 判断卡：供美股站（同域 evanyfm.github.io）fetch 引用，是两站协同的唯一接口。
+// 只放「已经发布的判断与读数」，不放预测；字段尽量扁平，便于另一站直接渲染。
+try {
+  const pickItems = (ids) => ids.map((id) => {
+    const pools = [
+      ...(snapshot.indicators ?? []),
+      ...(snapshot.marketGroups ?? []).flatMap((g) => g.instruments ?? []),
+      ...(snapshot.chinaMacro?.metrics ?? []),
+    ];
+    const x = pools.find((y) => y.id === id);
+    return x ? { name: x.name ?? id, value: x.displayValue, change: x.change ?? null, dataDate: x.dataDate ?? null } : null;
+  }).filter(Boolean);
+
+  // 下周验证点：取官方日程，仅保留未来 14 天
+  const nowMs = Date.parse(snapshot.asOf ?? "");
+  const nextCheck = (snapshot.events ?? [])
+    .filter((e) => e.basis === "official" && Date.parse(e.time) >= nowMs)
+    .slice(0, 8)
+    .map((e) => ({ date: String(e.time).slice(0, 10), time: e.time, name: e.name }));
+
+  snapshot.judgmentCard = {
+    schemaVersion: 1,
+    period: String(snapshot.asOf).slice(0, 10),
+    generatedAt: snapshot.asOf,
+    dataAsOf: String(snapshot.asOf).slice(0, 10),
+    lens: "先看流动性水位，再看信用传导，最后看资产定价。",
+    layers: [
+      { key: "liquidity", label: "流动性水位", items: pickItems(["reserves", "rrp", "sofrIorb", "tga"]) },
+      { key: "credit", label: "信用传导", items: pickItems(["hy", "hyBB", "hyB", "cccOas", "cccBbbOas"]) },
+      { key: "pricing", label: "资产定价", items: pickItems(["tips10", "ust2", "dxy", "gold"]) },
+    ],
+    judgements: (snapshot.weeklyBrief?.core ?? []).slice(0, 4),
+    hypotheses: (snapshot.hypotheses?.items ?? [])
+      .filter((h) => h.status !== "draft")
+      .map((h) => ({ id: h.id, claim: h.claim, status: h.status, reason: h.reason })),
+    nextCheck,
+    invalidations: (snapshot.validationRules ?? []).map((r) => ({
+      name: r.name, threshold: `${r.operator}${r.threshold}${r.unit ?? ""}`, status: r.status ?? null,
+    })),
+    watchOnly: pickItems(["nfci", "wei"]),
+    sourceUrl: "https://evanyfm.github.io/macro-workstation-site/#overview",
+    // 明确告诉消费方：数据有截止日，晚于该日的市场动作不属于这份卡
+    validityNote: `本卡反映 ${String(snapshot.asOf).slice(0, 10)} 及之前已发布的读数；晚于该日的价格变化不由本卡解释。`,
+  };
+} catch (error) {
+  console.warn(`Judgment card unavailable: ${error.message}`);
+}
+
 // 周报：与「上一期可比快照」逐项对比后生成，正文只描述已发布读数
 try {
   const histDir = new URL('../public/data/history/', import.meta.url);
@@ -1774,6 +1822,11 @@ try {
 }
 
 await writeFile(snapshotUrl, JSON.stringify(snapshot, null, 2) + "\n", "utf8");
+// 判断卡单独落盘：美股站只读这一个文件，不必解析整个 latest.json
+if (snapshot.judgmentCard) {
+  await writeFile(new URL("../public/data/judgment-card.json", import.meta.url),
+    JSON.stringify(snapshot.judgmentCard, null, 2) + "\n", "utf8");
+}
 console.log(`Updated ${snapshot.marketGroups.flatMap((group) => group.instruments).length} daily market instruments at ${snapshot.asOf}`);
 
 
