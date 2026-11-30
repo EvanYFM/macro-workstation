@@ -2143,6 +2143,20 @@ function renderWeekly(){
       return '<li><b>' + esc(e.name) + '</b> · ' + esc(e.time.slice(0,10)) + '（' + (e.basis === 'official' ? '官方日程' : '按节奏推算') + '）</li>';
     }).join('') : '<li>事件日历待补充</li>') + '</ul>' +
     (b.invalidation.length ? '<p class="wk-note">失效条件：' + b.invalidation.map(function(r){ return esc(r.name + ' ' + r.operator + r.threshold + (r.unit || '')); }).join('；') + '</p>' : '') + '</div>';
+  if (S.hypotheses) {
+    var hy = S.hypotheses;
+    h += '<div class="da-sec"><h3>假设层：可证伪的判断</h3>' +
+      '<p class="wk-note">' + esc(hy.narrative || '') + '</p>';
+    if (hy.items && hy.items.length) {
+      h += weeklyTable(['假设','状态','说明'], hy.items.map(function(x){
+        var label = {draft:'草稿',pending:'待定',verified:'已验证',falsified:'已证伪',expired:'超期',unevaluable:'无法求值'}[x.status] || x.status;
+        return [x.claim || x.id, label, x.reason || '—'];
+      }));
+    }
+    h += '<p class="wk-note">假设由人写、由管线机械求值：判据是 metric + 运算符 + 阈值，不解析自然语言。' +
+      '机器派生的判断无法被机器证伪，所以这一层必须人工维护（config/weekly-hypotheses.json）。</p></div>';
+  }
+
   if (b.recall && b.recall.rows.length) {
     var rs = b.recall.summary;
     h += '<div class="da-sec"><h3>上期判断回收</h3>' +

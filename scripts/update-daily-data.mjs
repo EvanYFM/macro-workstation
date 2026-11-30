@@ -15,6 +15,7 @@ import { buildPmiDerived, pmiNarrative } from "./cn-pmi-detail.mjs";
 import { buildWeeklyBrief, renderWeeklyMarkdown } from "./weekly-brief.mjs";
 import { buildLabDirections } from "./asset-direction-lab.mjs";
 import { buildRmpTrigger } from "./rmp-trigger.mjs";
+import { evaluateHypotheses, hypothesesNarrative } from "./hypotheses.mjs";
 import { quoteSessionDate } from "./quote-date.mjs";
 import { readFile, writeFile, readdir, mkdir } from "node:fs/promises";
 import { execFile } from "node:child_process";
@@ -1566,6 +1567,32 @@ if (labelDrift.length) {
   updateWarnings.push(...labelDrift.map((row) => `source label drift: ${row.id} label says ${row.labelDate} but dataDate is ${row.dataDate} (${row.gapDays}d)`));
   for (const row of labelDrift) console.warn(`Source label drift: ${row.id} — label ${row.labelDate}, dataDate ${row.dataDate} (${row.gapDays}d gap)`);
 }
+// 假设层求值：人工写的可证伪假设 vs 站内指标
+try {
+  const hypCfg = JSON.parse(await readFile(new URL('../config/weekly-hypotheses.json', import.meta.url), 'utf8'));
+  const hypHistDir = new URL('../public/data/history/', import.meta.url);
+  const hypFiles = (await readdir(hypHistDir)).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+  const hypCache = new Map();
+  const loadHyp = async (f) => {
+    if (!hypCache.has(f)) hypCache.set(f, JSON.parse(await readFile(new URL(f, hypHistDir), 'utf8')));
+    return hypCache.get(f);
+  };
+  // 每条假设的基准 = 「创建日之后的第一份快照」，固定不变，避免滑动基准
+  const findBaseline = (createdAt) => {
+    const d = String(createdAt ?? "").slice(0, 10);
+    if (!d) return null;
+    const f = hypFiles.find((x) => x.slice(0, 10) >= d);
+    return f ? hypCache.get(f) ?? null : null;
+  };
+  // 预热缓存（同步返回需要先加载）
+  for (const f of hypFiles) await loadHyp(f);
+  const hypResult = evaluateHypotheses({ config: hypCfg, current: snapshot, findBaseline });
+  hypResult.narrative = hypothesesNarrative(hypResult);
+  snapshot.hypotheses = hypResult;
+} catch (error) {
+  console.warn(`Hypotheses unavailable: ${error.message}`);
+}
+
 // 资产方向实验分支 v2（宏观水平分位 / 均值回归）：只用于对比，不进 scorecard
 try {
   const labHistDir = new URL('../public/data/history/', import.meta.url);

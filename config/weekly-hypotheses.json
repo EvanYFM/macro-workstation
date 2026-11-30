@@ -1,0 +1,43 @@
+{
+  "notes": "人工假设层。每周日由人写 1-2 条「可被证伪」的假设；管线用站内指标机械求值，自动判「已验证 / 已证伪 / 待定 / 超期」。写的是「什么情况算我对、什么情况算我错」，不是行情预测。status=draft 的条目不参与求值。",
+  "schema": {
+    "id": "h-YYYY-MM-DD-NN",
+    "period": "写入日期（周报期）",
+    "claim": "假设本身，一句话",
+    "verify": "人读的验证条件",
+    "falsify": "人读的证伪条件",
+    "checks": {
+      "verifyAll": "全部满足才算验证通过；每项 { metric, op, value, note }",
+      "falsifyAny": "任一满足即证伪"
+    },
+    "horizonDays": "有效期（自然日）",
+    "status": "draft | open | verified | falsified | expired"
+  },
+  "metricIds": {
+    "说明": "metric 只能用站内已有的 id，否则该条判「无法求值」",
+    "可用": ["ust2", "ust10", "tips10", "breakeven10", "hy", "cccOas", "bbbOas", "cccBbbOas", "dxy", "gold", "silver", "brent", "sp500", "ndx", "soxx", "vix", "move", "walcl", "reserves", "tga", "rrp", "sofrIorb", "nfci", "wei", "cnPmiMfg", "cnIndustry", "cnRetail", "cnFai", "cnCpi", "cnPpi", "cnDr007", "eiaCrude", "scfis"],
+    "op": ["delta>", "delta>=", "delta<", "delta<=", "level>", "level<", "level>=", "level<="]
+  },
+  "hypotheses": [
+    {
+      "id": "h-draft-001",
+      "period": "2026-12-01",
+      "claim": "示例（未启用）：若通胀压力缓和且增长未失速，利率下行应带来信用利差同步收窄",
+      "verify": "2Y 较基准下行 ≥10bp，且 HY OAS 未走阔超过 15bp",
+      "falsify": "HY OAS 走阔 >30bp，或 2Y 上行 >20bp",
+      "checks": {
+        "verifyAll": [
+          { "metric": "ust2", "op": "delta<=", "value": -0.10, "note": "2Y 下行至少 10bp" },
+          { "metric": "hy", "op": "delta<=", "value": 0.15, "note": "HY 走阔不超过 15bp" }
+        ],
+        "falsifyAny": [
+          { "metric": "hy", "op": "delta>", "value": 0.30, "note": "HY 走阔超过 30bp" },
+          { "metric": "ust2", "op": "delta>", "value": 0.20, "note": "2Y 上行超过 20bp" }
+        ]
+      },
+      "horizonDays": 28,
+      "status": "draft",
+      "createdAt": "2026-12-01T18:00:00+08:00"
+    }
+  ]
+}
