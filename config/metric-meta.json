@@ -1,0 +1,312 @@
+{
+  "notes": "指标元数据：时序属性（先行/同步/滞后）、更新频率、所属层级。用于数据概览页与按主线排序。分类依据是经济学常识与发布时序，不是统计拟合；未列出的指标默认 timing=unknown、freq=unknown。",
+  "layers": {
+    "liquidity": "第一层 · 流动性水位：钱够不够、贵不贵",
+    "credit": "第二层 · 信用传导：压力有没有扩散",
+    "pricing": "第三层 · 资产定价：市场怎么给风险定价",
+    "china": "中国宏观：独立成层，与六变量并列读",
+    "growth": "实体与增长：确认层，滞后于金融条件"
+  },
+  "metrics": {
+    "walcl": {
+      "timing": "leading",
+      "freq": "周",
+      "layer": "liquidity"
+    },
+    "reserves": {
+      "timing": "leading",
+      "freq": "周",
+      "layer": "liquidity"
+    },
+    "tga": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "liquidity"
+    },
+    "rrp": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "liquidity"
+    },
+    "sofrIorb": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "liquidity"
+    },
+    "proxy": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "liquidity"
+    },
+    "bankCredit": {
+      "timing": "coincident",
+      "freq": "周",
+      "layer": "liquidity"
+    },
+    "hy": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "credit"
+    },
+    "cccOas": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "credit"
+    },
+    "bbbOas": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "credit"
+    },
+    "cccBbbOas": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "credit"
+    },
+    "nfci": {
+      "timing": "leading",
+      "freq": "周",
+      "layer": "credit"
+    },
+    "vix": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "credit"
+    },
+    "move": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "credit"
+    },
+    "tips10": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "breakeven10": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "ust2": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "ust10": {
+      "timing": "coincident",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "ust30": {
+      "timing": "coincident",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "ois1y": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "dxy": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "usdjpy": {
+      "timing": "coincident",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "usdcnh": {
+      "timing": "coincident",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "gold": {
+      "timing": "coincident",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "silver": {
+      "timing": "coincident",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "copper": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "brent": {
+      "timing": "coincident",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "wti": {
+      "timing": "coincident",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "lmeTin": {
+      "timing": "coincident",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "sp500": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "ndx": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "soxx": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "star50": {
+      "timing": "coincident",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "hstech": {
+      "timing": "coincident",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "kospi": {
+      "timing": "coincident",
+      "freq": "日",
+      "layer": "pricing"
+    },
+    "wei": {
+      "timing": "coincident",
+      "freq": "周",
+      "layer": "growth"
+    },
+    "initialClaims4w": {
+      "timing": "leading",
+      "freq": "周",
+      "layer": "growth"
+    },
+    "continuingClaims": {
+      "timing": "lagging",
+      "freq": "周",
+      "layer": "growth"
+    },
+    "nfp": {
+      "timing": "coincident",
+      "freq": "月",
+      "layer": "growth"
+    },
+    "unemployment": {
+      "timing": "lagging",
+      "freq": "月",
+      "layer": "growth"
+    },
+    "cpi": {
+      "timing": "coincident",
+      "freq": "月",
+      "layer": "growth"
+    },
+    "pce": {
+      "timing": "lagging",
+      "freq": "月",
+      "layer": "growth"
+    },
+    "gdpnow": {
+      "timing": "coincident",
+      "freq": "周",
+      "layer": "growth"
+    },
+    "cnGdp": {
+      "timing": "lagging",
+      "freq": "季",
+      "layer": "china"
+    },
+    "cnIndustry": {
+      "timing": "coincident",
+      "freq": "月",
+      "layer": "china"
+    },
+    "cnRetail": {
+      "timing": "coincident",
+      "freq": "月",
+      "layer": "china"
+    },
+    "cnFai": {
+      "timing": "coincident",
+      "freq": "月",
+      "layer": "china"
+    },
+    "cnCpi": {
+      "timing": "coincident",
+      "freq": "月",
+      "layer": "china"
+    },
+    "cnPpi": {
+      "timing": "coincident",
+      "freq": "月",
+      "layer": "china"
+    },
+    "cnPmiMfg": {
+      "timing": "leading",
+      "freq": "月",
+      "layer": "china"
+    },
+    "cnDr007": {
+      "timing": "leading",
+      "freq": "日",
+      "layer": "china"
+    },
+    "eiaCrude": {
+      "timing": "coincident",
+      "freq": "周",
+      "layer": "china"
+    },
+    "scfis": {
+      "timing": "coincident",
+      "freq": "周",
+      "layer": "china"
+    },
+    "realConsumption": {
+      "timing": "coincident",
+      "freq": "月",
+      "layer": "growth"
+    },
+    "mfgSurvey": {
+      "timing": "leading",
+      "freq": "月",
+      "layer": "growth"
+    },
+    "jolts": {
+      "timing": "leading",
+      "freq": "月",
+      "layer": "growth"
+    },
+    "dieselRetail": {
+      "timing": "coincident",
+      "freq": "周",
+      "layer": "growth"
+    },
+    "cpiNowcast": {
+      "timing": "coincident",
+      "freq": "月",
+      "layer": "growth"
+    },
+    "pceNowcast": {
+      "timing": "coincident",
+      "freq": "月",
+      "layer": "growth"
+    },
+    "cpiBreakdown": {
+      "timing": "coincident",
+      "freq": "月",
+      "layer": "growth"
+    }
+  }
+}

@@ -1567,6 +1567,29 @@ if (labelDrift.length) {
   updateWarnings.push(...labelDrift.map((row) => `source label drift: ${row.id} label says ${row.labelDate} but dataDate is ${row.dataDate} (${row.gapDays}d)`));
   for (const row of labelDrift) console.warn(`Source label drift: ${row.id} — label ${row.labelDate}, dataDate ${row.dataDate} (${row.gapDays}d gap)`);
 }
+// 指标元数据（时序属性 / 频率 / 所属层级）：供数据概览页与主线排序使用
+try {
+  const meta = JSON.parse(await readFile(new URL('../config/metric-meta.json', import.meta.url), 'utf8'));
+  snapshot.metricMeta = { layers: meta.layers, metrics: meta.metrics };
+  // 顺手给每个指标打上标签，避免前端反复查表
+  const pools = [
+    ...(snapshot.indicators ?? []),
+    ...(snapshot.marketGroups ?? []).flatMap((g) => g.instruments ?? []),
+    ...(snapshot.chinaMacro?.metrics ?? []),
+    ...(snapshot.macroPulse ?? []).flatMap((g) => g.metrics ?? []),
+  ];
+  for (const item of pools) {
+    const m = meta.metrics?.[item.id];
+    if (m) {
+      item.timing = m.timing;
+      item.freq = m.freq;
+      item.layer = m.layer;
+    }
+  }
+} catch (error) {
+  console.warn(`Metric meta unavailable: ${error.message}`);
+}
+
 // 假设层求值：人工写的可证伪假设 vs 站内指标
 try {
   const hypCfg = JSON.parse(await readFile(new URL('../config/weekly-hypotheses.json', import.meta.url), 'utf8'));

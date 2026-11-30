@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const latest = JSON.parse(await readFile(new URL('../public/data/latest.json', import.meta.url), 'utf8'));
+const meta = JSON.parse(await readFile(new URL('../config/metric-meta.json', import.meta.url), 'utf8'));
+
+const allMetrics = [
+  ...(latest.indicators ?? []),
+  ...(latest.marketGroups ?? []).flatMap((g) => g.instruments ?? []),
+  ...(latest.chinaMacro?.metrics ?? []),
+  ...(latest.macroPulse ?? []).flatMap((g) => g.metrics ?? []),
+];
+
+test('every rendered metric carries a layer and a timing label', () => {
+  const missing = allMetrics.filter((x) => x.id && (!x.layer || !x.timing));
+  assert.equal(missing.length, 0, `未标注：${missing.map((x) => x.id).join(',')}`);
+});
+
+test('layers stay within the declared set', () => {
+  const allowed = new Set(Object.keys(meta.layers));
+  for (const x of allMetrics) {
+    if (!x.layer) continue;
+    assert.ok(allowed.has(x.layer), `${x.id} 的 layer=${x.layer} 未在 layers 中声明`);
+  }
+});
+
+test('timing labels are one of leading / coincident / lagging', () => {
+  const ok = new Set(['leading', 'coincident', 'lagging']);
+  for (const x of allMetrics) {
+    if (!x.timing) continue;
+    assert.ok(ok.has(x.timing), `${x.id} 的 timing=${x.timing} 非法`);
+  }
+});
+
+test('meta does not declare ids that no longer exist (stale entries)', () => {
+  // 允许 meta 比快照多（某些指标可能当期缺失），但不允许写成拼写错误后无人发现：
+  // 这里只检查 meta 里的 id 是否至少出现在快照或 chinaMacro/macroPulse 的任一容器
+  const live = new Set(allMetrics.map((x) => x.id));
+  const declared = Object.keys(meta.metrics);
+  const orphan = declared.filter((id) => !live.has(id));
+  // 允许少量（当期缺失），但不超过 5 个，否则说明 id 写错了
+  assert.ok(orphan.length <= 5, `meta 中可能有拼错的 id：${orphan.join(',')}`);
+});

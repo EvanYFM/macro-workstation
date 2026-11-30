@@ -418,6 +418,18 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 @media(max-width:900px){.vr-ba-row{grid-template-columns:1fr 1fr 1fr}.vr-ba-row.vr-th{display:none}}
 
 .wk-quarter{margin-top:12px;padding:8px 10px;border-left:2px solid var(--line-strong);background:var(--paper-warm)}
+/* 研究主线 */
+.lens{margin-top:16px;padding:14px 16px;border-left:2px solid var(--cinnabar);background:var(--paper-warm)}
+.lens-head{font-size:10.5px;letter-spacing:.2em;color:var(--gray)}
+.lens-line{font-family:var(--serif);font-size:15px;margin-top:6px}
+.lens-steps{margin-top:10px;display:flex;flex-direction:column;gap:5px}
+.lens-step{display:grid;grid-template-columns:20px 88px minmax(0,1fr);gap:10px;align-items:baseline;font-size:12px}
+.lens-no{font-family:var(--serif);color:var(--cinnabar);font-size:11px}
+.lens-name{color:var(--gray);letter-spacing:.06em}
+.lens-val{color:var(--charcoal);font-variant-numeric:tabular-nums}
+.lens-note{font-size:11px;color:var(--gray);margin-top:9px;line-height:1.8}
+@media(max-width:900px){.lens-step{grid-template-columns:20px minmax(0,1fr);gap:4px}.lens-val{grid-column:2}}
+
 /* 观察项 */
 .obs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:10px}
 .obs-item{padding:12px 0;border-top:1px solid var(--line)}
@@ -996,6 +1008,7 @@ VAR_DEFS.forEach(function(v){
 /* ---------- 标签页 ---------- */
 var TABS = [{id:'overview', label:'\u516d\u53d8\u91cf\u603b\u89c8'}]
   .concat(VAR_DEFS.map(function(v){ return {id:v.id, label:v.name.replace(' / ','/').replace(' /','/')}; }))
+  .concat([{id:'data', label:'\u6570\u636e'}])
   .concat([{id:'weekly', label:'\u5468\u62a5'}])
   .concat([{id:'china', label:'\u4e2d\u56fd'}])   // 中国宏观独立成页：它同时影响增长/通胀/货币/财政，塞进六变量会重现跨维度借分
   .concat([{id:'review', label:'\u5386\u53f2\u590d\u76d8'}]);
@@ -1301,6 +1314,7 @@ function renderHealthBox(){
 function renderOverview(){
   var h = '<div class="view on" id="view-overview">';
   h += renderWeeklyBanner();
+  h += renderResearchLens();
   /* 1. 主论断盒 */
   h += '<section class="thesis rv">';
   h += '<div class="view-intro"><h1>六变量研究总览</h1></div>';
@@ -2019,6 +2033,74 @@ function renderStageViews(scope){
   h += '</section>';
   return h;
 }
+/* ---------- 主线（RESEARCH LENS）：先看流动性，再看信用，最后看定价 ---------- */
+function renderResearchLens(){
+  var items = [];
+  var pools = (S.indicators||[]).concat((S.marketGroups||[]).reduce(function(a,g){return a.concat(g.instruments||[]);},[]))
+    .concat((S.chinaMacro&&S.chinaMacro.metrics)||[]);
+  function pick(ids){ for(var i=0;i<ids.length;i++){ var x=pools.filter(function(y){return y.id===ids[i];})[0]; if(x) return x; } return null; }
+  var liq = [['reserves','准备金'],['rrp','ON RRP'],['sofrIorb','SOFR-IORB']];
+  var crd = [['hy','HY OAS'],['cccBbbOas','CCC-BBB']];
+  var prc = [['tips10','10Y TIPS'],['dxy','DXY'],['gold','黄金']];
+  function line(defs){
+    return defs.map(function(d){ var x=pick([d[0]]); return x ? d[1]+' '+x.displayValue : null; })
+      .filter(Boolean).join('　');
+  }
+  return '<div class="lens"><div class="lens-head">研究主线</div>' +
+    '<p class="lens-line">先看流动性水位，再看信用传导，最后看资产定价。</p>' +
+    '<div class="lens-steps">' +
+      '<div class="lens-step"><span class="lens-no">一</span><span class="lens-name">流动性水位</span><span class="lens-val">' + esc(line(liq)) + '</span></div>' +
+      '<div class="lens-step"><span class="lens-no">二</span><span class="lens-name">信用传导</span><span class="lens-val">' + esc(line(crd)) + '</span></div>' +
+      '<div class="lens-step"><span class="lens-no">三</span><span class="lens-name">资产定价</span><span class="lens-val">' + esc(line(prc)) + '</span></div>' +
+    '</div>' +
+    '<p class="lens-note">上一层的读数改变时，下一层是否跟着动，才是证据；单层变动只算信号。</p></div>';
+}
+
+/* ---------- 数据概览（指标清单 / 时序 / 频率 / 覆盖） ---------- */
+function renderData(){
+  var meta = S.metricMeta || {};
+  var layers = meta.layers || {};
+  var pools = (S.indicators||[]).concat((S.marketGroups||[]).reduce(function(a,g){return a.concat(g.instruments||[]);},[]))
+    .concat((S.chinaMacro&&S.chinaMacro.metrics)||[]);
+  var seen = {};
+  var rows = [];
+  pools.forEach(function(x){
+    if (!x || !x.id || seen[x.id]) return;
+    seen[x.id] = 1;
+    rows.push(x);
+  });
+  var withMeta = rows.filter(function(x){ return x.layer; });
+  var h = '<div class="view" id="view-data">';
+  h += '<div class="view-intro"><h1>数据概览</h1><p class="view-sub">共 ' + rows.length + ' 个指标，其中 ' + withMeta.length +
+    ' 个已标注时序与层级；未标注的按「未分类」列在末尾。</p></div>';
+
+  var order = ['liquidity','credit','pricing','growth','china'];
+  order.forEach(function(layer){
+    var items = rows.filter(function(x){ return x.layer === layer; });
+    if (!items.length) return;
+    h += '<section class="blk rv"><div class="line-head"><h2>' + esc(layers[layer] || layer) + '</h2>' +
+      '<span class="en">' + layer + '</span><span class="note">' + items.length + ' 项</span></div>';
+    h += '<table class="wk-tbl"><thead><tr><th>指标</th><th>读数</th><th>时序</th><th>频率</th><th>数据日</th><th>状态</th></tr></thead><tbody>';
+    items.forEach(function(x){
+      var tmap = {leading:'先行',coincident:'同步',lagging:'滞后'};
+      h += '<tr><td>' + esc(x.name || x.id) + '</td><td>' + esc(x.displayValue || '—') + '</td>' +
+        '<td>' + esc(tmap[x.timing] || '—') + '</td><td>' + esc(x.freq || '—') + '</td>' +
+        '<td>' + esc(x.dataDate || '—') + '</td><td>' + esc(x.status || '—') + '</td></tr>';
+    });
+    h += '</tbody></table></section>';
+  });
+
+  var unknown = rows.filter(function(x){ return !x.layer; });
+  if (unknown.length) {
+    h += '<section class="blk rv"><div class="line-head"><h2>未分类</h2><span class="en">unclassified</span>' +
+      '<span class="note">' + unknown.length + ' 项 · 需在 config/metric-meta.json 补登</span></div>';
+    h += '<p class="wk-note">' + unknown.map(function(x){ return esc(x.name || x.id); }).join('、') + '</p></section>';
+  }
+  h += '<p class="wk-note">时序标签依据经济学常识与发布时序，不是统计拟合；「先行/同步/滞后」只用于组织阅读顺序，不参与评分。</p>';
+  h += '</div>';
+  return h;
+}
+
 /* ---------- 观察项（observationOnly）：不进评分的辅助指标 ---------- */
 function renderObservations(){
   var all = (S.indicators || []).filter(function(x){ return x.observationOnly; });
@@ -2488,6 +2570,7 @@ function creditChart(){
 var app = $('#app');
 var html = renderOverview();
 VAR_DEFS.forEach(function(v){ html += renderVariable(v); });
+html += renderData();
 html += renderWeekly();
 html += renderChina();
 html += renderReview();
