@@ -672,6 +672,8 @@ const fredIds = [
   "NFCI", "NFCIRISK", "NFCICREDIT", "WEI",
   // 信用阶梯补全：BB / B 两档 + HY 有效收益率（日度）
   "BAMLH0A1HYBB", "BAMLH0A2HYB", "BAMLH0A0HYM2EY",
+  // 信用供给：商业票据余额（周）+ 银行 C&I 贷款标准（季）
+  "COMPOUT", "DRBLACBS",
 ];
 // Per-series tolerance: one unreachable series must not wipe out the whole
 // FRED batch (the old all-or-nothing Promise.all turned a single timeout into
@@ -948,6 +950,38 @@ snapshot.crossAssetRelations = [
     };
     if (idx >= 0) snapshot.indicators[idx] = item;
     else snapshot.indicators.push(item);
+  }
+}
+
+// 信用供给：量与供给条件（第二批）
+//   价格（OAS）回答「借贵不贵」，供给回答「借不借得到」。两者背离时，后者更接近真实约束。
+{
+  const threeYearsAgo = new Date(Date.now() - 3 * 365 * 86_400_000).toISOString().slice(0, 10);
+  const cut = (rows) => (rows ?? []).filter((r) => String(r.date) >= threeYearsAgo);
+  const compout = fredResults.get("COMPOUT");
+  const drblacbs = fredResults.get("DRBLACBS");
+  if (compout || drblacbs) {
+    snapshot.creditSupply = {
+      asOf: snapshot.asOf,
+      compout: compout
+        ? {
+            id: "COMPOUT", name: "商业票据余额（非金融）", unit: "十亿美元", freq: "周",
+            latest: compout.value, previous: compout.previous ?? null,
+            dataDate: String(compout.date ?? ""),
+            rows: cut(compout.rows).slice(-160),
+            interpretation: "短端融资的「量」。与 SOFR−IORB 配对读：利差走阔 + 余额萎缩 = 真借不到钱；利差走阔 + 余额平稳 = 只是价格变了。",
+          }
+        : null,
+      drblacbs: drblacbs
+        ? {
+            id: "DRBLACBS", name: "银行 C&I 贷款标准（净收紧比例）", unit: "%", freq: "季",
+            latest: drblacbs.value, previous: drblacbs.previous ?? null,
+            dataDate: String(drblacbs.date ?? ""),
+            rows: cut(drblacbs.rows),
+            interpretation: "来自 SLOOS（高级信贷官员调查），唯一免费的「信贷供给」量化指标。正值 = 净收紧的银行占比，负值 = 净放松。季度数据、滞后约 6 周，看趋势不看单点。",
+          }
+        : null,
+    };
   }
 }
 

@@ -418,6 +418,14 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 @media(max-width:900px){.vr-ba-row{grid-template-columns:1fr 1fr 1fr}.vr-ba-row.vr-th{display:none}}
 
 .wk-quarter{margin-top:12px;padding:8px 10px;border-left:2px solid var(--line-strong);background:var(--paper-warm)}
+/* 信用供给 */
+.cs-head{display:flex;gap:12px;align-items:baseline;margin-top:8px}
+.cs-val{font-family:var(--serif);font-size:30px;font-variant-numeric:tabular-nums}
+.cs-unit{font-size:11.5px;color:var(--gray)}
+.cs-chg{font-size:11.5px;color:var(--gray);font-variant-numeric:tabular-nums}
+.spark{width:100%;height:auto;display:block;margin-top:10px}
+.spark-meta{display:flex;justify-content:space-between;font-size:10.5px;color:var(--gray);margin-top:4px;font-variant-numeric:tabular-nums}
+
 /* 研究主线 */
 .lens{margin-top:16px;padding:14px 16px;border-left:2px solid var(--cinnabar);background:var(--paper-warm)}
 .lens-head{font-size:10.5px;letter-spacing:.2em;color:var(--gray)}
@@ -1008,6 +1016,7 @@ VAR_DEFS.forEach(function(v){
 /* ---------- 标签页 ---------- */
 var TABS = [{id:'overview', label:'\u516d\u53d8\u91cf\u603b\u89c8'}]
   .concat(VAR_DEFS.map(function(v){ return {id:v.id, label:v.name.replace(' / ','/').replace(' /','/')}; }))
+  .concat([{id:'supply', label:'\u4fe1\u7528\u4f9b\u7ed9'}])
   .concat([{id:'data', label:'\u6570\u636e'}])
   .concat([{id:'weekly', label:'\u5468\u62a5'}])
   .concat([{id:'china', label:'\u4e2d\u56fd'}])   // 中国宏观独立成页：它同时影响增长/通胀/货币/财政，塞进六变量会重现跨维度借分
@@ -2056,6 +2065,64 @@ function renderResearchLens(){
     '<p class="lens-note">上一层的读数改变时，下一层是否跟着动，才是证据；单层变动只算信号。</p></div>';
 }
 
+/* ---------- 信用供给：量（票据余额）与供给条件（银行标准） ---------- */
+function sparkline(rows, opts){
+  opts = opts || {};
+  if (!rows || rows.length < 3) return '<p class="wk-note">序列不足，无法绘图。</p>';
+  var vals = rows.map(function(r){ return Number(r.value); }).filter(function(v){ return isFinite(v); });
+  if (vals.length < 3) return '<p class="wk-note">有效值不足。</p>';
+  var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+  var span = (max - min) || 1;
+  var W = 640, H = opts.height || 140, PAD = 6;
+  var pts = vals.map(function(v, i){
+    var x = PAD + (W - PAD * 2) * (i / Math.max(1, vals.length - 1));
+    var y = H - PAD - (H - PAD * 2) * ((v - min) / span);
+    return Math.round(x * 10) / 10 + ',' + Math.round(y * 10) / 10;
+  }).join(' ');
+  var zero = null;
+  if (min < 0 && max > 0) {
+    var zy = H - PAD - (H - PAD * 2) * ((0 - min) / span);
+    zero = Math.round(zy * 10) / 10;
+  }
+  var svg = '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img">';
+  svg += '<polyline fill="none" stroke="var(--ink)" stroke-width="1.2" points="' + pts + '"/>';
+  if (zero != null) svg += '<line x1="' + PAD + '" y1="' + zero + '" x2="' + (W - PAD) + '" y2="' + zero + '" stroke="var(--line-strong)" stroke-width="0.8" stroke-dasharray="3 3"/>';
+  svg += '</svg>';
+  var first = rows[0], last = rows[rows.length - 1];
+  return svg + '<div class="spark-meta"><span>' + esc(String(first.date).slice(0,10)) + ' · ' + Number(first.value).toFixed(2) + '</span>' +
+    '<span>区间 ' + min.toFixed(2) + ' – ' + max.toFixed(2) + '</span>' +
+    '<span>' + esc(String(last.date).slice(0,10)) + ' · ' + Number(last.value).toFixed(2) + '</span></div>';
+}
+
+function renderSupply(){
+  var cs = S.creditSupply;
+  var h = '<div class="view" id="view-supply">';
+  h += '<div class="view-intro"><h1>信用供给</h1><p class="view-sub">价格回答「借贵不贵」，供给回答「借不借得到」。两者背离时，后者更接近真实约束。</p></div>';
+  if (!cs) { h += '<section class="blk"><p class="lead-note">信用供给数据尚未生成。</p></section></div>'; return h; }
+
+  if (cs.compout) {
+    var c = cs.compout;
+    h += '<section class="blk rv"><div class="line-head"><h2>' + esc(c.name) + '</h2>' +
+      '<span class="en">Commercial Paper</span><span class="note">' + esc(c.freq) + ' · 数据日 ' + esc(c.dataDate) + '</span></div>' +
+      '<div class="cs-head"><span class="cs-val">' + Number(c.latest).toFixed(1) + '</span><span class="cs-unit">' + esc(c.unit) + '</span>' +
+      (c.previous != null ? '<span class="cs-chg">上期 ' + Number(c.previous).toFixed(1) + '</span>' : '') + '</div>' +
+      sparkline(c.rows, { height: 150 }) +
+      '<p class="wk-note">' + esc(c.interpretation) + '</p></section>';
+  }
+  if (cs.drblacbs) {
+    var d = cs.drblacbs;
+    h += '<section class="blk rv"><div class="line-head"><h2>' + esc(d.name) + '</h2>' +
+      '<span class="en">SLOOS</span><span class="note">' + esc(d.freq) + ' · 数据日 ' + esc(d.dataDate) + '</span></div>' +
+      '<div class="cs-head"><span class="cs-val">' + Number(d.latest).toFixed(2) + '</span><span class="cs-unit">' + esc(d.unit) + '</span>' +
+      (d.previous != null ? '<span class="cs-chg">上期 ' + Number(d.previous).toFixed(2) + '</span>' : '') + '</div>' +
+      sparkline(d.rows, { height: 150 }) +
+      '<p class="wk-note">' + esc(d.interpretation) + '</p></section>';
+  }
+  h += '<p class="wk-note">这两项都滞后：票据余额有一周延迟，SLOOS 是季度调查、滞后约六周。它们不适合做择时，适合判断「压力是价格问题还是融资问题」。</p>';
+  h += '</div>';
+  return h;
+}
+
 /* ---------- 数据概览（指标清单 / 时序 / 频率 / 覆盖） ---------- */
 function renderData(){
   var meta = S.metricMeta || {};
@@ -2570,6 +2637,7 @@ function creditChart(){
 var app = $('#app');
 var html = renderOverview();
 VAR_DEFS.forEach(function(v){ html += renderVariable(v); });
+html += renderSupply();
 html += renderData();
 html += renderWeekly();
 html += renderChina();

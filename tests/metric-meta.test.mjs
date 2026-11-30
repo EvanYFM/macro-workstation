@@ -55,3 +55,22 @@ test('credit ladder is complete: BBB -> BB -> B -> CCC plus effective yield', ()
     assert.ok(seq[i] > seq[i - 1], `信用阶梯未单调递增：${seq.join(' → ')}`);
   }
 });
+
+test('credit supply exports both quantity and supply-condition series', () => {
+  const cs = latest.creditSupply;
+  assert.ok(cs, 'creditSupply missing');
+  assert.ok(cs.compout, '商业票据余额缺失');
+  assert.ok(cs.drblacbs, '银行信贷标准缺失');
+  // 折线至少需要 3 个点才有意义
+  assert.ok((cs.compout.rows?.length ?? 0) >= 3, 'compout 点数不足');
+  assert.ok((cs.drblacbs.rows?.length ?? 0) >= 3, 'drblacbs 点数不足');
+  // 两项都必须有解读，不能只给数字
+  assert.ok(cs.compout.interpretation?.length > 10);
+  assert.ok(cs.drblacbs.interpretation?.length > 10);
+});
+
+test('SLOOS series is quarterly and must not be presented as a daily signal', () => {
+  const d = latest.creditSupply?.drblacbs;
+  assert.equal(d?.freq, '季');
+  assert.match(d?.interpretation ?? '', /滞后|趋势/);
+});
