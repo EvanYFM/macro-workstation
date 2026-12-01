@@ -1,42 +1,42 @@
 {
-  "period": "2026-10",
-  "publishedAt": "2026-10-31",
+  "period": "2026-11",
+  "publishedAt": "2026-11-30",
   "source": {
     "label": "国家统计局服务业调查中心 / 中国物流与采购联合会",
-    "url": "https://finance.people.com.cn/BIG5/n1/2026/1101/c1004-40825265.html"
+    "url": "https://www.chinaisa.org.cn/gxportal/xfgl/portal/content.html?articleId=ca23fe5810c364a919ff4b3b386af783fa758b2a8b55f7e78e5b45b1ac172c12&columnId=5d77b433182404193834120ceed16fe0625860fafd5fd9e71d0800c4df227060"
   },
-  "note": "人工核验层：PMI 分项没有免费结构化接口（东财只给总指数），由人按官方发布录入。每月 31 日左右更新；管线只做一致性校验与派生计算，不自行补数。",
+  "note": "人工核验层：PMI 分项没有免费结构化接口（东财只给总指数），由人按官方发布录入。每月 31 日左右更新；管线只做一致性校验与派生计算，不自行补数。本期取自国家统计局《2026年11月中国采购经理指数运行情况》表1–表4（2026-11-30 发布），已用官方权重反算校验：0.30×49.4 + 0.25×50.5 + 0.20×48.3 + 0.15×(100−50.1) + 0.10×47.8 = 49.37 ≈ 49.4。",
   "manufacturing": {
-    "headline": 49.3,
-    "prevHeadline": 50.1,
-    "production": 49.8,
+    "headline": 49.4,
+    "prevHeadline": 49.3,
+    "production": 50.5,
     "newOrders": 49.4,
-    "newExportOrders": 48.7,
-    "imports": 47.0,
-    "backlog": 44.1,
-    "purchases": 48.9,
-    "rawInventory": 48.4,
-    "finishedInventory": 47.5,
-    "inputPrices": 56.8,
-    "outputPrices": 51.7,
-    "employment": 48.4,
-    "supplierDelivery": 50.2,
-    "expectations": 53.4,
-    "large": 50.2,
-    "medium": 48.4,
-    "small": 47.5
+    "newExportOrders": 48.9,
+    "imports": 46.8,
+    "backlog": 45.5,
+    "purchases": 48.5,
+    "rawInventory": 47.8,
+    "finishedInventory": 48.9,
+    "inputPrices": 49.5,
+    "outputPrices": 46.3,
+    "employment": 48.3,
+    "supplierDelivery": 50.1,
+    "expectations": 52.6,
+    "large": 49.6,
+    "medium": 49.8,
+    "small": 47.8
   },
   "nonManufacturing": {
     "headline": 49.7,
-    "prevHeadline": 50.2,
-    "construction": 48.0,
-    "constructionNewOrders": 40.0,
-    "services": 50.0,
-    "newOrders": 44.4,
-    "inputPrices": 51.5,
-    "sellingPrices": 49.5,
-    "employment": 46.0,
-    "expectations": 54.7
+    "prevHeadline": 49.7,
+    "construction": 49.5,
+    "constructionNewOrders": 45.5,
+    "services": 49.7,
+    "newOrders": 45.7,
+    "inputPrices": 49.1,
+    "sellingPrices": 47.7,
+    "employment": 45.8,
+    "expectations": 54.8
   },
-  "composite": 49.7
+  "composite": 50.0
 }
