@@ -27,8 +27,11 @@ test('cip basis: negative when futures imply a smaller rate differential than th
   assert.equal(r.days, 48);
   assert.ok(r.basisBp < 0, `expected negative basis, got ${r.basisBp}`);
   assert.equal(r.basisBp, Math.round(r.impliedDiffBp - r.actualDiffBp));
-  // 负基差 = 合成借美元比直接借更便宜 = 美元融资偏松（2026-11-19 审计 P0-2 修正了旧实现的反向判断）
-  assert.equal(r.tight, false);
+  // 2026-12-07 审计 MW-001：序列不可靠时不再输出方向标签。
+  // 现货与期货时点错配 5 小时，单点基差的方向可能整体翻转，因此 tight 置 null。
+  assert.equal(r.tight, null);
+  assert.equal(r.signalUsable, false);
+  assert.ok(r.signalNote && r.signalNote.length > 10, '必须说明为什么不可用');
 });
 
 test('cip basis refuses invalid inputs instead of guessing', () => {

@@ -24,11 +24,31 @@
 
 - `scripts/` 数据管线（update-daily / update-low-frequency / build-static / ci-check-pages / publish-pages / futu-quote / snapshot-health）；`public/data/` 数据产物（latest.json + history/ 归档）；`garden/index.html` 前端源（单文件）；`docs/` 运维文档；`config/` 密钥与源注册（fred_api_key.txt 等已 gitignore）。
 - 双仓架构：本仓为唯一真相源，公开仓只含构建产物、禁止直接修改。
-- `tests/` 单测（`npm test`，当前 162 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
+- `tests/` 单测（`npm test`，当前 176 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
   `snapshot-text` / `event-calendar` / `snapshot-report` / `aggregate-trends` / `scorecard` / `basis-gap` / `boc-rates`。
 
 ## 当前状态
 
+- 2026-12-06（周更，全量发布完成）：源仓 `a765894`（数据），公开仓见本轮 publish；
+  线上以 manifest 核对为准，archive 日期 `2026-12-06`、观察日期 `latestDate 2026-12-04`、snapshotCount 35（history 35 一致）。
+  - 采集 `status=partial`（12 warnings，全部已知回退：科创50/恒生科技/USDCNH → 腾讯/新浪；1Y swap → 12M Term SOFR 代理；
+    `spPmi`/`ism` retired 属设计；`China macro: retained previous scfis (2026-11-02)`）。数据健康 fresh 51 / stale 4
+    （continuingClaims、nfci、wei、cpiBreakdown）/ missing 0 / **failed 0** / manual 1 / scheduled 1。
+  - 六维 −1/0/0/0/−1/0，合成 **−0.33（中性）**。相对 11-30 唯一构成变化：`pricing −1→0`（VIX 23.81→21.67、MOVE 95.3→90.4）。
+  - **本周是「钱变贵、信用变好」**：2Y 4.69→4.86（+17bp）、10Y 4.94→5.08（+14bp）、tips10 2.79→2.95（+16bp）；
+    同期 HY OAS 3.77→3.48（−29bp）、CCC 14.17→13.50（−67bp）、BBB 1.24→1.17（−7bp）。股指走平（SPX −0.01%、
+    NDX +0.63%），贵金属续涨（金 +2.45% 至 3,783、银 +4.22%）。与上周「价格修复、信用未修复」正好相反。
+  - 反证 1 条（黄金 vs 实际利率，**tips10 2.95%** > 2.4，dataDate 2026-12-03）；events 6 条，下一事件 **12-09 FOMC**
+    （3 天后）；12-09 仍 `scheduled`、`displayProbability` 为 `—`，自算被 Guard D 拒（会议月切分 235%）。
+    fiscalPulse 2026-10 赤字 $404.1bn（未更新）；cbPolicy 五家 `needsReview` 全 false（RBNZ `manual_only`）。
+  - **周报 baseline 仍是「上一份快照」＝12-01**（周内 partial 跑批），核心判断的 bp 变化为 5 日口径（2Y +12bp / 10Y +15bp），
+    与 7 日真实变化（+17/+14bp）不同。**该缺陷仍未修**，汇报时以 7 日口径为准并注明。
+  - **新观察（CIP 合约切换）**：本期 `cipBasis` 合约由 `6EZ26`（days 14）滚到 `6EH27.CME`（expiry 2027-03-15、days 101），
+    整段序列被重算 → `breaks` 由 17 降为 16、11-30 由 break 变非 break。**历史 break 标记不可跨期比较**，
+    「不得引用 basisBp 作当期读数」的结论不变。
+  - **新缺陷（数据陈旧，未修）**：`chinaMacro.scfis` 停在 **2026-11-02（2,304.32）**，而市场最新为 12-01 的 **2,190.87**
+    （周环比 −3.8%），站内该序列比真实值高约 5%；管线每期只打印 retained 不告警。属源端抓取失败后的静默保留。
+  - `npm test` **176/176**（文档计数 162→176 已同步）+ `check:pages` OK（history 35）；研究观点 SLA 超期 67 天（仅警告，区块已下线）。
 - 2026-11-30（补跑 11-29 周更，全量发布完成）：源仓 `547a77d`（数据）+ `de13f95`（文档计数 153→162），公开仓 `00b2f7f`；
   线上 asOf `2026-11-30T10:36:01+08:00`、manifest `latestDate 2026-11-30`、snapshotCount 33（与 history 33 一致），首读滞后约 2 分钟后转新。
   - **断点**：11-25 12:14 之后无任何跑批，**11-29（周日）21:00 的周更未执行**，11-30 10:30 补跑；基线快照为 11-25（间隔 5 天）。

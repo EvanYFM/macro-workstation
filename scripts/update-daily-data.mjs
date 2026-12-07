@@ -824,12 +824,14 @@ snapshot.crossAssetRelations = [
   const obs = [
     {
       id: "nfci", name: "金融条件指数（NFCI）", fredId: "NFCI",
+      frequencyKey: "weekly", frequencyLabel: "周频",
       fmt: (v) => v.toFixed(3),
       interpretation: "芝加哥联储全国金融条件指数：0 = 历史平均，负值 = 金融条件宽松，正值 = 偏紧。" +
         "与高盛 GS FCI 同向，但口径、分项权重与标准化方式不同，不能换算或直接比较数值。",
     },
     {
       id: "wei", name: "周度经济指数（WEI）", fredId: "WEI",
+      frequencyKey: "weekly", frequencyLabel: "周频",
       fmt: (v) => v.toFixed(2) + "%",
       interpretation: "纽约联储周度经济指数，按年化增速理解，覆盖硬数据为主。" +
         "它与 GDPNow 测的是同一件事（实时活动），一个周频、一个季度 nowcast，不要当成两个独立证据。",
@@ -855,6 +857,9 @@ snapshot.crossAssetRelations = [
       source: sources.fred(spec.fredId),
       interpretation: spec.interpretation,
       observationOnly: true, // 标记：不进评分
+      // 审计 MW-004：这两个是周频序列，健康检查若按日频预算（4 天）会天天报 stale。
+      frequencyKey: spec.frequencyKey,
+      frequency: spec.frequencyLabel,
     };
     if (idx >= 0) snapshot.indicators[idx] = item;
     else snapshot.indicators.push(item);
@@ -1396,6 +1401,35 @@ try {
       }
     }
   }
+  // 审计 MW-002：中国宏观用中文 period（"2026年10月份"），健康检查提不出日期，
+  // 全部判 missing。这里统一补一个 dataDate（观察期起始日），供 freshness 使用。
+  {
+    const toDate = (period) => {
+      const t = String(period ?? '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t; // 已是 ISO（SCFIS / EIA / DR007）
+      let m = t.match(/(\d{4})年(\d{1,2})月份?/);
+      if (m) return `${m[1]}-${String(m[2]).padStart(2, '0')}-01`;
+      m = t.match(/(\d{4})年第(\d+)[-–~至]?(\d+)?季度/);
+      if (m) return `${m[1]}-${String(Number(m[3] || m[2]) * 3).padStart(2, '0')}-01`;
+      m = t.match(/(\d{4})年(\d{1,2})月(\d{1,2})日/);
+      if (m) return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
+      return null;
+    };
+    // 同时补 frequencyKey：健康检查对 category!=='macro' 默认按日频（4 天预算），
+    // 中国宏观多为月度/季度，不补会被天天误报 stale。
+    const CN_FREQ = {
+      cnPmiMfg: 'monthly', cnIndustry: 'monthly', cnRetail: 'monthly',
+      cnFai: 'monthly', cnCpi: 'monthly', cnPpi: 'monthly',
+      cnGdp: 'quarterly', cnDr007: 'daily', eiaCrude: 'weekly', scfis: 'weekly',
+    };
+    for (const m of (snapshot.chinaMacro.metrics ?? [])) {
+      if (!m.dataDate) {
+        const d = toDate(m.period);
+        if (d) m.dataDate = d;
+      }
+      if (!m.frequencyKey && CN_FREQ[m.id]) m.frequencyKey = CN_FREQ[m.id];
+    }
+  }
   if (snapshot.chinaMacro.failures?.length) {
     console.warn(`China macro partial: ${snapshot.chinaMacro.failures.join(' | ')}`);
   }
@@ -1774,15 +1808,30 @@ try {
 try {
   const histDir = new URL('../public/data/history/', import.meta.url);
   const files = (await readdir(histDir)).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().reverse();
-  // 对比「上一份快照」，不是「7 天前」：周报讲的是自上次更新以来的增量，
-  // 间隔天数由发布节奏决定。2026-11-21 曾因硬编码 7 天跳过 11-20 的快照、直接对比 11-08，
-  // 把两周变化当成「本周」写进核心判断（利率方向因此说反）。
-  const today = String(snapshot.asOf).slice(0, 10);
+  // 基线 = 最近一个「周日」的快照（周报固定在周日 21:00 生成，快照日期即周报日）。
+  // 演进过程：① 硬编码 7 天 → 11-21 跳过 11-20 直接对比 11-08，把两周说成本周；
+  //   ② 「上一份快照」→ 12-06 周报拿 12-01 的周中临时快照做基线（审计 MW-003）；
+  //   ③ 「上一自然周的周日之后」仍会漏掉 11-30（它落在 12-06 所在 ISO 周的周一之前，
+  //      但周日本身属于该周最后一天，按周一起算会把它排除）。
+  // 现在直接按「周报日 = 周日」取：找最近一份早于当前、且日期为周日的快照；
+  // 若某周漏跑导致找不到，退回「至少间隔 6 天的最近一份」，并在 brief 里标注间隔。
+  const today_ = String(snapshot.asOf).slice(0, 10);
   let previous = null;
+  let prevDate = null;
   for (const f of files) {
-    if (f.slice(0, 10) < today) {
-      previous = JSON.parse(await readFile(new URL(f, histDir), 'utf8'));
-      break;
+    const d = f.slice(0, 10);
+    if (d >= today_) continue;
+    const isSunday = new Date(d + "T00:00:00Z").getUTCDay() === 0;
+    if (isSunday) { previous = JSON.parse(await readFile(new URL(f, histDir), "utf8")); prevDate = d; break; }
+  }
+  if (!previous) {
+    const cur = new Date(today_ + "T00:00:00Z").getTime();
+    for (const f of files) {
+      const d = f.slice(0, 10);
+      if (d >= today_) continue;
+      if ((cur - new Date(d + "T00:00:00Z").getTime()) / 86_400_000 >= 6) {
+        previous = JSON.parse(await readFile(new URL(f, histDir), "utf8")); prevDate = d; break;
+      }
     }
   }
   // 站外补充（地缘/航运）由 Agent 周更时检索后写入 config/weekly-external.json；期间不匹配则不注入
