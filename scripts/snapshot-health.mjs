@@ -103,6 +103,9 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
   add(snapshot.indicators,'indicator');
   add((snapshot.marketGroups||[]).flatMap(g=>g.instruments||[]),'market');
   add((snapshot.macroPulse||[]).flatMap(g=>g.metrics||[]),'macro');
+  // 审计 MW-002：中国宏观此前不在扫描范围，导致 SCFIS / EIA 库存等抓取失败
+  // 即使被 retained 保留旧值也无健康告警。补入后这些陈旧值会自然落到 stale。
+  add((snapshot.chinaMacro&&snapshot.chinaMacro.metrics)||[],'china');
   add(snapshot.treasuryObservations,'treasury');add(snapshot.fedMeetings,'policy');
   // One source displayed twice counts once; retain the worse state.
   const rank={fresh:0,resolved:0,scheduled:1,manual:1,stale:2,missing:3,failed:4}; const unique=new Map();

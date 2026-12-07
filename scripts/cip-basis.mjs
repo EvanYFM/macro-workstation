@@ -59,7 +59,9 @@ export function cipBasis({ spot, futures, asOf, expiry, usdRatePct, eurRatePct }
     // EURUSD 远期 = spot × (1 + (r_usd − r_eur)·t)，所以 fwdAnnualPct 近似「合成美元 − 欧元」。
     // 差值为正 = 合成借美元比直接借更贵 = 美元融资偏紧；为负 = 合成更便宜 = 偏松。
     // 2026-11-19 审计 P0-2：旧实现判 basisBp < 0 为紧张，方向写反（BIS 对同一报价方向的定义相反）。
-    tight: basisBp > 0,
+    tight: null, // 不可靠序列不给方向标签；原为 basisBp > 0，审计 MW-001 要求停止由单点触发紧张判断
+    signalUsable: false,
+    signalNote: '现货（纽约收盘）与期货（CME 结算）不同时点，单点基差不用于方向判断。',
   };
 }
 
@@ -124,6 +126,10 @@ export function buildCipProxy({ spotRows, futuresRows, usdRatePct, eurRatePct })
   const breaks = breakIdx.length;
   return {
     seriesReliable: false, // Yahoo 外汇日线（23:00Z）与 CME 结算（04:00Z）口径不同，历史配对会错一天
+    // 审计 MW-001：既然序列不可靠，当期信号也不该被当成可用结论。
+    // 单点计算同样依赖「同一时点的现货与期货」，时点错配 5 小时，方向可能整体翻转。
+    signalUsable: false,
+    signalNote: '现货（纽约收盘 23:00Z）与期货（CME 结算 04:00Z）不同时点，当期基差仅作构成核对，不用于方向判断。换月后历史还会整段重算，跨期比较不可用。',
     seriesNote: '两条序列的时间戳口径不同（外汇日线为纽约收盘、期货为 CME 结算），逐日配对会产生 ±1 天错配，因此不展示趋势线，只看当期值与构成。',
     asOf: latest.date,
     spot: latest.spot,

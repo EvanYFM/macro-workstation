@@ -36,8 +36,14 @@ export function computeReviewSla(views, now = new Date()) {
 export function recordAttempt(state,frequency,status,now){
   state.lastAttemptAt??={};state.lastSuccessAt??={};state.retryAfter??={};state.lastCheckedAt??={};
   state.lastAttemptAt[frequency]=now;
+  // 审计 MW-005：三者语义必须分开，否则 partial 会让 lastCheckedAt 停在几个月前，
+  // 读起来像「这个频率几周没跑」，实际是「跑了但数据不全」。
+  //   lastAttemptAt  = 上一次发起采集的时间（无论成败）
+  //   lastCheckedAt  = 上一次完成检查的时间（partial 也算检查过）
+  //   lastSuccessAt  = 上一次数据完整的时间（只有全部就绪才更新）
+  state.lastCheckedAt[frequency]=now;
   const success=["updated","checked_success","no_new_observation"].includes(status);
-  if(success){state.lastSuccessAt[frequency]=now;state.lastCheckedAt[frequency]=now;delete state.retryAfter[frequency];}
+  if(success){state.lastSuccessAt[frequency]=now;delete state.retryAfter[frequency];}
   else state.retryAfter[frequency]=new Date(new Date(now).getTime()+(status==="manual_verification_required"?24:1)*3600000).toISOString();
 }
 
