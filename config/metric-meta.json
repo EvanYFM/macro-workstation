@@ -153,36 +153,6 @@
       "freq": "日",
       "layer": "pricing"
     },
-    "sp500": {
-      "timing": "leading",
-      "freq": "日",
-      "layer": "pricing"
-    },
-    "ndx": {
-      "timing": "leading",
-      "freq": "日",
-      "layer": "pricing"
-    },
-    "soxx": {
-      "timing": "leading",
-      "freq": "日",
-      "layer": "pricing"
-    },
-    "star50": {
-      "timing": "coincident",
-      "freq": "日",
-      "layer": "pricing"
-    },
-    "hstech": {
-      "timing": "coincident",
-      "freq": "日",
-      "layer": "pricing"
-    },
-    "kospi": {
-      "timing": "coincident",
-      "freq": "日",
-      "layer": "pricing"
-    },
     "wei": {
       "timing": "coincident",
       "freq": "周",

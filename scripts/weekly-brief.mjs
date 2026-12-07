@@ -36,14 +36,11 @@ const MARKET_FIELDS = [
   ["gold", "黄金"],
   ["silver", "白银"],
   ["brent", "布伦特"],
+  ["copper", "COMEX 铜"],
   ["dxy", "DXY"],
   ["ust2", "美国 2Y", "bp"],
   ["ust10", "美国 10Y", "bp"],
   ["tips10", "10Y TIPS", "bp"],
-  ["ndx", "纳指 100"],
-  ["soxx", "费城半导体"],
-  ["hstech", "恒生科技"],
-  ["star50", "科创 50"],
 ];
 
 function indexBy(list, key = "id") {

@@ -42,13 +42,7 @@ try {
 }
 
 const yahooConfig = [
-  ["sp500", "标普500", "^GSPC", "stocks", 2, "美国宽基参照，避免将科技表现等同整个市场。"],
   ["copper", "COMEX 铜", "HG=F", "commodities", 4, "连续期货；换月会影响比较，需结合库存与中国需求。"],
-  ["ndx", "纳斯达克100", "^NDX", "stocks", 2, "美股长久期成长基准；需与 SOXX 和利率共同确认。"],
-  ["soxx", "SOXX", "SOXX", "stocks", 2, "半导体风险偏好的高贝塔确认项。"],
-  ["star50", "科创50", "000688.SS", "stocks", 2, "中国科技风险偏好，需结合人民币与国内流动性判断。"],
-  ["hstech", "恒生科技", "HSTECH.HK", "stocks", 2, "离岸中国成长资产，受美元流动性与人民币共同影响。"],
-  ["kospi", "韩国综合", "^KS11", "stocks", 2, "亚洲制造与半导体周期的外部确认。"],
   ["gold", "COMEX 黄金", "GC=F", "commodities", 2, "金价上行若同时伴随实际利率和美元下行，趋势质量更高。"],
   ["silver", "COMEX 白银", "SI=F", "commodities", 3, "白银需要黄金、工业需求和风险偏好三重确认。"],
   ["brent", "BRN 原油", "BZ=F", "commodities", 2, "油价主要反映供给风险；需用库存与月差验证。"],
@@ -583,11 +577,6 @@ for (const [id, data] of Object.entries(localMarketSnapshot?.instruments ?? {}))
 // close/settle); rows stay empty so horizon moves stay null by design.
 // NOTE: COMEX copper is quoted in cents/lb by Sina (hf_HG), scaled by 100.
 const CN_FALLBACKS = [
-  ["sp500", async () => await cnQuote("usINX", { market: "tencent" }), "tencent 标普500"],
-  ["ndx", async () => await cnQuote("usIXIC", { market: "tencent" }), "tencent 纳指100"],
-  ["soxx", async () => await cnQuote("usSOXX", { market: "tencent" }), "tencent SOXX"],
-  ["star50", async () => await cnQuote("sh000688", { market: "tencent" }), "tencent 科创50"],
-  ["hstech", async () => await cnQuote("hkHSTECH", { market: "tencent" }), "tencent 恒生科技"],
   ["gold", async () => await cnQuote("hf_GC"), "sina COMEX黄金"],
   ["silver", async () => await cnQuote("hf_SI"), "sina COMEX白银"],
   ["copper", async () => await cnQuote("hf_HG", { scale: 100 }), "sina COMEX铜"],
@@ -604,16 +593,6 @@ for (const [id, loader, label, sourceObj] of CN_FALLBACKS) {
     console.warn(`Yahoo ${id} failed; used ${label} realtime fallback for ${data.date}`);
   } catch (error) {
     console.warn(`${label} fallback failed: ${error.message}`);
-  }
-}
-// KOSPI has no CN exchange feed; Investing.com via curl is the standing fallback.
-if (!yahooResults.get("kospi")) {
-  try {
-    const data = await investingIndex("indices/kospi");
-    yahooResults.set("kospi", { ...data, source: { label: "KOSPI (Investing.com)", url: "https://www.investing.com/indices/kospi" } });
-    console.warn(`Yahoo kospi failed; used investing KOSPI realtime fallback for ${data.date}`);
-  } catch (error) {
-    console.warn(`investing KOSPI fallback failed: ${error.message}`);
   }
 }
 // MOVE index: Investing.com page as the non-Yahoo fallback.
@@ -759,7 +738,6 @@ const commodityOpportunity = {
 for (const item of instruments) if (commodityOpportunity[item.id]) item.opportunity = commodityOpportunity[item.id];
 
 snapshot.marketGroups = [
-  { id:"stocks", name:"股票市场", instruments:instruments.filter((item) => ["ndx","soxx","star50","hstech","kospi","sp500"].includes(item.id)) },
   { id:"commodities", name:"商品市场", instruments:instruments.filter((item) => ["gold","silver","brent","lmeTin","copper"].includes(item.id)) },
   { id:"rates", name:"债券与利率", instruments:instruments.filter((item) => ["ust2","ust10","sofr3m","ois1y"].includes(item.id)) },
   { id:"fx", name:"汇率", instruments:instruments.filter((item) => ["dxy","usdjpy","usdcnh"].includes(item.id)) },
@@ -767,20 +745,25 @@ snapshot.marketGroups = [
 
 snapshot.asOf = new Date().toLocaleString("sv-SE", { timeZone:"Asia/Shanghai" }).replace(" ", "T") + "+08:00";
 if (previousSnapshotDate !== snapshot.asOf.slice(0, 10)) snapshot.comparisonDate = previousSnapshotDate;
-const average = (ids) => ids.reduce((sum, id) => sum + (byId[id].pctChange ?? 0), 0) / ids.length;
+const average = (ids) => {
+  const vals = ids.map((id) => byId[id]?.pctChange).filter((v) => Number.isFinite(v));
+  return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+};
+// 2026-12-07：权益指数（SPX/NDX/SOXX/科创50/恒科/KOSPI）已彻底移除，
+// 市场强弱改为「商品内部三分组」——观澜只负责周月尺度的宏观定价，日频权益看美股站。
 const groupMoves = [
-  { name:"美股科技", score:average(["ndx", "soxx"]) },
-  { name:"亚洲科技", score:average(["star50", "hstech", "kospi"]) },
   { name:"贵金属", score:average(["gold", "silver"]) },
-  { name:"能源", score:byId.brent.pctChange ?? 0 },
+  { name:"能源", score:average(["brent", "wti"]) },
+  { name:"工业金属", score:average(["copper", "lmeTin"]) },
 ].sort((a, b) => b.score - a.score);
 const leader = groupMoves[0], laggard = groupMoves.at(-1);
-const asiaTechMove = average(["star50", "hstech", "kospi"]);
 if (byId.lmeTin) {
-  const sameDirection = Math.sign(byId.lmeTin.pctChange ?? 0) === Math.sign(asiaTechMove);
+  // 权益移除后，锡的对照物从「亚洲科技」改为「铜」——同为工业金属，需求信号可比。
+  const copperMove = byId.copper?.pctChange ?? 0;
+  const sameDirection = Math.sign(byId.lmeTin.pctChange ?? 0) === Math.sign(copperMove);
   byId.lmeTin.interpretation = `${sameDirection
-    ? "锡价与亚洲科技同向，电子需求信号有所共振"
-    : "锡价与亚洲科技背离，当前更偏供给或品种自身驱动"}；仍需库存和现货升贴水确认，该源只有最近两个交易日，不计算周与月变动。`;
+    ? "锡与铜同向，工业金属需求信号一致"
+    : "锡与铜背离，当前更偏供给或品种自身驱动"}；仍需库存和现货升贴水确认，该源只有最近两个交易日，不计算周与月变动。`;
 }
 const twoYearMove = dgs2.value - dgs2.previous;
 const tenYearMove = dgs10.value - dgs10.previous;
@@ -789,7 +772,7 @@ const ratesState = dgs2.date!==dgs10.date ? "利率日期不一致，曲线变�
 // Weekly/monthly view: only cite instruments whose source really provides
 // history; missing horizons are skipped, never estimated.
 const horizonDetail = () => {
-  const parts = ["ndx", "kospi", "gold", "silver", "brent", "dxy", "usdjpy", "ust2", "ust10"]
+  const parts = ["copper", "gold", "silver", "brent", "dxy", "usdjpy", "ust2", "ust10"]
     .filter((id) => byId[id]?.pctChange5d !== null && byId[id]?.pctChange5d !== undefined && byId[id]?.pctChange20d !== null && byId[id]?.pctChange20d !== undefined)
     .map((id) => `${byId[id].name} 周${byId[id].change5d}、月${byId[id].change20d}`);
   return `${parts.join("；")}。日变动更多是噪音，方向与持续性按周和月确认；科创50、恒生科技、USDCNH、3M SOFR 隐含利率与伦敦锡的源不提供可用历史，不做周月外推。`;
@@ -797,22 +780,22 @@ const horizonDetail = () => {
 // 强弱结论必须带窗口与截止日：审计 P1-7 指出旧文案把「日变化」写成了无限定语的「领涨/走弱」，
 // 而各品种的价格截止时间不同（美股上一交易日 / 亚洲与商品当日盘中）。这里显式标注口径。
 {
-  const asOfDate = byId.ndx?.dataDate || snapshot.asOf.slice(0, 10);
-  const windowNote = `（日变化，行情截至 ${asOfDate}；美股为上一交易日收盘，亚洲与商品含当日盘中）`;
+  const asOfDate = byId.gold?.dataDate || snapshot.asOf.slice(0, 10);
+  const windowNote = `（日变化，行情截至 ${asOfDate}；COMEX 与 BRN 为最近收盘，国内时段刷新可能含盘中）`;
   snapshot.mainConflict = `${leader.name}领涨、${laggard.name}${laggard.score < 0 ? "走弱" : "相对落后"}${windowNote}，但${ratesState}`;
 }
-snapshot.summary = `纳指100 ${byId.ndx.change}、SOXX ${byId.soxx.change}；科创50 ${byId.star50.change}、恒生科技 ${byId.hstech.change}、KOSPI ${byId.kospi.change}。黄金 ${byId.gold.change}、白银 ${byId.silver.change}、Brent ${byId.brent.change}。美国 2Y ${rateItems[0].change} 至 ${rateItems[0].displayValue}，10Y ${rateItems[1].change} 至 ${rateItems[1].displayValue}；DXY ${byId.dxy.change}。当前由${leader.name}领涨，${laggard.name}${laggard.score < 0 ? "走弱" : "相对落后"}；上述均为日变化，各品种价格截止时间不同，不构成同一收盘窗口的横截面排序。同时${ratesState}。`;
+snapshot.summary = `商品内部：${groupMoves.map((g) => `${g.name} ${signed(g.score)}`).join("、")}。黄金 ${byId.gold.change}、白银 ${byId.silver.change}、COMEX 铜 ${byId.copper.change}、Brent ${byId.brent.change}。美国 2Y ${rateItems[0].change} 至 ${rateItems[0].displayValue}，10Y ${rateItems[1].change} 至 ${rateItems[1].displayValue}；DXY ${byId.dxy.change}。上述均为日变化，各品种价格截止时间不同，不构成同一收盘窗口的横截面排序。同时${ratesState}。权益与汇率水位见美股站，本页只做宏观定价。`;
 const marketRegime = `${leader.name}强 · ${laggard.name}${laggard.score < 0 ? "弱" : "落后"} · ${ratesState}`;
 snapshot.regime = marketRegime; // 两段式合成在 scorecard 落盘前覆写为「合成结果 + 市场结果」
 snapshot.keyChanges = [
-  { title:`${leader.name}领涨，${laggard.name}落后`, detail:`美股科技均值 ${signed(average(["ndx", "soxx"]))}，亚洲科技均值 ${signed(average(["star50", "hstech", "kospi"]))}，贵金属均值 ${signed(average(["gold", "silver"]))}。`, tone:"loose" },
+  { title:`${leader.name}领涨，${laggard.name}落后`, detail:`贵金属 ${signed(average(["gold", "silver"]))}、能源 ${signed(average(["brent", "wti"]))}、工业金属 ${signed(average(["copper", "lmeTin"]))}；三类不可归为同一需求信号。`, tone:"loose" },
   { title:"商品方向分化，驱动需要拆分", detail:`黄金 ${byId.gold.change}、白银 ${byId.silver.change}、Brent ${byId.brent.change}、伦敦锡 ${byId.lmeTin.change}；贵金属、能源和工业金属不可归为同一需求信号。`, tone:"warning" },
   { title:ratesState, detail:`2Y ${rateItems[0].change} 至 ${rateItems[0].displayValue}，10Y ${rateItems[1].change} 至 ${rateItems[1].displayValue}，10Y TIPS 最新 ${officialTips10.value.toFixed(2)}%。`, tone:"tight" },
   { title:"周度与月度视角：宏观变化看周期", detail:horizonDetail(), tone:"warning" },
 ];
 snapshot.crossAssetRelations = [
   { title:"金银 vs 美元/实际利率", evidence:`黄金 ${byId.gold.change}、白银 ${byId.silver.change}，DXY ${byId.dxy.change}；10Y TIPS ${bpMove((officialTips10.value-officialTips10.previous)*100)} 至 ${officialTips10.value.toFixed(2)}%。`, implication:average(["gold", "silver"]) > 0 && officialTips10.value > officialTips10.previous ? "金银在实际利率上行背景下仍走强，不能只用利率解释，需继续验证通胀、避险和持仓驱动。" : "金银方向与美元、实际利率是否一致，决定行情更偏宏观驱动还是品种自身驱动。" },
-  { title:"亚洲科技 vs 美股科技", evidence:`纳指100 ${byId.ndx.change}、SOXX ${byId.soxx.change}；科创50 ${byId.star50.change}、恒生科技 ${byId.hstech.change}、KOSPI ${byId.kospi.change}。`, implication:"科技风险偏好存在明显地域分化，不能把美股半导体强势外推至全部亚洲科技。" },
+  { title:"工业金属 vs 贵金属", evidence:`COMEX 铜 ${byId.copper.change}、伦敦锡 ${byId.lmeTin?.change ?? "—"}；黄金 ${byId.gold.change}、白银 ${byId.silver.change}。`, implication:"工业金属代表需求侧、贵金属代表货币与避险侧；两者同涨才说明是流动性驱动，仅贵金属强则更可能是避险或实际利率下行。" },
   { title:"利率曲线 vs 风险资产", evidence:`2Y ${rateItems[0].change}、10Y ${rateItems[1].change}，10Y TIPS ${byId.tips10?.displayValue ?? "—"}。`, implication:"风险资产内部明显分化，利率上行也不支持把局部上涨归因于降息或全面宽松。" },
 ];
 
@@ -1154,9 +1137,8 @@ if (brent) {
 const tipsDelta = officialTips10.value - officialTips10.previous;
 const ratesDeltaBp = (twoYearMove + tenYearMove) * 100;
 const goldTailwind = -dirOf(tipsDelta) - dirOf(byId.dxy.pctChange);
-const silverTailwind = dirOf(byId.gold.pctChange) + dirOf(byId.copper?.pctChange ?? asiaTechMove);
+const silverTailwind = dirOf(byId.gold.pctChange) + dirOf(byId.copper?.pctChange ?? 0); // 亚洲科技已移除，银的工业端只看铜
 const oilTailwind = dirOf(byId.brent.pctChange5d);
-const stocksTailwind = -dirOf(ratesDeltaBp) + dirOf(asiaTechMove);
 const bondsTailwind = -dirOf(twoYearMove * 100); // 3M SOFR 已停跟踪：债券顺风改用 2Y 变动方向
 const usdTailwind = dirOf(twoYearMove * 100);
 const dirInput = (priceMove, tailwind) => ({ priceMove, tailwind });
@@ -1223,14 +1205,19 @@ snapshot.liquiditySummary.state = `资金价格顺畅，信用${creditState}，M
 snapshot.liquiditySummary.interpretation = `周频准备金与 TGA 保持 ${indicatorMap.get("reserves").dataDate} 数据；日频 SOFR-IORB 为 ${indicatorMap.get("sofrIorb").displayValue}。CCC及以下 OAS ${indicatorMap.get("cccOas").change} 至 ${indicatorMap.get("cccOas").displayValue}，BBB OAS ${indicatorMap.get("bbbOas").change} 至 ${indicatorMap.get("bbbOas").displayValue}，CCC-BBB ${indicatorMap.get("cccBbbOas").change} 至 ${indicatorMap.get("cccBbbOas").displayValue}；MOVE ${indicatorMap.get("move").change} 至 ${indicatorMap.get("move").displayValue}。若两类信用利差同步扩大，才更接近广泛信用收缩；仅CCC-BBB扩大更偏低质量信用分层。`;
 snapshot.liquiditySummary.watch = "重点观察 TGA 回补、MOVE 80、SOFR-IORB +10bp，以及CCC与BBB OAS是否同步扩大";
 const transmissionByMarket = new Map(snapshot.liquidityTransmission.map((item) => [item.market, item]));
-const usTechState = Math.sign(byId.ndx.pctChange ?? 0) === Math.sign(byId.soxx.pctChange ?? 0) ? average(["ndx", "soxx"]) > 0 ? "偏强" : "偏弱" : "分化";
-const asiaSigns = ["star50", "hstech", "kospi"].map((id) => Math.sign(byId[id].pctChange ?? 0));
-const asiaState = asiaSigns.every((sign) => sign > 0) ? "偏强" : asiaSigns.every((sign) => sign < 0) ? "偏弱" : "分化";
 Object.assign(transmissionByMarket.get("美元利率"), { direction:ratesState, rationale:`2Y ${rateItems[0].change}、10Y ${rateItems[1].change}；需同时验证融资利差与各期限利率方向。` });
 Object.assign(transmissionByMarket.get("美元"), { direction:"高位震荡", rationale:`DXY ${byId.dxy.change}，USDJPY ${byId.usdjpy.change}，USDCNH ${byId.usdcnh.change}；各汇率方向应分别核对，不直接推断美元融资松紧。` });
 const commodityState = [byId.gold, byId.silver, byId.brent].every((item) => item.pctChange > 0) ? "贵金属与能源共同走强" : [byId.gold, byId.silver, byId.brent].every((item) => item.pctChange < 0) ? "贵金属与能源共同走弱" : "贵金属与能源分化";
 Object.assign(transmissionByMarket.get("商品"), { direction:commodityState, rationale:`黄金 ${byId.gold.change}、白银 ${byId.silver.change}、Brent ${byId.brent.change}；需分别核对美元、实际利率、供给和工业需求。` });
-Object.assign(transmissionByMarket.get("股票与信用"), { direction:`美股${usTechState}、亚洲${asiaState}、信用${creditState}`, rationale:`SOXX ${byId.soxx.change}、纳指100 ${byId.ndx.change}；CCC-BBB OAS ${indicatorMap.get("cccBbbOas").change}，需结合BBB OAS判断压力是否广泛化。` });
+// 权益移除后，这一格改为「工业金属 vs 信用」：铜是全球需求最直接的代理，比股指更贴近实体。
+{
+  const copperMove = byId.copper?.pctChange ?? 0;
+  const metalState = copperMove > 0 ? "偏强" : copperMove < 0 ? "偏弱" : "持平";
+  Object.assign(transmissionByMarket.get("股票与信用"), {
+    direction: `工业金属${metalState}、信用${creditState}`,
+    rationale: `COMEX 铜 ${byId.copper.change}、伦敦锡 ${byId.lmeTin?.change ?? "—"}；CCC-BBB OAS ${indicatorMap.get("cccBbbOas").change}，需结合 BBB OAS 判断压力是否广泛化。权益内部结构见美股站。`,
+  });
+}
 
 const commodityByName = new Map(snapshot.commodities.map((item) => [item.name, item]));
 Object.assign(commodityByName.get("黄金"), { change:`黄金 ${byId.gold.change}，10Y TIPS ${indicatorMap.get("tips10").change} 至 ${indicatorMap.get("tips10").displayValue}，价格方向仍需实际利率确认。`, trigger:"TIPS < 2.30%，美元不走强，MOVE 不突破 80；反证为 TIPS > 2.40% 或 DXY 转强。", direction:byId.gold.pctChange > 0 ? "中性偏多" : "中性偏空" });
@@ -1275,8 +1262,8 @@ frameworkById.get("credit").currentExample = (() => {
     : "");
 
 const aiByLabel = new Map(snapshot.aiModule.map((item) => [item.label, item]));
-Object.assign(aiByLabel.get("AI vs 黄金"), { status:average(["ndx", "soxx"]) > average(["gold", "silver"]) ? "美股科技占优" : "贵金属占优", meaning:`美股科技均值 ${signed(average(["ndx", "soxx"]))}，贵金属均值 ${signed(average(["gold", "silver"]))}；实际利率${realYieldDirection}，黄金机会成本${realYieldDirection === "上升" ? "提高" : realYieldDirection === "回落" ? "缓和" : "未变"}。` });
-Object.assign(aiByLabel.get("AI 回撤三分法"), { status:"地域分化", meaning:`SOXX ${byId.soxx.change}，恒生科技 ${byId.hstech.change}、科创50 ${byId.star50.change}，当前不是全球科技一致交易。` });
+Object.assign(aiByLabel.get("AI vs 黄金"), { status:(byId.copper?.pctChange ?? 0) > average(["gold", "silver"]) ? "工业金属占优" : "贵金属占优", meaning:`COMEX 铜 ${byId.copper.change}（AI 与工业需求的公开代理），贵金属均值 ${signed(average(["gold", "silver"]))}；实际利率${realYieldDirection}，黄金机会成本${realYieldDirection === "上升" ? "提高" : realYieldDirection === "回落" ? "缓和" : "未变"}。权益侧 AI 交易强弱请查美股站。` });
+Object.assign(aiByLabel.get("AI 回撤三分法"), { status:"见美股站", meaning:`本页已移除权益指数：AI 交易回撤的地域分化需在美股站查看（SOXX 与恒生科技/科创50 在同一交易日口径下对比）。宏观侧只保留铜与贵金属作为需求与货币的两端。` });
 
 const dates = [...new Set([...officialDgs2.rows.slice(-6).map((row) => row.date), ...officialDgs10.rows.slice(-6).map((row) => row.date)])].sort().slice(-6);
 const valueAt = (series, date) => series.rows.find((row) => row.date === date)?.value ?? null;
