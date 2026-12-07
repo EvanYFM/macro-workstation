@@ -40,5 +40,5 @@ CI（.github/workflows/check.yml）只构建 garden 轨道并跑数据回归。
 - FOMC 自算值有 Guard C：决策窗口 ±14d 外拒绝自算、官方值优先（e9f95cb）；ZQ 换月错配时自算暂停保留官方值。
 - 公开仓出现白名单外文件会阻断下一次发布（publish-guards）+ site 侧 guard-public-tree CI 红灯（2026-10-03 双保险）。
 - 本机 github.com:443 被封时发布交云端 agent 沙箱执行，禁止网页端上传旁路。
-- 历史保护：发布不得删除任何已有 history 日期、latestDate 不得倒退。
+- 历史保护：保留已发布的 history 日期。观察日标签纠错的条件见 [`assertHistory`](scripts/publish-guards.mjs)。
 - manifest 铁律：run-manifest 的 latestDate/snapshotDates/snapshotCount 恒由数据 meta 派生，禁手工编辑。
