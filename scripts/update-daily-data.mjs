@@ -1896,13 +1896,42 @@ try {
   console.warn(`FOMC calendar merge skipped: ${error.message}`);
 }
 
+// 数字花园已有同期文章时优先引用它：用户 2026-12-11 定的分工是
+// 「数字花园出成品 → 宏观站引用」，所以这里先读，读到就不再自己发。
+try {
+  const gPath = new URL("../../digital-garden/user-articles.json", import.meta.url);
+  const g = JSON.parse(await readFile(gPath, "utf8"));
+  const d = String(snapshot.asOf).slice(0, 10);
+  const hit = (g.articles ?? []).find(
+    (a) => a.cat === "宏观研究" && String(a.title ?? "").includes(d),
+  );
+  if (hit) {
+    snapshot.gardenArticle = {
+      action: "linked",
+      title: hit.title,
+      id: hit.id,
+      chars: String(hit.body ?? "").length,
+      rev: hit.rev ?? 1,
+      url: `https://evanyfm.github.io/digital-garden/article.html?id=${hit.id}`,
+    };
+    console.log(`Garden article linked: ${hit.title} (${String(hit.body ?? "").length} chars)`);
+  } else {
+    // 本期数字花园没有对应文章：清掉上一期的链接，避免页面上挂着一份过期的「在线阅读」。
+    delete snapshot.gardenArticle;
+  }
+} catch {
+  // 读不到就不显示；不猜、不用上一期的链接
+  delete snapshot.gardenArticle;
+}
+
 // 发布到数字花园（用户 2026-12-11 确认 B 方案：只发周报 Markdown 正文）
 //   只在周更时执行，避免日更把同一期反复重发；失败不阻塞管线（文章可以补发）。
 const _gwFreqs = String(process.env.UPDATE_FREQUENCIES ?? "").split(",").map((s) => s.trim());
 // 只在「周报日」（周日）发布：周更之外的 weekly 跑批（补数、测试）不该把当期稿发出去。
 // 漏跑的周日用 `npm run publish:garden -- --date YYYY-MM-DD` 手动补发。
 const _gwDow = new Date(String(snapshot.asOf).slice(0, 10) + "T00:00:00Z").getUTCDay();
-if (_gwFreqs.includes("weekly") && _gwDow === 0) {
+// 数字花园已有同期文章（action=linked）就不再自己发，避免一份周报两个版本。
+if (_gwFreqs.includes("weekly") && _gwDow === 0 && snapshot.gardenArticle?.action !== "linked") {
   try {
     const { publishWeeklyReport } = await import("./publish-to-garden.mjs");
     const d = String(snapshot.asOf).slice(0, 10);

@@ -426,6 +426,12 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .spark{width:100%;height:auto;display:block;margin-top:10px}
 .spark-meta{display:flex;justify-content:space-between;font-size:10.5px;color:var(--gray);margin-top:4px;font-variant-numeric:tabular-nums}
 
+/* 数字花园链接 */
+.garden-link{margin:10px 0 0;font-size:12.5px;line-height:1.9}
+.garden-link a{color:var(--cinnabar);text-decoration:none;border-bottom:1px solid rgba(190,60,45,.35)}
+.garden-link a:hover{border-bottom-color:var(--cinnabar)}
+.garden-note{color:var(--gray);font-size:11px;margin-left:6px}
+
 /* 研究主线 */
 .lens{margin-top:16px;padding:14px 16px;border-left:2px solid var(--cinnabar);background:var(--paper-warm)}
 .lens-head{font-size:10.5px;letter-spacing:.2em;color:var(--gray)}
@@ -2227,7 +2233,15 @@ function weeklyTable(headers, rows){
 function renderWeekly(){
   var b = S.weeklyBrief;
   var h = '<div class="view" id="view-weekly">';
-  h += '<div class="view-intro"><h1>宏观周报</h1><p class="view-sub">每周日 18:00 生成 · 只描述已发布读数，不做预测 · 与上一期逐项对比</p></div>';
+  h += '<div class="view-intro"><h1>宏观周报</h1><p class="view-sub">每周日 21:00 生成 · 只描述已发布读数，不做预测 · 与上一期逐项对比</p></div>';
+  // 数字花园的成品版（含站外补充与编辑加工）优先；只在同期文章确实存在时显示
+  if (S.gardenArticle) {
+    h += '<p class="garden-link">本期已发布至数字花园：' +
+      '<a href="' + esc(S.gardenArticle.url) + '" target="_blank" rel="noreferrer">' +
+      esc(S.gardenArticle.title) + ' →</a>' +
+      '<span class="garden-note">（' + esc(String(S.gardenArticle.chars)) + ' 字符' +
+      (S.gardenArticle.rev > 1 ? ' · 第 ' + esc(String(S.gardenArticle.rev)) + ' 版' : '') + '）</span></p>';
+  }
   if (!b) {
     h += '<section class="blk"><p class="lead-note">周报尚未生成：周更管线跑完后自动产出。</p></section></div>';
     return h;
