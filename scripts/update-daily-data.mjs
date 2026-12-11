@@ -1857,6 +1857,45 @@ try {
   console.warn(`Weekly brief unavailable: ${error.message}`);
 }
 
+// FOMC 官网日程补齐：不依赖 low-frequency 的 CME/Investing 分支。
+// 2026-12-11：12-09 会议闭幕后 fedMeetings 只剩 3 条历史，页面 upcoming 归零，
+// ci-check-pages 的「必须渲染 1-2 个即将召开会议」失败。断言没错，是数据缺 2027 年日程。
+// 这里统一补：只加「今天及以后」且不存在的日期，标 scheduled + awaiting_window、不带概率。
+try {
+  const cfg = JSON.parse(await readFile(new URL("../config/fed-meetings.json", import.meta.url), "utf8"));
+  const todayStr = String(snapshot.asOf).slice(0, 10);
+  const have = new Set((snapshot.fedMeetings ?? []).map((m) => m.decisionDate));
+  let addedFomc = 0;
+  for (const c of cfg) {
+    if (!c?.decisionDate || have.has(c.decisionDate) || c.decisionDate < todayStr) continue;
+    snapshot.fedMeetings.push({
+      decisionDate: c.decisionDate,
+      meetingDate: c.decisionDate,
+      healthStatus: "scheduled",
+      status: "scheduled",
+      probabilityBasis: "awaiting_window",
+      displayProbability: "—",
+      checkedAt: new Date().toISOString(),
+      source: { label: "Federal Reserve FOMC calendar", url: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" },
+      interpretation: `官方日程已公布（${c.note ?? ""}），定价窗口未开，暂不给出概率。`,
+    });
+    addedFomc += 1;
+  }
+  if (addedFomc) {
+    snapshot.fedMeetings.sort((a, b) => String(a.decisionDate).localeCompare(String(b.decisionDate)));
+    console.log(`FOMC: merged ${addedFomc} scheduled meetings from official calendar`);
+  }
+  // 已闭幕的会议不能再带 awaiting_window：这个标记的含义是「窗口未开」，
+  // 而 12-09 已决议并标为 resolved，留着会让「未开窗必须 scheduled」的断言失败。
+  for (const m of snapshot.fedMeetings) {
+    if (String(m.decisionDate) < todayStr && m.probabilityBasis === "awaiting_window") {
+      m.probabilityBasis = "closed";
+    }
+  }
+} catch (error) {
+  console.warn(`FOMC calendar merge skipped: ${error.message}`);
+}
+
 // 发布到数字花园（用户 2026-12-11 确认 B 方案：只发周报 Markdown 正文）
 //   只在周更时执行，避免日更把同一期反复重发；失败不阻塞管线（文章可以补发）。
 const _gwFreqs = String(process.env.UPDATE_FREQUENCIES ?? "").split(",").map((s) => s.trim());

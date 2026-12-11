@@ -46,6 +46,46 @@ async function updateInvestingMeetings() {
     ? await readFile(process.env.INVESTING_FED_FILE, "utf8")
     : await fetchText(FED_SOURCE.url);
   applyInvestingFed(snapshot, parseInvestingFed(input));
+  await mergeKnownMeetings();
+}
+
+/**
+ * 补齐 Fed 官网已公布、但尚未进入定价窗口的会议。
+ *
+ * 2026-12-11：12-09 会议闭幕后 fedMeetings 只剩 3 条历史记录，页面 upcoming 为 0，
+ * ci-check-pages 的「必须渲染 1-2 个即将召开会议」直接失败——不是断言太严，
+ * 是数据层缺了 2027 年日程；config/fed-meetings.json 已由 Fed 官方日历补齐。
+ *
+ * 只补「今天及以后」且尚不存在的日期；标 scheduled + awaiting_window 且不带概率，
+ * 与既有「窗口未开」语义一致（Guard A 要求此类记录不得出现概率）。
+ */
+async function mergeKnownMeetings() {
+  try {
+    const cfg = JSON.parse(await readFile(new URL("../config/fed-meetings.json", import.meta.url), "utf8"));
+    const today = new Date().toISOString().slice(0, 10);
+    const have = new Set((snapshot.fedMeetings ?? []).map((m) => m.decisionDate));
+    let added = 0;
+    for (const c of cfg) {
+      if (!c?.decisionDate || have.has(c.decisionDate)) continue;
+      if (c.decisionDate < today) continue;
+      snapshot.fedMeetings.push({
+        decisionDate: c.decisionDate,
+        meetingDate: c.decisionDate,
+        healthStatus: "scheduled",
+        status: "scheduled",
+        probabilityBasis: "awaiting_window",
+        displayProbability: "—",
+        checkedAt: new Date().toISOString(),
+        source: { label: "Federal Reserve FOMC calendar", url: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" },
+        interpretation: `官方日程已公布（${c.note ?? ""}），定价窗口未开，暂不给出概率。`,
+      });
+      added += 1;
+    }
+    snapshot.fedMeetings.sort((a, b) => String(a.decisionDate).localeCompare(String(b.decisionDate)));
+    if (added) console.log(`FOMC: merged ${added} scheduled meetings from official calendar`);
+  } catch (error) {
+    console.warn(`FOMC calendar merge skipped: ${error.message}`);
+  }
 }
 
 const checks = [];
@@ -291,9 +331,14 @@ if (frequencies.has("event")) {
       .then(() => {auditResults.gdpnow="updated";return "GDPNow updated";})
       .catch((error) => {auditResults.gdpnow="failed";return `GDPNow retained: ${error.message}`;}),
     updateCmeFedPricing()
-      .then(() => auditResults.fedMeetings === "updated"
-        ? "Fed pricing self-calculated from CME ZQ futures"
-        : `Fed pricing self-calc refused (${snapshot.fedPricingStatus?.message ?? "unknown"}); official value kept`)
+      .then(async () => {
+        // 两条路径（CME 自算 / Investing 回退）都要补齐官网日程，
+        // 否则 CME 成功时 fedMeetings 只剩历史记录，页面 upcoming 归零。
+        await mergeKnownMeetings();
+        return auditResults.fedMeetings === "updated"
+          ? "Fed pricing self-calculated from CME ZQ futures"
+          : `Fed pricing self-calc refused (${snapshot.fedPricingStatus?.message ?? "unknown"}); official value kept`;
+      })
       .catch((cmeError) =>
         updateInvestingMeetings()
           .then(() => {auditResults.fedMeetings="updated";return `CME ZQ failed (${cmeError.message}); Fed probabilities updated from Investing.com fallback`;})
