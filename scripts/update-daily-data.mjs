@@ -1857,6 +1857,27 @@ try {
   console.warn(`Weekly brief unavailable: ${error.message}`);
 }
 
+// 发布到数字花园（用户 2026-12-11 确认 B 方案：只发周报 Markdown 正文）
+//   只在周更时执行，避免日更把同一期反复重发；失败不阻塞管线（文章可以补发）。
+const _gwFreqs = String(process.env.UPDATE_FREQUENCIES ?? "").split(",").map((s) => s.trim());
+if (_gwFreqs.includes("weekly")) {
+  try {
+    const { publishWeeklyReport } = await import("./publish-to-garden.mjs");
+    const d = String(snapshot.asOf).slice(0, 10);
+    const r = await publishWeeklyReport({
+      reportPath: new URL(`../public/reports/weekly/${d}.md`, import.meta.url),
+      date: d,
+    });
+    snapshot.gardenArticle = {
+      ...r,
+      url: `https://evanyfm.github.io/digital-garden/article.html?id=${r.id}`,
+    };
+    console.log(`Garden article ${r.action}: ${r.title} (${r.chars} chars)`);
+  } catch (error) {
+    console.warn(`Garden publish skipped: ${error.message}`);
+  }
+}
+
 await writeFile(snapshotUrl, JSON.stringify(snapshot, null, 2) + "\n", "utf8");
 // 判断卡单独落盘：美股站只读这一个文件，不必解析整个 latest.json
 if (snapshot.judgmentCard) {

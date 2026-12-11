@@ -17,7 +17,8 @@
     "verdict:review": "node scripts/run-verdict-review.mjs",
     "publish": "npm run verdict:review && npm test && node scripts/publish-pages.mjs",
     "check:pages": "node scripts/build-static.mjs && node scripts/ci-check-pages.mjs",
-    "aggregate:trends": "node scripts/run-aggregate-trends.mjs"
+    "aggregate:trends": "node scripts/run-aggregate-trends.mjs",
+    "publish:garden": "node scripts/publish-to-garden.mjs"
   },
   "type": "module"
 }
