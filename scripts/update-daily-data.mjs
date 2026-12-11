@@ -1899,7 +1899,10 @@ try {
 // 发布到数字花园（用户 2026-12-11 确认 B 方案：只发周报 Markdown 正文）
 //   只在周更时执行，避免日更把同一期反复重发；失败不阻塞管线（文章可以补发）。
 const _gwFreqs = String(process.env.UPDATE_FREQUENCIES ?? "").split(",").map((s) => s.trim());
-if (_gwFreqs.includes("weekly")) {
+// 只在「周报日」（周日）发布：周更之外的 weekly 跑批（补数、测试）不该把当期稿发出去。
+// 漏跑的周日用 `npm run publish:garden -- --date YYYY-MM-DD` 手动补发。
+const _gwDow = new Date(String(snapshot.asOf).slice(0, 10) + "T00:00:00Z").getUTCDay();
+if (_gwFreqs.includes("weekly") && _gwDow === 0) {
   try {
     const { publishWeeklyReport } = await import("./publish-to-garden.mjs");
     const d = String(snapshot.asOf).slice(0, 10);
