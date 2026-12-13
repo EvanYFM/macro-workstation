@@ -22,8 +22,19 @@ assert.deepEqual(state({evidence}).dates, ['2026Q3','2026-08-01']);
 assert.equal(JSON.stringify(evidence), original);
 assert(context.evidenceMeta({evidence:[{status:'stale',value:2,date:'<unsafe>'}]}).includes('&lt;unsafe&gt;'));
 const overview = source.slice(source.indexOf('function renderOverview('), source.indexOf('function mkChange('));
-assert(overview.indexOf('macro-state-map') < overview.indexOf('Cross-Asset Conflicts'));
-assert(overview.indexOf('Cross-Asset Conflicts') < overview.indexOf('research-archive'));
+const sections = ['macro-state-map', 'Cross-Asset Conflicts', 'Commodity Pricing', '事件日历'];
+let position = -1;
+for (const section of sections) {
+  const at = overview.indexOf(section);
+  assert(at > position, 'Missing or misplaced overview section: ' + section);
+  position = at;
+}
+assert(!overview.includes('research-archive'), 'Archived research should stay off the overview');
 assert(source.includes("'</h1>' + evidenceMeta(v)"));
 assert(source.includes('logic-watch'));
 console.log('Macro UI checks passed: source order, zero/missing/manual/failed evidence, immutable periods, escaping.');
+
+const summary = source.slice(source.indexOf('function healthSummary('), source.indexOf('/* ---------- 顶栏'));
+vm.runInContext(summary, context);
+assert.equal(context.healthSummary({stale: 5, missing: 0, failed: 0, manual: 1, scheduled: 8}), '滞后 5 · 人工 1');
+assert.equal(context.healthSummary({stale: 0, missing: 2, failed: 1, manual: 0}), '滞后 0 · 缺失 2 · 失败 1');

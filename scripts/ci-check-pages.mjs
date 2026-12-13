@@ -49,6 +49,7 @@ node("snap").textContent=snap[1];
 const context={document:{getElementById:node,querySelector:node,querySelectorAll:()=>[],createElement:node,addEventListener(){},documentElement:node("root")},window:{addEventListener(){},scrollTo(){}},location:{hash:""},history:{replaceState(){}},localStorage:{getItem(){return null;}},requestAnimationFrame:fn=>fn(),setTimeout:fn=>fn(),console,Date,Intl};
 vm.runInNewContext(js[1],context,{timeout:5000});
 const rendered=[...nodes.values()].map(n=>n.innerHTML).join("\n");
+assert(/滞后 \d+/.test(node("#headMeta").innerHTML), "health counters missing from header");
 assert(rendered.includes("数据健康"),"data health panel did not render");
 assert(!rendered.includes("NaN"),"renderer emitted NaN");
 // Evidence objects expose `value`, not `displayValue`; reading the latter renders
@@ -238,6 +239,10 @@ if(rrRows>0){
 
 const latest = JSON.parse(readFileSync(path.join(pagesDir, "data", "latest.json"), "utf8"));
 assert(manifest.latestDate === (observationDates(latest).at(-1) ?? null), "manifest.latestDate does not match data/latest.json");
+assert(manifest.checkedAt === latest.asOf, "manifest.checkedAt differs from latest.asOf");
+assert(manifest.snapshotCount === manifest.historyDates.length, "incorrect snapshot count");
+assert(JSON.stringify(manifest.snapshotDates) === JSON.stringify(manifest.historyDates), "snapshot dates differ from history");
+assert(latestSnapshot.asOf === latest.asOf, "embedded snapshot and latest.json use different checks");
 const hist = readdirSync(path.join(pagesDir, "data", "history"))
   .filter((f) => f.endsWith(".json") && f !== "index.json")
   .sort();
@@ -250,7 +255,7 @@ for (const date of manifest.historyDates) {
 }
 
 /* ---------- pages plumbing + emitted deploy guard ---------- */
-for (const f of [".nojekyll", "404.html", "robots.txt", "favicon.svg", "og.png"]) {
+for (const f of ["assets/demo/cover.webp", "assets/demo/demo.mp4", ".nojekyll", "404.html", "robots.txt", "favicon.svg", "og.png"]) {
   assert(existsSync(path.join(pagesDir, f)), `missing ${f}`);
 }
 const siteCheck = path.join(pagesDir, ".github", "workflows", "site-check.yml");

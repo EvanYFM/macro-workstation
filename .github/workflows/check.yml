@@ -14,12 +14,5 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - name: Build static site (garden track, zero deps)
-        run: node scripts/build-static.mjs
-      - name: Verify built pages
-        run: node scripts/ci-check-pages.mjs
-
-
-      - name: 数据与发布安全回归
-        run: node --test tests/data-integrity.test.mjs tests/investing-fed.test.mjs tests/macro-health.test.mjs
-
+      - name: All regressions and static publication checks
+        run: npm test

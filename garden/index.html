@@ -948,11 +948,18 @@ var VAR_DEFS = [
         interpretation:'\u7528\u4e8e\u786e\u8ba4\u79bb\u5cb8\u7f8e\u5143\u878d\u8d44\u6ea2\u4ef7\uff1b\u7f3a\u5931\u65f6\u4e0d\u4ee5DXY\u66ff\u4ee3\u3002', signal:null }]) }
 ];
 
+function healthSummary(counts) {
+  return [['stale', '滞后'], ['missing', '缺失'], ['failed', '失败'], ['manual', '人工']]
+    .filter(function(pair){ return pair[0] === 'stale' || counts[pair[0]] > 0; })
+    .map(function(pair){ return pair[1] + ' ' + counts[pair[0]]; })
+    .join(' · ');
+}
+
 /* ---------- 顶栏 ---------- */
 (function(){
   $('#headMeta').innerHTML =
     '<span>最近更新检查 <b>' + esc(fmtAsOf(S.asOf)) + '</b></span>' + '<span>各指标以自身数据日期为准；距检查已 ' + Math.max(0,Math.floor((Date.now()-new Date(S.asOf).getTime())/86400000)) + ' 天</span>' +
-    '<span class="warn hm-hide">\u6ede\u540e\u9879 <b>' + esc(S.staleCount) + '</b></span>' +
+    '<span class="warn hm-hide"><b>' + esc(healthSummary(HEALTH.counts)) + '</b></span>' +
     '<span class="hm-hide">\u7f6e\u4fe1\u5ea6 <b>' + esc(S.confidence) + '</b></span>';
 })();
 
