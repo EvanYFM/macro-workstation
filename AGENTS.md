@@ -24,11 +24,46 @@
 
 - `scripts/` 数据管线（update-daily / update-low-frequency / build-static / ci-check-pages / publish-pages / futu-quote / snapshot-health）；`public/data/` 数据产物（latest.json + history/ 归档）；`garden/index.html` 前端源（单文件）；`docs/` 运维文档；`config/` 密钥与源注册（fred_api_key.txt 等已 gitignore）。
 - 双仓架构：本仓为唯一真相源，公开仓只含构建产物、禁止直接修改。
-- `tests/` 单测（`npm test`，当前 176 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
+- `tests/` 单测（`npm test`，当前 177 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
   `snapshot-text` / `event-calendar` / `snapshot-report` / `aggregate-trends` / `scorecard` / `basis-gap` / `boc-rates`。
 
 ## 当前状态
 
+- 2026-12-13（周更，全量发布完成）：源仓 `bbee11e`（数据+站外补充），公开仓 `2a7648b`；
+  线上 runId `20261213-180618+0800`、`latestDate 2026-12-13`、snapshotCount 38（history 38 一致），首读为 12-11 旧版、约 2 分钟后转新。
+  - 采集 `status=partial`（8 warnings，全部已知回退：USDCNH → 新浪；1Y swap → 12M Term SOFR 代理；`spPmi`/`ism` retired；
+    `China macro: retained previous scfis (2026-11-02)`）。数据健康 fresh 53 / stale 6（proxy、continuingClaims、cnRetail、
+    cnIndustry、cnFai、scfis）/ missing 0 / **failed 0** / manual 1 / scheduled 8（2027 年 FOMC 日程）。史 38 份。
+  - 六维 −1/0/0/**−1**/0/0，合成 **−0.33（中性）**。相对 12-06 两处换手：`credit 0→−1`（CCC−BBB 12.33→12.60，-2 分）、
+    `policy −1→0`（准备金环比 +2.99% 给 +2、Proxy-EFFR 138bp 给 −2，加权落 0）。
+  - **本周是「钱变便宜、信用变贵」**：2Y 4.86→4.74（−12bp）、10Y 5.08→4.88（−20bp）、30Y 5.42→5.26、tips10 2.95→2.79；
+    同期 HY OAS 3.48→3.76（+28bp）、CCC 13.50→13.81（+31bp）、BB 2.04→2.27、B 3.81→4.17、HY 有效收益率 8.42→8.55（+13bp，
+    利差 +28bp 被基准下行抵消约 15bp）。商品同周回落：Brent 91.63→83.04（−9.4%）、金 3783→3744（−1.0%）、银 −5.3%、铜 −3.4%；
+    VIX 21.67→23.25（+7.3%）、MOVE 90.43→87.59。与上周「钱变贵、信用变好」正好互换。
+  - **净流动性 +88bn 必须拆开读**：WALCL 6.7378→6.7431 (+5.3bn)、TGA 888.1→805.5 (**−82.6bn**)、RRP 0.504→0.376bn（已枯竭）、
+    准备金 2.9054→2.9923 (+87bn)。**约九成来自 TGA 投放，不是联储扩表**；`scorecard.policy` 用准备金环比给 +2 分，会把财政
+    投放记成政策转松——口径问题待定。
+  - **周报 baseline 缺陷已修并生效**：`update-daily-data.mjs` 改取「最近一份早于当前的**周日**快照」，本期 prev = `2026-12-06`，
+    核心判断恢复 7 日口径（2Y −12bp / 10Y −20bp），不再是 5 日。若某周漏跑则退回「间隔 ≥6 天的最近一份」。
+  - **新缺陷（周报 GDPNow 行滞后）**：brief 在低频脚本刷新前生成 → 报告表格 GDPNow 仍写 `3.1% / 3.1%`，而字段真值已是
+    **1.5%（dataDate 2026-12-09，3.1→1.5）**，六维 `real` 用的是 1.5%。同一份快照内两个读数不一致，属生成次序问题，待修。
+  - **新缺陷（央行表恰在阈值外）**：`config/cb-decisions.json` 仍是 11-15 版（Fed 10-28 维持 3.75–4.00%、BoC 隔夜目标 2.50%），
+    而官方序列已前进：FRED `DFEDTARU` **4.25 @12-12**、BoC `V39079` **2.75 @12-10**（银行利率 V39078 3.00）。两家 gap 均 **−25bp**，
+    `needsReview` 阈值是 **>25bp**，标准 25bp 加息正好漏检。**不得替用户编写决议内容**；汇报里点名请小马按 12-09 FOMC / BoC 声明录入。
+  - **新缺陷（12-09 会议归档空）**：`fedMeetings` 的 12-09 已 `status=resolved`、`probabilityBasis=closed`，但 `targetRanges: []`、
+    `interpretation` 仍是会前文本（「决议尚有 3 天…235%」），source 标「CME FedWatch（待窗口内自算）」——按日期翻档，没有落决议结果。
+  - **功能回退观察**：`marketGroups` 只剩 commodities/rates/fx，`indicators` 无股指序列 → `assetDirections.stocks` 整条消失（不是标 `—`），
+    本期无法给美股周度读数；如需恢复须先接回 SPX/NDX/SOXX/KOSPI。
+  - 反证 1 条（黄金 vs 实际利率，**tips10 2.79%** > 2.4，dataDate 2026-12-11，`needsReview:true`）；events 13 条，下一事件
+    **12-14 CPI（21:30 北京）**；2027-01-27 / 03-17 FOMC 均 `scheduled`、窗口外无概率。fiscalPulse 新增 2026-11 赤字 **$182.6bn**
+    （10 月 404.1，月环比 −221.5bn，同财年 FY2027）。`cipBasis` 70bp @12-11（breaks 18、`seriesReliable:false`，仍不得作当期读数）。
+  - 站外补充（`period 2026-12-13`）四主题齐全并注入 5b（`external.items=4`、`externalSkipped=null`）。本周两处实质变化：
+    ① 胡塞 12-12 把管道打击由 10 号泵站推进到 **9 号泵站**，并扩至吉达港、利雅得 GASCO 供气设施、KAFD 与拉明岛（沙方未置评）；
+    ② 定价与实体反向——众议院 12-10 通过限制对伊动武法案、Brent 周跌 8%，而 UKMTO 周口径通行仍低约八成、阿曼湾评级升至 substantial。
+  - `npm test` **177/177**（文档 176→177 已同步）+ `check:pages` OK（history 38）；CI `site-check` 12s、`verified-pages` build
+    （`Verify before publishing` 实际执行）与 deploy 均 success，未跳过。研究观点 SLA 超期 74 天（仅警告，区块已下线）。
+  - 仍未修：`chinaMacro.scfis` 停 2026-11-02（2,304.32，市场 12-01 2,190.87）；周报「上期判断回收」4/4 无法自动判定；
+    `cipBasis` breaks 18。
 - 2026-12-06（周更，全量发布完成）：源仓 `a765894`（数据），公开仓见本轮 publish；
   线上以 manifest 核对为准，archive 日期 `2026-12-06`、观察日期 `latestDate 2026-12-04`、snapshotCount 35（history 35 一致）。
   - 采集 `status=partial`（12 warnings，全部已知回退：科创50/恒生科技/USDCNH → 腾讯/新浪；1Y swap → 12M Term SOFR 代理；

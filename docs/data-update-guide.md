@@ -24,7 +24,7 @@ node scripts/update-data.mjs --scope=all # 强制全量
 1. `UPDATE_RESULT=...` 输出：`updated` 为佳；`partial` 时逐条看 console.warn 的 `Xxx fallback failed` / `FRED ... unavailable` 行。
 2. `public/data/latest.json` 的 `dataHealth.counts`：fresh 应 ≥ 48（58 项总量，2026-09-21 基线为 50）；对照 `dataHealth.records` 中非 fresh 项逐个判断（见第四节）。**不要为了提高 fresh 数去改阈值或补数据**——阈值代表"来源是否还有机会再发布一次"，改它只是自欺。
 3. 行情部分抽查 2–3 项的 `dataDate` 是否为最近交易日。
-4. `npm test` 必须全绿（当前 176 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
+4. `npm test` 必须全绿（当前 177 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
    `run-verdict-review.mjs`（日志出现 `[verdict-review] samples=…`），`npm run publish` 亦以前置方式再跑一次——
    判断检验样本不再冻结；周更下 horizon=5 份快照约等于 5 周，口径本身未改。
 
@@ -199,6 +199,17 @@ PUBLISH_LATEST_DATE_CORRECTION=2026-11-01 CODEBUDDY_SAFE_DELETE_ENABLED=0 npm ru
 会被并入前两类，两者数字不一致属正常。
 
 ## 六、修订记录
+
+- 2026-12-13（周更，读数与判读口径）：**周报 baseline 缺陷已修**——`update-daily-data.mjs` 不再取「上一份快照」，改为
+  「最近一份早于当前、且日期为**周日**的快照」，找不到时退回「间隔 ≥6 天的最近一份」。修前周内多次跑批会把周报降级成
+  日变化（11-22 / 12-06 两次实例），修后 12-13 期 prev=`2026-12-06`、核心判断恢复 7 日口径。
+  **三处新登记缺陷（均未修，勿手改数据绕过）**：
+  ① 周报表格的 GDPNow 行滞后——brief 在低频脚本刷新前生成，本期表格写 `3.1%` 而字段真值 `1.5%`（dataDate 2026-12-09），
+    六维 `real` 用的是后者；同一快照两处读数不一致。
+  ② `cbPolicy` 的两家（Fed / BoC）各落后一次 25bp 决议，gap 恰为 −25bp，而 `needsReview` 阈值是 **>25bp** →
+   **标准 25bp 加息一律漏检**。FRED `DFEDTARU` 4.25 @12-12、BoC `V39079` 2.75 @12-10 是判据；决议文本仍须人工核验录入。
+  ③ `fedMeetings` 的 12-09 已翻 `resolved` 但 `targetRanges` 为空、`interpretation` 仍是会前文本——按日期翻档，没有落结果。
+  另：`marketGroups` 仅剩商品/利率/汇率，股指未接入 → `assetDirections.stocks` 整条缺失（不是标 `—`）。
 
 - 2026-11-15（周更 + 两处口径修正）：**① CPI 基期缺月不再阻断发布**。BLS 从未发布 2025-10 CPI
   （FRED 该月为 `"."`，BLS 表 A 的 12 个月列对 All items 为空），而 `computeMacro` 的同比严格要求
