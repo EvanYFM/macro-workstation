@@ -96,15 +96,18 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
     // probabilityBasis=awaiting_window（上游被 Guard 提前 return 时的兜底）。
     const awaitingWindow = category==='policy' && (item.healthStatus === 'scheduled' || item.status === 'scheduled' || item.probabilityBasis === 'awaiting_window');
     const releaseOverdue = item.nextExpectedRelease && now > Date.parse(item.nextExpectedRelease)+86400000;
+    // 还没到预计发布日：下期值尚不存在，age 再大也不是「采集落后」。
+    // 2026-12-14 审计 MW-002：10 月的社零/工业/固投被标 stale，而 11 月数据 12-15 才发布。
+    const pendingRelease = item.nextExpectedRelease && now < Date.parse(item.nextExpectedRelease);
     const missing = !date || item.displayValue==='—' || (item.value===null && !item.displayValue);
     const failed = item.lastAttemptStatus==='failed' || (category==='policy' && snapshot.fedPricingStatus?.status==='failed');
     const manual = ['manual','manual_verification_required'].includes(item.lastAttemptStatus);
-    const status = resolved ? 'resolved' : closedNoResult ? 'manual' : awaitingWindow ? 'scheduled' : missing ? 'missing' : !Number.isFinite(age) || age < -1 || age>limit || releaseOverdue ? 'stale' : 'fresh';
-    const health = resolved ? 'resolved' : closedNoResult ? 'manual' : awaitingWindow ? 'scheduled' : failed ? 'failed' : missing ? 'missing' : status==='stale' ? 'stale' : manual ? 'manual' : 'fresh';
+    const status = resolved ? 'resolved' : closedNoResult ? 'manual' : awaitingWindow || pendingRelease ? 'scheduled' : missing ? 'missing' : !Number.isFinite(age) || age < -1 || age>limit || releaseOverdue ? 'stale' : 'fresh';
+    const health = resolved ? 'resolved' : closedNoResult ? 'manual' : awaitingWindow || pendingRelease ? 'scheduled' : failed ? 'failed' : missing ? 'missing' : status==='stale' ? 'stale' : manual ? 'manual' : 'fresh';
     item.status=status; item.healthStatus=health;
     // basisGap：上游从未发布基期月（2026-11-15：BLS 2025-10 CPI），同比不可算属结构性缺口，
     // 不能笼统写成「超过时效」。这类项仍按 stale 计（读数确实落后一期），但理由要可审。
-    item.lag=health==='resolved'?'会议已闭幕，决议结果已落定':closedNoResult?'会议已闭幕，但决议结果尚未录入（targetRanges 为空），需人工核验后补录':health==='scheduled'?'未到定价窗口（决议前 14 天起自算）':health==='failed'?'最近采集失败；保留原值':health==='missing'?'未接入':health==='stale'?(item.basisGap?`本期不可比：${item.basisGap.missingMonth} 基期未发布（上游缺口），沿用上期读数`:'超过观察时效，请核验发布'):health==='manual'?'待人工核验':'窗口内可用，非实时承诺';
+    item.lag=health==='resolved'?'会议已闭幕，决议结果已落定':closedNoResult?'会议已闭幕，但决议结果尚未录入（targetRanges 为空），需人工核验后补录':health==='scheduled'?(pendingRelease?('等下期发布（预计 '+(item.nextExpectedRelease||'').slice(0,10)+'）'):'未到定价窗口（决议前 14 天起自算）'):health==='failed'?'最近采集失败；保留原值':health==='missing'?'未接入':health==='stale'?(item.basisGap?`本期不可比：${item.basisGap.missingMonth} 基期未发布（上游缺口），沿用上期读数`:'超过观察时效，请核验发布'):health==='manual'?'待人工核验':'窗口内可用，非实时承诺';
     rows.push({key:source?.id || category+'.'+id,id,name:item.name || 'FOMC '+id,category,frequency,date:date||null,status,health,source:item.source,reason:item.lag});
   });
   add(snapshot.indicators,'indicator');

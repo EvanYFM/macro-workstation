@@ -235,6 +235,23 @@ export function parseScfis(html) {
   };
 }
 
+/**
+ * 中国月度指标的「预计发布日」：统计局节奏稳定，CPI/PPI 约次月 9-10 日，
+ * 社零/工业增加值/固投约次月 15 日。用于把「等下期发布」与「采集故障」分开——
+ * 2026-12-14 审计时 10 月数据被标 stale，但 11 月数据本就 12-15 才发布。
+ */
+function nextReleaseFor(id, period) {
+  const m = String(period ?? "").match(/(\d{4})年(\d{1,2})月/);
+  if (!m) return null;
+  const day = /cnCpi|cnPpi/i.test(id) ? 10 : 15;
+  let y = Number(m[1]);
+  // 该指标已发布的月份是 m[2]，下一期是 m[2]+1，而它要到「再下一个月」中旬才发布。
+  // 例：10 月数据已发布（11 月中），11 月数据 12 月 15 日才出——所以是 +2 不是 +1。
+  let mo = Number(m[2]) + 2;
+  while (mo > 12) { mo -= 12; y += 1; }
+  return `${y}-${String(mo).padStart(2, "0")}-${String(day).padStart(2, "0")}T10:00:00+08:00`;
+}
+
 async function getText(url, fetchText, { timeout = 25000 } = {}) {
   return await fetchText(url, { timeout });
 }
@@ -248,7 +265,7 @@ export async function fetchChinaMacro(fetchText, { eiaKey } = {}) {
       const raw = await getText(emUrl(spec.report), fetchText);
       const payload = JSON.parse(raw);
       const metric = parseEastmoneyRow(spec.id, spec.report, payload?.result?.data?.[0]);
-      if (metric) out.metrics.push({ ...metric, name: spec.name, group: spec.group });
+      if (metric) out.metrics.push({ ...metric, name: spec.name, group: spec.group, nextExpectedRelease: nextReleaseFor(spec.id, metric.period) });
       else out.failures.push(spec.id);
     } catch (error) {
       out.failures.push(`${spec.id}: ${error.message}`);
