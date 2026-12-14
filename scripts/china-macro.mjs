@@ -285,5 +285,17 @@ export async function fetchChinaMacro(fetchText, { eiaKey } = {}) {
     out.failures.push(`cnDr007: ${error.message}`);
   }
 
+  // 2026-12-14 审计 MW-002：`parseScfis` 一直存在，但 fetchChinaMacro 从未调用它——
+  // 所以 SCFIS 从 11-02 起「保留旧值」并非源站不可达，而是根本没有抓取。
+  // 源站实测可达（HTTP 200，表格含日期/单位/欧线/美西四列），这里接回来。
+  try {
+    const html = await getText("https://www.sse.net.cn/index/scfisTrace", fetchText);
+    const metric = parseScfis(html);
+    if (metric) out.metrics.push(metric);
+    else out.failures.push("scfis: 表格解析为空（页面结构可能变更）");
+  } catch (error) {
+    out.failures.push(`scfis: ${error.message}`);
+  }
+
   return out;
 }
