@@ -49,7 +49,7 @@ node("snap").textContent=snap[1];
 const context={document:{getElementById:node,querySelector:node,querySelectorAll:()=>[],createElement:node,addEventListener(){},documentElement:node("root")},window:{addEventListener(){},scrollTo(){}},location:{hash:""},history:{replaceState(){}},localStorage:{getItem(){return null;}},requestAnimationFrame:fn=>fn(),setTimeout:fn=>fn(),console,Date,Intl};
 vm.runInNewContext(js[1],context,{timeout:5000});
 const rendered=[...nodes.values()].map(n=>n.innerHTML).join("\n");
-assert(/滞后 \d+/.test(node("#headMeta").innerHTML), "health counters missing from header");
+assert(/(等发布|超期) \d+/.test(node("#headMeta").innerHTML), "health counters missing from header");
 assert(rendered.includes("数据健康"),"data health panel did not render");
 assert(!rendered.includes("NaN"),"renderer emitted NaN");
 // Evidence objects expose `value`, not `displayValue`; reading the latter renders

@@ -949,9 +949,17 @@ var VAR_DEFS = [
 ];
 
 function healthSummary(counts) {
-  return [['stale', '滞后'], ['missing', '缺失'], ['failed', '失败'], ['manual', '人工']]
-    .filter(function(pair){ return pair[0] === 'stale' || counts[pair[0]] > 0; })
-    .map(function(pair){ return pair[1] + ' ' + counts[pair[0]]; })
+  // 时滞与故障分开报：lagging 是「官方下期还没发」，stale 是「过了预期仍没更新」，
+  // failed 是采集报错。混成一桶会让读者把正常发布节奏当成故障，久了就无视面板。
+  return [
+    ['lagging', '等发布'],
+    ['stale', '超期'],
+    ['failed', '失败'],
+    ['missing', '缺失'],
+    ['manual', '人工'],
+    ['scheduled', '待窗口'],
+  ].filter(function (p) { return p[0] === 'stale' || p[0] === 'failed' || counts[p[0]] > 0; })
+    .map(function (p) { return p[1] + ' ' + counts[p[0]]; })
     .join(' · ');
 }
 
@@ -1327,6 +1335,7 @@ function renderHealthBox(){
   h += '<div class="hbar"><span class="f" style="width:' + pct(c.fresh) + '"></span><span class="s" style="width:' + pct(c.stale) + '"></span><span class="m" style="width:' + pct(c.missing + c.failed) + '"></span><span class="p" style="width:' + pct(sched) + '"></span></div>';
   h += '<div class="hlegend"><span>可用 <b>' + c.fresh + '</b></span><span>过期 <b>' + c.stale + '</b></span>'
     + '<span>缺失' + (c.failed ? '/失败' : '') + ' <b>' + (c.missing + c.failed) + '</b></span><span>待核验 <b>' + c.manual + '</b></span>'
+    + (c.lagging ? '<span>等发布 <b>' + c.lagging + '</b></span>' : '')
     + (sched ? '<span>待定价 <b>' + sched + '</b></span>' : '') + '</div>';
   if (stale.length) h += '<div class="stale-list"><b>过期 ' + stale.length + ' 项：</b>' + esc(staleNames) + '</div>';
   if (missing.length) h += '<div class="stale-list"><b>缺失 ' + missing.length + ' 项：</b>' + esc(missingNames) + '</div>';

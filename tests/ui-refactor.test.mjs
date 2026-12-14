@@ -36,5 +36,7 @@ console.log('Macro UI checks passed: source order, zero/missing/manual/failed ev
 
 const summary = source.slice(source.indexOf('function healthSummary('), source.indexOf('/* ---------- 顶栏'));
 vm.runInContext(summary, context);
-assert.equal(context.healthSummary({stale: 5, missing: 0, failed: 0, manual: 1, scheduled: 8}), '滞后 5 · 人工 1');
-assert.equal(context.healthSummary({stale: 0, missing: 2, failed: 1, manual: 0}), '滞后 0 · 缺失 2 · 失败 1');
+assert.equal(context.healthSummary({stale: 5, missing: 0, failed: 0, manual: 1, scheduled: 8}), '超期 5 · 失败 0 · 人工 1 · 待窗口 8');
+assert.equal(context.healthSummary({stale: 0, missing: 2, failed: 1, manual: 0}), '超期 0 · 失败 1 · 缺失 2');
+// 时滞必须与故障分开：lagging 显示为「等发布」，且不并入 stale
+assert.equal(context.healthSummary({lagging: 6, stale: 2, failed: 0, missing: 0, manual: 2, scheduled: 8}), '等发布 6 · 超期 2 · 失败 0 · 人工 2 · 待窗口 8');
