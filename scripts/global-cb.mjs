@@ -65,7 +65,10 @@ export function mergeCbPolicy({ decisions = [], fredRates = {}, officialRates = 
       : null;
     // 月频序列的观察期可能早于人工决议日：此时差值反映的是周期错配，不是「决议过期」。
     const periodMismatch = !!(manual && fred && String(fred.date ?? "").slice(0, 7) < String(manual.date ?? "").slice(0, 7));
-    const needsReview = gapBp != null && Math.abs(gapBp) > 25 && !periodMismatch;
+    // 2026-12-14 审计 MW-007：原为 `> 25`，把「标准 25bp 变动」正好漏在边界外——
+    // 12-09 Fed 上调 25bp（人工表仍 4.00，官方 4.25）、BoC 亦然，两条 gap 都是 -25 却判 ok。
+    // 25bp 是最常见的步长，必须进复核；真正可忽略的是 ±24bp 以内的四舍五入残差。
+    const needsReview = gapBp != null && Math.abs(gapBp) >= 25 && !periodMismatch;
     const decisionAgeDays = manual ? Math.round((now - Date.parse(String(manual.date) + "T00:00:00Z")) / 86_400_000) : null;
     return {
       code: b.code,

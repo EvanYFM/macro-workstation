@@ -41,46 +41,6 @@
   },
   "sources": [
     {
-      "id": "market.ndx",
-      "target": "marketGroups.stocks.ndx",
-      "frequency": "market_daily",
-      "provider": "Yahoo Finance",
-      "series": "^NDX",
-      "url": "https://finance.yahoo.com/quote/%5ENDX/"
-    },
-    {
-      "id": "market.soxx",
-      "target": "marketGroups.stocks.soxx",
-      "frequency": "market_daily",
-      "provider": "Yahoo Finance",
-      "series": "SOXX",
-      "url": "https://finance.yahoo.com/quote/SOXX/"
-    },
-    {
-      "id": "market.star50",
-      "target": "marketGroups.stocks.star50",
-      "frequency": "market_daily",
-      "provider": "Yahoo Finance + Eastmoney fallback",
-      "series": "000688.SS",
-      "url": "https://finance.yahoo.com/quote/000688.SS/"
-    },
-    {
-      "id": "market.hstech",
-      "target": "marketGroups.stocks.hstech",
-      "frequency": "market_daily",
-      "provider": "Yahoo Finance + Tencent fallback",
-      "series": "HSTECH.HK",
-      "url": "https://finance.yahoo.com/quote/HSTECH.HK/"
-    },
-    {
-      "id": "market.kospi",
-      "target": "marketGroups.stocks.kospi",
-      "frequency": "market_daily",
-      "provider": "Yahoo / Investing.com (curl) fallback",
-      "series": "^KS11",
-      "url": "https://finance.yahoo.com/quote/%5EKS11/"
-    },
-    {
       "id": "market.gold",
       "target": "marketGroups.commodities.gold",
       "frequency": "market_daily",
@@ -127,14 +87,6 @@
       "provider": "Futu snapshot / U.S. Treasury fallback",
       "series": "US 10Y live benchmark / 10Y CMT",
       "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve"
-    },
-    {
-      "id": "market.sofr3m",
-      "target": "marketGroups.rates.sofr3m",
-      "frequency": "market_daily",
-      "provider": "Yahoo SR3=F / global-rates CME Term SOFR 3M fallback",
-      "series": "SR3=F",
-      "url": "https://finance.yahoo.com/quote/SR3%3DF/"
     },
     {
       "id": "market.dxy",
@@ -420,14 +372,6 @@
       "series": "IC4WSA",
       "url": "https://fred.stlouisfed.org/series/IC4WSA",
       "retrievalMode": "official_series"
-    },
-    {
-      "id": "market.sp500",
-      "target": "marketGroups.stocks.sp500",
-      "frequency": "market_daily",
-      "provider": "Yahoo Finance",
-      "series": "^GSPC",
-      "url": "https://finance.yahoo.com/quote/^GSPC/"
     },
     {
       "id": "market.copper",

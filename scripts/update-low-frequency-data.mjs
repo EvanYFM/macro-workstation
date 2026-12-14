@@ -471,6 +471,46 @@ snapshot.triggeredAlerts = evaluateRules(snapshot)
     threshold: `${r.operator === "gt" ? ">" : r.operator === "gte" ? "≥" : r.operator === "lt" ? "<" : "≤"}${r.threshold}${r.unit ?? ""}`,
     meaning: r.rationale ?? "", dataDate: r.dataDate, status: r.status, needsReview: !!r.needsReview,
   }));
+// 2026-12-14 审计 MW-006：周报原先在高频段（update-daily-data）生成，而 GDPNow、
+// 央行利率、FOMC 等在本段才刷新 → brief 里永远是上一轮的值（12-13 实测表格 3.1%、
+// 字段真值 1.5%）。低频刷新完成后重建一次，让同一份快照内的字段与正文同源。
+try {
+  const { buildWeeklyBrief } = await import("./weekly-brief.mjs");
+  const { readdir } = await import("node:fs/promises");
+  const histDir = new URL("../public/data/history/", import.meta.url);
+  const files = (await readdir(histDir)).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().reverse();
+  const curDay = String(snapshot.asOf).slice(0, 10);
+  const curMs = new Date(curDay + "T00:00:00Z").getTime();
+  // 基线规则与 daily 保持一致：最近一个周日快照，找不到退「间隔 ≥6 天的最近一份」。
+  let previous = null;
+  for (const f of files) {
+    const d = f.slice(0, 10);
+    if (d >= curDay) continue;
+    if (new Date(d + "T00:00:00Z").getUTCDay() === 0) {
+      previous = JSON.parse(await readFile(new URL(f, histDir), "utf8"));
+      break;
+    }
+  }
+  if (!previous) {
+    for (const f of files) {
+      const d = f.slice(0, 10);
+      if (d >= curDay) continue;
+      if ((curMs - new Date(d + "T00:00:00Z").getTime()) / 86_400_000 >= 6) {
+        previous = JSON.parse(await readFile(new URL(f, histDir), "utf8"));
+        break;
+      }
+    }
+  }
+  let externalBrief = null;
+  let verdictReview = null;
+  try { externalBrief = JSON.parse(await readFile(new URL("../config/weekly-external.json", import.meta.url), "utf8")); } catch { externalBrief = null; }
+  try { verdictReview = JSON.parse(await readFile(new URL("../public/data/verdict-review.json", import.meta.url), "utf8")); } catch { verdictReview = null; }
+  snapshot.weeklyBrief = buildWeeklyBrief({ current: snapshot, previous, external: externalBrief, verdictReview });
+  console.log(`[weekly-brief] rebuilt after low-frequency refresh (prev ${previous?.asOf?.slice(0, 10) ?? "—"})`);
+} catch (error) {
+  console.warn(`[weekly-brief] rebuild skipped: ${error.message}`);
+}
+
 snapshot.asOf = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" }).replace(" ", "T") + "+08:00";
 await writeFile(snapshotUrl, JSON.stringify(snapshot, null, 2) + "\n", "utf8");
 for (const result of results) console.log(result);

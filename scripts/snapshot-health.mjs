@@ -83,7 +83,14 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
     // 2026-10-28 页面在声明前 7 小时宣称已落地。20:00Z 是季节无关的上界，
     // 日更（北京时间 07:00 ≈ 23:00Z）仍能在当晚结清，成本只是当天多留一行「窗口内」。
     const decidedAtMs = category==='policy' && item.decisionDate ? Date.parse(item.decisionDate+'T20:00:00Z') : NaN;
-    const resolved = Number.isFinite(decidedAtMs) && new Date(now).getTime() >= decidedAtMs;
+    // 2026-12-14 审计 MW-008：原来只比日期，会议一过就写 resolved，哪怕结果为空。
+    // 12-09 的实例：targetRanges=[]、dataDate 仍是 10-28、解释还是「决议尚有 3 天」，
+    // 却被标 resolved——「已闭幕」不等于「拿到结果」。
+    const hasResult = category==='policy' && Array.isArray(item.targetRanges) && item.targetRanges.length>0;
+    const timePassed = Number.isFinite(decidedAtMs) && new Date(now).getTime() >= decidedAtMs;
+    const resolved = timePassed && hasResult;
+    // 已闭幕但结果没录入：按「待人工核验」处理，不进 resolved，也不冒充 fresh。
+    const closedNoResult = timePassed && !hasResult;
     // 已排期但未到定价窗口的会议：不是过期数据，是「窗口未开」，不能计 stale。
     // 三个信号任一命中即认：本轮写出的 healthStatus/status，或数据层留下的
     // probabilityBasis=awaiting_window（上游被 Guard 提前 return 时的兜底）。
@@ -92,12 +99,12 @@ export function assessSnapshot(snapshot, registry, now = Date.now()) {
     const missing = !date || item.displayValue==='—' || (item.value===null && !item.displayValue);
     const failed = item.lastAttemptStatus==='failed' || (category==='policy' && snapshot.fedPricingStatus?.status==='failed');
     const manual = ['manual','manual_verification_required'].includes(item.lastAttemptStatus);
-    const status = resolved ? 'resolved' : awaitingWindow ? 'scheduled' : missing ? 'missing' : !Number.isFinite(age) || age < -1 || age>limit || releaseOverdue ? 'stale' : 'fresh';
-    const health = resolved ? 'resolved' : awaitingWindow ? 'scheduled' : failed ? 'failed' : missing ? 'missing' : status==='stale' ? 'stale' : manual ? 'manual' : 'fresh';
+    const status = resolved ? 'resolved' : closedNoResult ? 'manual' : awaitingWindow ? 'scheduled' : missing ? 'missing' : !Number.isFinite(age) || age < -1 || age>limit || releaseOverdue ? 'stale' : 'fresh';
+    const health = resolved ? 'resolved' : closedNoResult ? 'manual' : awaitingWindow ? 'scheduled' : failed ? 'failed' : missing ? 'missing' : status==='stale' ? 'stale' : manual ? 'manual' : 'fresh';
     item.status=status; item.healthStatus=health;
     // basisGap：上游从未发布基期月（2026-11-15：BLS 2025-10 CPI），同比不可算属结构性缺口，
     // 不能笼统写成「超过时效」。这类项仍按 stale 计（读数确实落后一期），但理由要可审。
-    item.lag=health==='resolved'?'会议已闭幕，决议结果已落定':health==='scheduled'?'未到定价窗口（决议前 14 天起自算）':health==='failed'?'最近采集失败；保留原值':health==='missing'?'未接入':health==='stale'?(item.basisGap?`本期不可比：${item.basisGap.missingMonth} 基期未发布（上游缺口），沿用上期读数`:'超过观察时效，请核验发布'):health==='manual'?'待人工核验':'窗口内可用，非实时承诺';
+    item.lag=health==='resolved'?'会议已闭幕，决议结果已落定':closedNoResult?'会议已闭幕，但决议结果尚未录入（targetRanges 为空），需人工核验后补录':health==='scheduled'?'未到定价窗口（决议前 14 天起自算）':health==='failed'?'最近采集失败；保留原值':health==='missing'?'未接入':health==='stale'?(item.basisGap?`本期不可比：${item.basisGap.missingMonth} 基期未发布（上游缺口），沿用上期读数`:'超过观察时效，请核验发布'):health==='manual'?'待人工核验':'窗口内可用，非实时承诺';
     rows.push({key:source?.id || category+'.'+id,id,name:item.name || 'FOMC '+id,category,frequency,date:date||null,status,health,source:item.source,reason:item.lag});
   });
   add(snapshot.indicators,'indicator');

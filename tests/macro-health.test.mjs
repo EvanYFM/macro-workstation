@@ -171,13 +171,23 @@ test('a concluded FOMC meeting is resolved, never a stale alarm',()=>{
   // `stale` three weeks after the decision, teaching readers to ignore the panel).
   const reg={sources:[{id:'policy.fedMeetings',frequency:'event'}],frequencies:{event:{freshnessDays:45}}};
   const s={fedMeetings:[
-    {decisionDate:'2026-09-16',dataDate:'2026-09-17T17:10:00+08:00'},
+    {decisionDate:'2026-09-16',dataDate:'2026-09-17T17:10:00+08:00',targetRanges:[{lower:4.0,upper:4.25,probability:92}]},
     {decisionDate:'2026-10-28',dataDate:'2026-10-19T18:10:00+08:00'},
   ]};
   const h=assessSnapshot(s,reg,'2026-10-22T02:00:00Z');
   assert.equal(h.records.find(r=>r.id==='2026-09-16').health,'resolved');
   assert.equal(h.records.find(r=>r.id==='2026-09-16').reason,'会议已闭幕，决议结果已落定');
   assert.equal(s.fedMeetings[0].healthStatus,'resolved');
+  // 2026-12-14 审计 MW-008 负向用例：会议已闭幕但结果为空，不能记 resolved。
+  // 12-09 的实际形态就是 targetRanges=[] + dataDate 停在上一会 + 会前解释文本。
+  {
+    const s2={fedMeetings:[{decisionDate:'2026-12-09',dataDate:'2026-10-28T18:00:00+08:00',targetRanges:[],
+      interpretation:'决议尚有 3 天，但 ZQ 主连按会议月切分解出概率 235%（越界）'}]};
+    const h2=assessSnapshot(s2,reg,'2026-12-14T02:00:00Z');
+    const rec=h2.records.find(r=>r.id==='2026-12-09');
+    assert.equal(rec.health,'manual','空结果的已闭幕会议必须等人工补录，不得冒充 resolved');
+    assert.ok(/尚未录入/.test(rec.reason||''),'理由要写明结果未录入');
+  }
   // Resolved meetings are conclusions, not gaps: they must not inflate the
   // stale/missing counts or the aggregate staleCount the header renders.
   assert.equal(h.counts.stale,1);
@@ -189,5 +199,5 @@ test('a concluded FOMC meeting is resolved, never a stale alarm',()=>{
   // On the decision date itself the meeting is still pricing until the
   // statement is out (14:00 ET ≈ 18:00–19:00Z); from 20:00Z it is a fact.
   assert.equal(assessSnapshot({fedMeetings:[{decisionDate:'2026-10-22',dataDate:'2026-10-21T18:10:00+08:00'}]},reg,'2026-10-22T02:00:00Z').records[0].health,'fresh');
-  assert.equal(assessSnapshot({fedMeetings:[{decisionDate:'2026-10-22',dataDate:'2026-10-21T18:10:00+08:00'}]},reg,'2026-10-22T21:00:00Z').records[0].health,'resolved');
+  assert.equal(assessSnapshot({fedMeetings:[{decisionDate:'2026-10-22',dataDate:'2026-10-21T18:10:00+08:00',targetRanges:[{lower:4.0,upper:4.25,probability:95}]}]},reg,'2026-10-22T21:00:00Z').records[0].health,'resolved');
 });
