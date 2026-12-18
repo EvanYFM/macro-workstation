@@ -162,6 +162,23 @@ if(trendsInData&&trendsInData.trends){
   assert(sparks>=2,`trends data present but only ${sparks} sparkline(s) rendered`);
 }
 
+/* 黄金资金面：CFTC 管理基金净多头（周频折线，只做长期资金趋势的滞后确认，不进评分）。 */
+{
+  const gp = JSON.parse(snap[1]).snapshot.goldPositioning;
+  if (gp && Array.isArray(gp.rows) && gp.rows.length >= 12) {
+    assert(rendered.includes('id="gold-positioning"'), "gold positioning block missing from overview");
+    assert(rendered.includes("管理基金净多头"), "gold positioning title missing");
+    assert(/class="gp-chart"/.test(rendered), "gold positioning line chart missing");
+    assert(/class="gp-line"/.test(rendered), "gold positioning polyline missing");
+    assert((rendered.match(/class="gp-lab"/g) || []).length >= 6, "gold positioning chart lacks axis labels");
+    const start = rendered.indexOf('id="gold-positioning"');
+    const seg = rendered.slice(start, rendered.indexOf("</section>", start));
+    assert(!/undefined|NaN/.test(seg), "gold positioning block leaked undefined/NaN");
+    assert(seg.includes(Number(gp.latest.net).toFixed(2)), "gold positioning latest value not rendered");
+    assert(seg.includes("较近一年高点") && seg.includes("近三年分位"), "gold positioning context stats missing");
+  }
+}
+
 /* Day 8：CPI 分项拆解 + FOMC 只跟踪未召开会议。 */
 const bdRows=(rendered.match(/class="bd-row"/g)||[]).length;
 if(bdRows>0){

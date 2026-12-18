@@ -24,10 +24,30 @@
 
 - `scripts/` 数据管线（update-daily / update-low-frequency / build-static / ci-check-pages / publish-pages / futu-quote / snapshot-health）；`public/data/` 数据产物（latest.json + history/ 归档）；`garden/index.html` 前端源（单文件）；`docs/` 运维文档；`config/` 密钥与源注册（fred_api_key.txt 等已 gitignore）。
 - 双仓架构：本仓为唯一真相源，公开仓只含构建产物、禁止直接修改。
-- `tests/` 单测（`npm test`，当前 177 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
-  `snapshot-text` / `event-calendar` / `snapshot-report` / `aggregate-trends` / `scorecard` / `basis-gap` / `boc-rates`。
+- `tests/` 单测（`npm test`，当前 183 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
+  `snapshot-text` / `event-calendar` / `snapshot-report` / `aggregate-trends` / `scorecard` / `basis-gap` / `boc-rates` / `cftc-gold`。
 
 ## 当前状态
+
+- 2026-12-18（功能新增：黄金资金面折线；同日全量跑批并发布）：源仓见本轮提交，公开仓见本轮 publish；
+  线上以 manifest 为准，archive 日期 `2026-12-18`、snapshotCount 40（history 40 一致）。
+  - **新增 `snapshot.goldPositioning`**（`scripts/cftc-gold.mjs` → `update-daily-data.mjs`）：CFTC 分类报告
+    （Disaggregated Futures Only，数据集 `72hh-3qpy`）中 `GOLD - COMMODITY EXCHANGE INC.` 的**管理基金净多头**
+    = 多头 − 空头（不含 spread），单位万张，周频、周五发布、数据截至周二。取 2016-01-05 起共 572 周；派生
+    `wowChange`、`peak`（近 52 周最高，2026-08-25 的 14.47）、`offPeakPct`、`percentile3y`、`range`。
+    **不并入 MICRO GOLD**（微型合约管理基金多头为 0，并入失真）；**不进六维评分、反证规则或任何量化合成**。
+  - **抓取坑**：Socrata 对 Node `fetch` 的 TLS 指纹返回 **403**（带浏览器 UA 也一样），curl 子进程可达 →
+    模块用 `fetchGoldPositioningWithCurl()`：先 fetch，失败退 curl（与 Yahoo / Investing 同一类拦截）。
+    抓取失败时保留上一期对象、不写空值，页面按 `asOf` 显示真实数据日。
+  - **口径差异**：文中截图 12-08 记 10.2 万张，CFTC 官方当前版本为 9.89 万张（8-25 高点 14.47 → 回落 −31.7%，
+    与截图的 −32.6% 同量级）；站内一律取官方当前版本，不做手工对齐（CFTC 会回溯修订最近一期）。
+  - **前端**：总览「商品定价层」之后新增 `#gold-positioning` 区块（`goldCotChart` / `renderGoldPositioning`）：
+    10.76 万张（较 12-08 +0.88 / +8.9%）、多头 13.20 · 空头 2.44 · 套利 3.38、较近一年高点 −25.6%、近三年分位 29%、
+    2016 年以来区间 −10.95 – 27.31；SVG 折线 572 点、0 轴虚线、5 单位网格、11 个年份刻度。
+    `ci-check-pages` 增 8 条断言（区块存在、折线/轴标签、无 NaN/undefined、最新值渲染）。
+  - 测试 177 → **183**（`tests/cftc-gold.test.mjs` 6 项）；`check:pages` OK（history 40）。
+  - 同日管线 `status=partial`（9 warnings，含 `CB policy: 2 bank(s) need review`——Fed/BoC 的 12-09 决议仍未录入
+    人工层，`needsReview` 已能触发）；健康 fresh 52 / lagging 6 / stale 1 / missing 0 / failed 0 / manual 2 / scheduled 8。
 
 - 2026-12-13（周更，全量发布完成）：源仓 `bbee11e`（数据+站外补充），公开仓 `2a7648b`；
   线上 runId `20261213-180618+0800`、`latestDate 2026-12-13`、snapshotCount 38（history 38 一致），首读为 12-11 旧版、约 2 分钟后转新。

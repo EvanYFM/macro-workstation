@@ -24,7 +24,7 @@ node scripts/update-data.mjs --scope=all # 强制全量
 1. `UPDATE_RESULT=...` 输出：`updated` 为佳；`partial` 时逐条看 console.warn 的 `Xxx fallback failed` / `FRED ... unavailable` 行。
 2. `public/data/latest.json` 的 `dataHealth.counts`：fresh 应 ≥ 48（58 项总量，2026-09-21 基线为 50）；对照 `dataHealth.records` 中非 fresh 项逐个判断（见第四节）。**不要为了提高 fresh 数去改阈值或补数据**——阈值代表"来源是否还有机会再发布一次"，改它只是自欺。
 3. 行情部分抽查 2–3 项的 `dataDate` 是否为最近交易日。
-4. `npm test` 必须全绿（当前 177 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
+4. `npm test` 必须全绿（当前 183 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
    `run-verdict-review.mjs`（日志出现 `[verdict-review] samples=…`），`npm run publish` 亦以前置方式再跑一次——
    判断检验样本不再冻结；周更下 horizon=5 份快照约等于 5 周，口径本身未改。
 
@@ -54,6 +54,7 @@ node scripts/update-data.mjs --scope=all # 强制全量
 | 长债拍卖承接 | FiscalData auctions_query API | — | 事件驱动，无新拍卖时保留原数据日 |
 | TIC 跨境资金 | home.treasury.gov/data/treasury-international-capital-tic-system | — | 月度人工核验 |
 | GDPNow | Atlanta Fed 官网 | — | 自动 |
+| **COMEX 黄金管理基金净多头**（`goldPositioning`） | **CFTC Commitments of Traders · Disaggregated Futures Only**（Socrata `72hh-3qpy`，合约 `GOLD - COMMODITY EXCHANGE INC.`） | — | 周频、周五发布、数据截至周二。净多头 = 多头 − 空头（不含 spread），单位万张，自 2016-01-05 起。**Socrata 对 Node `fetch` 返回 403（带 UA 同样），必须走 curl 子进程**（`scripts/cftc-gold.mjs` 的 `fetchGoldPositioningWithCurl`）。不并入 MICRO GOLD；**不进六维评分、反证规则或任何量化合成**，只做长期资金趋势的滞后确认。抓取失败保留上一期对象，不写空值。 |
 | VIX | CBOE 历史 CSV | FRED VIXCLS | 自动 |
 | Proxy-EFFR | FRBSF CSV | — | 自动 |
 
@@ -199,6 +200,12 @@ PUBLISH_LATEST_DATE_CORRECTION=2026-11-01 CODEBUDDY_SAFE_DELETE_ENABLED=0 npm ru
 会被并入前两类，两者数字不一致属正常。
 
 ## 六、修订记录
+
+- 2026-12-18（新增黄金资金面）：`scripts/cftc-gold.mjs` 抓 CFTC 分类报告的 COMEX 黄金管理基金净多头，写入
+  `latest.json` 的 `goldPositioning`，总览新增 `#gold-positioning` 折线区块（2016 年至今 572 周）。
+  三条判读纪律：① 净多头 = 多头 − 空头，**不含 spread**；② 只代表趋势型机构，**不含央行购金与 ETF 流向**，
+  不能当「全部黄金资金」；③ 周频滞后确认（周五发布、截至周二），**不进评分/反证/量化合成**，也不作为择时信号。
+  抓取注意：Socrata 对 Node `fetch` 403、curl 可达，已封装为 fetch → curl 两级回退。测试 177 → 183。
 
 - 2026-12-13（周更，读数与判读口径）：**周报 baseline 缺陷已修**——`update-daily-data.mjs` 不再取「上一份快照」，改为
   「最近一份早于当前、且日期为**周日**的快照」，找不到时退回「间隔 ≥6 天的最近一份」。修前周内多次跑批会把周报降级成

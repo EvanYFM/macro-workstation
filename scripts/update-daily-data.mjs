@@ -17,6 +17,7 @@ import { buildLabDirections } from "./asset-direction-lab.mjs";
 import { buildRmpTrigger } from "./rmp-trigger.mjs";
 import { evaluateHypotheses, hypothesesNarrative } from "./hypotheses.mjs";
 import { quoteSessionDate } from "./quote-date.mjs";
+import { fetchGoldPositioningWithCurl } from "./cftc-gold.mjs";
 import { readFile, writeFile, readdir, mkdir } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -971,6 +972,16 @@ snapshot.crossAssetRelations = [
         : null,
     };
   }
+}
+
+// 黄金资金面：CFTC 分类报告（Disaggregated Futures Only）管理基金净多头，周频。
+//   管理基金 = CTA / 宏观基金等趋势型资金的代理，净多头 = 多 − 空（不含套利头寸）。
+//   周五发布、数据截至周二 → 滞后确认，不参与六维评分、反证规则或任何量化合成。
+//   抓取失败时保留上一期对象（不写空、不写 0），页面按 asOf 显示真实数据日。
+try {
+  snapshot.goldPositioning = await fetchGoldPositioningWithCurl();
+} catch (error) {
+  console.warn(`CFTC gold positioning unavailable: ${error.message}`);
 }
 
 const indicatorMap = new Map(snapshot.indicators.map((item) => [item.id, item]));

@@ -426,6 +426,22 @@ main{max-width:1280px;margin:0 auto;padding:24px 40px 0}
 .spark{width:100%;height:auto;display:block;margin-top:10px}
 .spark-meta{display:flex;justify-content:space-between;font-size:10.5px;color:var(--gray);margin-top:4px;font-variant-numeric:tabular-nums}
 
+/* 黄金资金面：CFTC 管理基金净多头 */
+.gp-head{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-top:10px}
+.gp-val{font-family:var(--serif);font-size:32px;line-height:1;font-variant-numeric:tabular-nums}
+.gp-unit{font-size:11.5px;color:var(--gray)}
+.gp-chg{font-size:12px;color:var(--gray);font-variant-numeric:tabular-nums}
+.gp-chg b{font-weight:400}
+.gp-meta{display:flex;gap:6px 20px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:var(--gray);font-variant-numeric:tabular-nums}
+.gp-meta b{font-weight:400;color:var(--charcoal)}
+.gp-chart{width:100%;height:auto;display:block;margin-top:12px}
+.gp-chart .gp-grid{stroke:var(--line);stroke-width:.8}
+.gp-chart .gp-zero{stroke:var(--line-strong);stroke-width:1;stroke-dasharray:4 3}
+.gp-chart .gp-line{fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round}
+.gp-chart .gp-lab{fill:var(--gray);font-size:10.5px;font-family:var(--sans);font-variant-numeric:tabular-nums}
+.gp-chart .gp-dot{fill:var(--cinnabar)}
+.gp-note{font-size:12px;color:var(--gray);line-height:1.75;margin-top:10px}
+
 /* 数字花园链接 */
 .garden-link{margin:10px 0 0;font-size:12.5px;line-height:1.9}
 .garden-link a{color:var(--cinnabar);text-decoration:none;border-bottom:1px solid rgba(190,60,45,.35)}
@@ -1418,6 +1434,8 @@ function renderOverview(){
     h += '</div>';
   });
   h += '</section>';
+  /* 6b. 黄金资金面：CFTC 管理基金净多头（周频，滞后确认，不参与评分） */
+  h += renderGoldPositioning();
   /* 7. 事件日历 */
   h += '<section class="blk rv"><h2>事件日历</h2><div class="next-event">';
   var futureAll = futureAll0;
@@ -2114,6 +2132,74 @@ function sparkline(rows, opts){
   return svg + '<div class="spark-meta"><span>' + esc(String(first.date).slice(0,10)) + ' · ' + Number(first.value).toFixed(2) + '</span>' +
     '<span>区间 ' + min.toFixed(2) + ' – ' + max.toFixed(2) + '</span>' +
     '<span>' + esc(String(last.date).slice(0,10)) + ' · ' + Number(last.value).toFixed(2) + '</span></div>';
+}
+
+/* ---------- 黄金资金面：CFTC 管理基金净多头（周频折线） ---------- */
+function goldCotChart(g){
+  var rows = g.rows || [];
+  if (rows.length < 12) return '';
+  var W = 720, H = 236, pl = 40, pr = 14, pt = 12, pb = 24;
+  var iw = W - pl - pr, ih = H - pt - pb;
+  var vals = rows.map(function(r){ return Number(r[1]); });
+  var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+  var step = (hi - lo) > 40 ? 10 : 5;
+  var yMin = Math.floor(lo / step) * step, yMax = Math.ceil(hi / step) * step;
+  if (yMin === yMax) yMax = yMin + step;
+  var n = rows.length;
+  function X(i){ return pl + (n <= 1 ? 0 : iw * i / (n - 1)); }
+  function Y(v){ return pt + ih * (1 - (v - yMin) / (yMax - yMin)); }
+  var s = '<svg class="gp-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="COMEX 黄金管理基金净多头周度折线图（万张）">';
+  for (var t = yMin; t <= yMax; t += step){
+    var ty = Y(t).toFixed(1);
+    if (t === 0) s += '<line class="gp-zero" x1="' + pl + '" y1="' + ty + '" x2="' + (W - pr) + '" y2="' + ty + '"/>';
+    else s += '<line class="gp-grid" x1="' + pl + '" y1="' + ty + '" x2="' + (W - pr) + '" y2="' + ty + '"/>';
+    s += '<text class="gp-lab" x="' + (pl - 6) + '" y="' + (Y(t) + 3.4).toFixed(1) + '" text-anchor="end">' + t + '</text>';
+  }
+  /* 年份刻度：每年首个观测点；间距不足 42px 就跳过，避免标签重叠 */
+  var lastX = -1e9;
+  rows.forEach(function(r, i){
+    var yearStart = i === 0 || r[0].slice(0, 4) !== rows[i - 1][0].slice(0, 4);
+    if (!yearStart) return;
+    var x = X(i);
+    if (x - lastX < 42) return;
+    lastX = x;
+    var anchor = i === 0 ? 'start' : 'middle';
+    s += '<text class="gp-lab" x="' + x.toFixed(1) + '" y="' + (H - 7) + '" text-anchor="' + anchor + '">' + esc(r[0].slice(0, 4)) + '</text>';
+  });
+  var pts = rows.map(function(r, i){ return X(i).toFixed(1) + ',' + Y(Number(r[1])).toFixed(1); }).join(' ');
+  s += '<polyline class="gp-line" points="' + pts + '"/>';
+  s += '<circle class="gp-dot" cx="' + X(n - 1).toFixed(1) + '" cy="' + Y(vals[n - 1]).toFixed(1) + '" r="3"/>';
+  s += '</svg>';
+  return s;
+}
+
+function renderGoldPositioning(){
+  var g = S.goldPositioning;
+  if (!g || !g.latest || !g.rows || g.rows.length < 12) return '';
+  var l = g.latest;
+  var chgCls = g.wowChange > 0 ? 'up' : g.wowChange < 0 ? 'down' : '';
+  var h = '<section class="blk rv" id="gold-positioning">';
+  h += lineHead('黄金资金面 · 管理基金净多头', 'CFTC Managed Money',
+    '周频 · 截至 ' + esc(g.asOf) + ' 当周（CFTC 分类报告，周五发布、数据截至周二）');
+  h += '<div class="gp-head"><span class="gp-val">' + Number(l.net).toFixed(2) + '</span><span class="gp-unit">万张</span>' +
+    '<span class="gp-chg">较上期（' + esc(g.previous.date) + '）<b class="' + chgCls + '">' +
+    (g.wowChange > 0 ? '+' : '') + Number(g.wowChange).toFixed(2) + '</b> 万张' +
+    (g.wowPct == null ? '' : '（' + (g.wowPct > 0 ? '+' : '') + Number(g.wowPct).toFixed(1) + '%）') + '</span></div>';
+  h += '<div class="gp-meta">' +
+    '<span>多头 <b>' + Number(l.long).toFixed(2) + '</b> · 空头 <b>' + Number(l.short).toFixed(2) + '</b>' +
+    (l.spread != null ? ' · 套利 <b>' + Number(l.spread).toFixed(2) + '</b>' : '') + '</span>' +
+    '<span>较近一年高点 <b>' + (g.offPeakPct > 0 ? '+' : '') + Number(g.offPeakPct).toFixed(1) + '%</b>（' +
+      esc(g.peak.date) + ' · ' + Number(g.peak.net).toFixed(2) + '）</span>' +
+    '<span>近三年分位 <b>' + Number(g.percentile3y) + '%</b></span>' +
+    '<span>' + esc(g.range.from) + ' 以来区间 <b>' + Number(g.range.min).toFixed(2) + ' – ' + Number(g.range.max).toFixed(2) + '</b></span>' +
+    '</div>';
+  h += goldCotChart(g);
+  h += '<p class="gp-note">' + esc(g.interpretation) +
+    ' 与上方商品定价层的黄金读数配对：价格走强而净多头未跟上，说明上涨缺少趋势资金确认；价格回落而净多头仍增，说明趋势资金在逆势加仓。' +
+    '口径边界：管理基金只代表趋势型机构，央行购金与 ETF 流向不在其中（站内未接入），不能把本图当作全部黄金资金。' +
+    '数据源：' + esc(g.source && g.source.label ? g.source.label : 'CFTC COT') + '。</p>';
+  h += '</section>';
+  return h;
 }
 
 function renderSupply(){
