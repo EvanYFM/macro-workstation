@@ -34,7 +34,6 @@ const MACRO_FIELDS = [
 
 const MARKET_FIELDS = [
   ["gold", "黄金"],
-  ["silver", "白银"],
   ["brent", "布伦特"],
   ["copper", "COMEX 铜"],
   ["dxy", "DXY"],
@@ -256,7 +255,6 @@ export function buildWeeklyBrief({ current, previous, external = null, verdictRe
       drivers: Array.isArray(v?.drivers) ? v.drivers : [],
       horizon: v?.horizon ?? null,
     })),
-    stageViews: current?.stageViews ?? null,
     pmiDetail: current?.chinaMacro?.pmiDetail ?? null,
     quarterTally: quarterTally(verdictReview, asOf),
     recall: recallPreviousJudgement({ prevBrief: previous?.weeklyBrief ?? previous?.snapshot?.weeklyBrief, current }),
@@ -306,7 +304,6 @@ function mdTable(headers, rows) {
 const RECALL_MAP = [
   { tag: "利率", ids: ["ust2", "ust10"], label: "美债 2Y/10Y" },
   { tag: "黄金", ids: ["gold"], label: "黄金" },
-  { tag: "白银", ids: ["silver"], label: "白银" },
   { tag: "美元", ids: ["dxy"], label: "DXY" },
   { tag: "DXY", ids: ["dxy"], label: "DXY" },
   { tag: "原油", ids: ["brent"], label: "Brent" },

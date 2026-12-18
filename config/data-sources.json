@@ -49,28 +49,12 @@
       "url": "https://finance.yahoo.com/quote/GC%3DF/"
     },
     {
-      "id": "market.silver",
-      "target": "marketGroups.commodities.silver",
-      "frequency": "market_daily",
-      "provider": "Yahoo Finance",
-      "series": "SI=F",
-      "url": "https://finance.yahoo.com/quote/SI%3DF/"
-    },
-    {
       "id": "market.brent",
       "target": "marketGroups.commodities.brent",
       "frequency": "market_daily",
       "provider": "Yahoo Finance",
       "series": "BZ=F",
       "url": "https://finance.yahoo.com/quote/BZ%3DF/"
-    },
-    {
-      "id": "market.lmeTin",
-      "target": "marketGroups.commodities.lmeTin",
-      "frequency": "market_daily",
-      "provider": "Westmetall",
-      "series": "LME_Sn_cash",
-      "url": "https://www.westmetall.com/en/markdaten.php?action=table&field=LME_Sn_cash"
     },
     {
       "id": "market.ust2",

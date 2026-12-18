@@ -127,14 +127,8 @@ if(payloadAll.snapshot&&payloadAll.snapshot.cbPolicy){
   // 只看当前快照：历史快照仍保留 sofr3m 字段（历史记录不改写），不能据此判定仍在跟踪
   assert(!((JSON.parse(snap[1]).snapshot.indicators)||[]).some((i)=>i.id==="sofr3m"),"3M SOFR must no longer be tracked in the current snapshot");
 }
-if(payloadAll.snapshot&&payloadAll.snapshot.stageViews){
-  const sv=payloadAll.snapshot.stageViews;
-  assert(rendered.includes("阶段研究观点"),"stage views data present but block missing");
-  assert(rendered.includes("随数据每周更新"),"stage view must state its update cadence");
-  if(sv.macro&&sv.macro.status==="skipped") assert(rendered.includes("本期不更新"),"skipped stage view must say so explicitly");
-  if(sv.macro&&sv.macro.headline) assert(rendered.includes(sv.macro.headline.slice(0,18)),"macro stage headline must be rendered");
-  if(sv.china&&sv.china.headline) assert(rendered.includes(sv.china.headline.slice(0,18)),"china stage headline must be rendered");
-}
+/* 2026-12-18：全部页面的「阶段研究观点」区块已按要求移除，不得回归。 */
+assert(!rendered.includes("阶段研究观点"),"stage view block was removed on 2026-12-18 and must not be rendered again");
 if(payloadAll.snapshot&&payloadAll.snapshot.chinaMacro&&(payloadAll.snapshot.chinaMacro.metrics||[]).length){
   assert(rendered.includes("中国宏观"),"china macro data present but view missing");
   const cnCards=(rendered.match(/class="cn-card"/g)||[]).length;

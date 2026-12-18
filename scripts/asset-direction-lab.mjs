@@ -13,7 +13,6 @@
 const SPEC = [
   // 驱动项分位高 → 对资产的含义（invert=true 表示分位高反而利好）
   { key: "gold", name: "黄金", driver: "tips10", invert: true, label: "10Y 实际利率" },
-  { key: "silver", name: "白银", driver: "tips10", invert: true, label: "10Y 实际利率" },
   { key: "oil", name: "原油", driver: "eiaCrude", invert: true, label: "美国商业原油库存" },
   { key: "bonds", name: "债券", driver: "ust10", invert: false, label: "10Y 名义收益率" },
   { key: "usd", name: "美元", driver: "dxy", invert: true, label: "DXY" },

@@ -14,7 +14,8 @@ import { buildLabDirections, labCall } from './asset-direction-lab.mjs';
 
 const ASSETS = [
   { key: 'gold', name: '黄金', ids: ['gold'] },
-  { key: 'silver', name: '白银', ids: ['silver'] },
+  // 2026-12-18 起白银从商品观察中剔除，不再产出方向判断；保留映射仅用于列出被排除的样本。
+  { key: 'silver', name: '白银', ids: ['silver'], retired: true, retiredNote: 'COMEX 白银已于 2026-12-18 从商品观察中剔除，不再产出方向判断' },
   { key: 'oil', name: '原油', ids: ['brent', 'wti'] },
   // 2026-11-20 起不再纳入：股票有独立的日频仪表盘，宏观站不重复做方向判断。
   // 保留映射是为了在报告里显式列出「被排除的样本数」，而不是静默消失在分母里。

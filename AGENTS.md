@@ -24,7 +24,7 @@
 
 - `scripts/` 数据管线（update-daily / update-low-frequency / build-static / ci-check-pages / publish-pages / futu-quote / snapshot-health）；`public/data/` 数据产物（latest.json + history/ 归档）；`garden/index.html` 前端源（单文件）；`docs/` 运维文档；`config/` 密钥与源注册（fred_api_key.txt 等已 gitignore）。
 - 双仓架构：本仓为唯一真相源，公开仓只含构建产物、禁止直接修改。
-- `tests/` 单测（`npm test`，当前 183 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
+- `tests/` 单测（`npm test`，当前 174 项 + check:pages，修改数据管线后必须全绿）；新增模块各配一文件：
   `snapshot-text` / `event-calendar` / `snapshot-report` / `aggregate-trends` / `scorecard` / `basis-gap` / `boc-rates` / `cftc-gold`。
 
 ## 当前状态
@@ -48,6 +48,20 @@
   - 测试 177 → **183**（`tests/cftc-gold.test.mjs` 6 项）；`check:pages` OK（history 40）。
   - 同日管线 `status=partial`（9 warnings，含 `CB policy: 2 bank(s) need review`——Fed/BoC 的 12-09 决议仍未录入
     人工层，`needsReview` 已能触发）；健康 fresh 52 / lagging 6 / stale 1 / missing 0 / failed 0 / manual 2 / scheduled 8。
+  - **同日第二轮（小马要求）：商品市场只保留核心三品种；全站移除「阶段研究观点」**（覆盖上面的首轮计数）：
+    - 剔除 **COMEX 白银** 与 **伦敦锡 3M**，`marketGroups.commodities` 只剩 `gold / copper / brent`。连带清理：
+      `yahooConfig`、`CN_FALLBACKS`、`lmeTin()` 抓取、`data-sources.json`（−2 源，43→41）、`metric-meta.json`（−2）、
+      `weekly-hypotheses.metricIds`；三条商品分组与衍生文案改为单品种代表（贵金属=黄金、能源=Brent、工业金属=铜），
+      `summary / keyChanges / crossAssetRelations / assetDirections / liquidityTransmission / insights / aiModule /
+      commodities` 全部去掉白银与锡的表述，`assetDirections.silver` 与旧 `commodities` 里的「白银」条目显式删除；
+      `asset-direction-lab` 去 silver（5→4）；`verdict-review` 把 silver 标 `retired`（同股票口径，历史样本列出但不计分）；
+      `weekly-brief` 的 `MARKET_FIELDS` 与回收映射去白银。
+    - **阶段研究观点全部移除**：删除 `renderStageViews` 与总览/中国页调用、`.sv-*` 样式、`scripts/stage-views.mjs`、
+      `tests/stage-views.test.mjs`（9 项）、`update-daily-data` / `update-data` 的生成与重算块、`weekly-brief.stageViews`；
+      管线 `delete snapshot.stageViews`，`ci-check-pages` 改为**反向断言**（页面不得再出现「阶段研究观点」）。
+    - 同日重跑已删 `history/2026-12-18.json` 与三份 12-18 报告再生成（同日 archive 用 `flag:'wx'`，不删不会覆盖）。
+    - 测试 183 → **174**（删 9 项阶段观点、改 1 项 trackedAssets 5→4、增 1 项反向断言后净 −9）；`check:pages` OK（history 40）。
+    - 管线 `status=partial`（8 warnings）；健康 fresh 50 / lagging 6 / stale 1 / missing 0 / failed 0 / manual 2 / scheduled 8。
 
 - 2026-12-13（周更，全量发布完成）：源仓 `bbee11e`（数据+站外补充），公开仓 `2a7648b`；
   线上 runId `20261213-180618+0800`、`latestDate 2026-12-13`、snapshotCount 38（history 38 一致），首读为 12-11 旧版、约 2 分钟后转新。

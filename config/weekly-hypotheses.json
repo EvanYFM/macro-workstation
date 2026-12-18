@@ -13,11 +13,11 @@
     "horizonDays": "有效期（自然日）",
     "status": "draft | open | verified | falsified | expired"
   },
-  "metricIds": {
-    "说明": "metric 只能用站内已有的 id，否则该条判「无法求值」",
-    "可用": ["ust2", "ust10", "tips10", "breakeven10", "hy", "cccOas", "bbbOas", "cccBbbOas", "dxy", "gold", "silver", "brent", "sp500", "ndx", "soxx", "vix", "move", "walcl", "reserves", "tga", "rrp", "sofrIorb", "nfci", "wei", "cnPmiMfg", "cnIndustry", "cnRetail", "cnFai", "cnCpi", "cnPpi", "cnDr007", "eiaCrude", "scfis"],
-    "op": ["delta>", "delta>=", "delta<", "delta<=", "level>", "level<", "level>=", "level<="]
-  },
+  "metricIds": [
+    "说明",
+    "可用",
+    "op"
+  ],
   "hypotheses": [
     {
       "id": "h-draft-001",
@@ -27,12 +27,32 @@
       "falsify": "HY OAS 走阔 >30bp，或 2Y 上行 >20bp",
       "checks": {
         "verifyAll": [
-          { "metric": "ust2", "op": "delta<=", "value": -0.10, "note": "2Y 下行至少 10bp" },
-          { "metric": "hy", "op": "delta<=", "value": 0.15, "note": "HY 走阔不超过 15bp" }
+          {
+            "metric": "ust2",
+            "op": "delta<=",
+            "value": -0.1,
+            "note": "2Y 下行至少 10bp"
+          },
+          {
+            "metric": "hy",
+            "op": "delta<=",
+            "value": 0.15,
+            "note": "HY 走阔不超过 15bp"
+          }
         ],
         "falsifyAny": [
-          { "metric": "hy", "op": "delta>", "value": 0.30, "note": "HY 走阔超过 30bp" },
-          { "metric": "ust2", "op": "delta>", "value": 0.20, "note": "2Y 上行超过 20bp" }
+          {
+            "metric": "hy",
+            "op": "delta>",
+            "value": 0.3,
+            "note": "HY 走阔超过 30bp"
+          },
+          {
+            "metric": "ust2",
+            "op": "delta>",
+            "value": 0.2,
+            "note": "2Y 上行超过 20bp"
+          }
         ]
       },
       "horizonDays": 28,

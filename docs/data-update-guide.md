@@ -24,7 +24,7 @@ node scripts/update-data.mjs --scope=all # 强制全量
 1. `UPDATE_RESULT=...` 输出：`updated` 为佳；`partial` 时逐条看 console.warn 的 `Xxx fallback failed` / `FRED ... unavailable` 行。
 2. `public/data/latest.json` 的 `dataHealth.counts`：fresh 应 ≥ 48（58 项总量，2026-09-21 基线为 50）；对照 `dataHealth.records` 中非 fresh 项逐个判断（见第四节）。**不要为了提高 fresh 数去改阈值或补数据**——阈值代表"来源是否还有机会再发布一次"，改它只是自欺。
 3. 行情部分抽查 2–3 项的 `dataDate` 是否为最近交易日。
-4. `npm test` 必须全绿（当前 183 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
+4. `npm test` 必须全绿（当前 174 项 + `check:pages` DOM 断言）。`update-data.mjs` 归档后会自动重跑
    `run-verdict-review.mjs`（日志出现 `[verdict-review] samples=…`），`npm run publish` 亦以前置方式再跑一次——
    判断检验样本不再冻结；周更下 horizon=5 份快照约等于 5 周，口径本身未改。
 
@@ -39,7 +39,7 @@ node scripts/update-data.mjs --scope=all # 强制全量
 | 3M SOFR | Yahoo SR3=F（期货隐含口径） | **global-rates.com CME Term SOFR 3M**（即期利率口径） | 回退时口径变化已在 quoteBasis 与 interpretation 同步标注。**回退值不是期货隐含前瞻，两者不可互比**：2026-09-20 实测富途 `US.SR3main`(DEC6) = 95.68 → 隐含 4.32%，而同时点即期 Term SOFR 3M = 4.023%，**差 29.7bp**。该差值主要来自合约时间窗不同（DEC6 定价 2026-12 起三个月的前瞻利率 vs 即期定 2026-09 起三个月），本身携带政策路径信息。**因此禁止把 `US.SR3main` 当作 SR3=F 的直接替代**——那会把前瞻利率塞进即期口径的字段，制造一个数值合理但含义漂移的序列。 |
 | CPI/PCE 即时预估 | **克利夫兰联储 Inflation Nowcasting**（cpiNowcast/pceNowcast，日度） | — | 领先官方发布的预估；官方初值发布后以 FRED 序列为准，不得用 nowcast 覆盖已发布值 |
 | 美股/科创50/恒生科技/SOXX | Yahoo chart API | **腾讯**（usINX/usIXIC/usSOXX/sh000688/hkHSTECH）；**富途**（`US.SPY`/`US.SOXX`/`SH.000688`/`HK.800000`，需 `FUYU_QUOTE_SNAPSHOT` 交接） | 回退源只给最新价+昨收，周/月变动为空是设计行为，不得估算 |
-| 黄金/白银/铜/Brent | Yahoo | **新浪**（hf_GC/hf_SI/hf_HG÷100/hf_OIL） | hf_HG 单位为美分/磅，脚本内 ÷100 换算成美元 |
+| 黄金/铜/Brent | Yahoo | **新浪**（hf_GC/hf_HG÷100/hf_OIL） | hf_HG 单位为美分/磅，脚本内 ÷100 换算成美元。**白银（hf_SI）与伦敦锡 3M 已于 2026-12-18 从品种观察剔除** |
 | DXY/USDJPY/USDCNH | Yahoo | **新浪**（DINIW/fx_susdjpy/fx_susdcnh） | fx 系列字段 0 是时间戳，最新价在字段 1、昨收在字段 5 |
 | KOSPI、3M SOFR 隐合（SR3=F）、MOVE | Yahoo | 无 | 无国内免费源；失败时保留旧值并标 stale，不得伪造。Yahoo 对 Node TLS 指纹返回 403，已加 **query2 主机 + curl 子进程**双层回退（2026-09-21） |
 | WTI | FRED DCOILWTICO（EIA 现货口径） | 新浪 hf_CL | EIA 现货天然滞后 1–2 日，不要为"新鲜"切换口径 |
@@ -206,6 +206,9 @@ PUBLISH_LATEST_DATE_CORRECTION=2026-11-01 CODEBUDDY_SAFE_DELETE_ENABLED=0 npm ru
   三条判读纪律：① 净多头 = 多头 − 空头，**不含 spread**；② 只代表趋势型机构，**不含央行购金与 ETF 流向**，
   不能当「全部黄金资金」；③ 周频滞后确认（周五发布、截至周二），**不进评分/反证/量化合成**，也不作为择时信号。
   抓取注意：Socrata 对 Node `fetch` 403、curl 可达，已封装为 fetch → curl 两级回退。测试 177 → 183。
+  **同日第二轮（小马要求）**：商品市场只留核心三品种（**黄金 / COMEX 铜 / Brent**），**COMEX 白银与伦敦锡 3M 剔除**；
+  全站移除**阶段研究观点**（`scripts/stage-views.mjs` 与测试一并删除，`latest.json` 不再带 `stageViews`，
+  `ci-check-pages` 改为反向断言）。测试 183 → 174。
 
 - 2026-12-13（周更，读数与判读口径）：**周报 baseline 缺陷已修**——`update-daily-data.mjs` 不再取「上一份快照」，改为
   「最近一份早于当前、且日期为**周日**的快照」，找不到时退回「间隔 ≥6 天的最近一份」。修前周内多次跑批会把周报降级成

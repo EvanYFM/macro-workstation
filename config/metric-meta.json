@@ -128,11 +128,6 @@
       "freq": "日",
       "layer": "pricing"
     },
-    "silver": {
-      "timing": "coincident",
-      "freq": "日",
-      "layer": "pricing"
-    },
     "copper": {
       "timing": "leading",
       "freq": "日",
@@ -144,11 +139,6 @@
       "layer": "pricing"
     },
     "wti": {
-      "timing": "coincident",
-      "freq": "日",
-      "layer": "pricing"
-    },
-    "lmeTin": {
       "timing": "coincident",
       "freq": "日",
       "layer": "pricing"
