@@ -201,6 +201,15 @@ PUBLISH_LATEST_DATE_CORRECTION=2026-11-01 CODEBUDDY_SAFE_DELETE_ENABLED=0 npm ru
 
 ## 六、修订记录
 
+- 2026-12-20（周更，读数与状态校正）：
+  ① **12-13 登记的「25bp 漏检」已修**：`scripts/global-cb.mjs` 于 12-14（`02c510f`）把 `needsReview` 判据改为 `Math.abs(gapBp) >= 25`，
+  本期 Fed（−25bp，人工 3.75–4.00% vs FRED `DFEDTARU` 4.25@12-19）与 BoC（−25bp，人工 2.50% vs Valet `V39079` 2.75@12-17）均已标 review；
+  管线 warning 文案仍写「> 25bp」，以代码为准。决议文本仍只由小马录入 `config/cb-decisions.json`。
+  ② **stageViews 自 12-18 起已移除**（全站下线阶段研究观点，`ci-check-pages` 反向断言），线上校验不应再要求该字段。
+  ③ `chinaMacro.scfis` 已恢复更新：本期 2026-12-14 报 2,497.00（+10.06%），不再停留在 2026-11-02 的 2,304.32。
+  ④ 健康面板新增 `lagging` 分类：中国月度六项（工业/PPI/社零/CPI/PMI/固投）计入 lagging 而非 stale，本期计数 fresh 50 / lagging 6 / stale 1 / failed 0。
+  ⑤ 观察：站内 Brent（Yahoo `BZ=F`）12-18 报 $87.80，而同日外盘 2 月合约结算报道为 $90.02（周 +6.19%），存在合约/时点差，未修。
+
 - 2026-12-18（新增黄金资金面）：`scripts/cftc-gold.mjs` 抓 CFTC 分类报告的 COMEX 黄金管理基金净多头，写入
   `latest.json` 的 `goldPositioning`，总览新增 `#gold-positioning` 折线区块（2016 年至今 572 周）。
   三条判读纪律：① 净多头 = 多头 − 空头，**不含 spread**；② 只代表趋势型机构，**不含央行购金与 ETF 流向**，

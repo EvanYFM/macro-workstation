@@ -29,6 +29,33 @@
 
 ## 当前状态
 
+- 2026-12-20（周更，全量发布完成）：源仓 `ee0e817`（数据+站外补充），公开仓见本轮 publish；
+  线上 `runId 20261220-180647+0800`、`latestDate 2026-12-20`、`snapshotCount 41`（history 41 一致），manifest 首读仍为 12-18 旧版、约 1 分钟后转新。
+  - 采集 `status=partial`（9 warnings，均为已知回退：Yahoo USDCNH → 新浪实时；1Y swap → global-rates 12M Term SOFR 代理；
+    `spPmi`/`ism` retired；`CB policy: 2 bank(s) need review`）。数据健康 fresh 50 / lagging 6（**中国月度六项**：cnIndustry、cnPpi、cnRetail、cnCpi、cnPmiMfg、cnFai）/ stale 1（continuingClaims）/ 0 missing / 0 failed / manual 2 / scheduled 8。史 41 份。
+  - 六维与 12-13 完全相同：−1/0/0/−1/0/0，合成 **−0.33（中性）**（无维度换手）。
+  - **本周是「利率与美元重新走高、信用利差收窄、波动率回落」**：2Y 4.74→4.81（+7bp）、10Y 4.88→4.98（+10bp）、30Y 5.26→5.37（+11bp）、
+    TIPS 2.79→2.84（+5bp）、breakeven 2.09→2.14；HY OAS 3.76→3.71（−5bp）、CCC 13.81→13.54（−27bp）、CCC−BBB 12.60→12.29（−31bp，仍给 credit −1）；
+    VIX 23.25→17.39（−25.2%）、MOVE 87.59→87.04；DXY 105.51→106.29（+0.74%）、USDJPY 161.50；金 3743.7→3677.9（−1.76%）、金管理基金净多 10.76→10.69 万张（12-16）；
+    铜 5.464→5.450；**Brent 站内 83.04→87.80（+5.7%）**——外盘 12-18 结算报道 90.02（周 +6.19%），站内 Yahoo `BZ=F` 与该结算存在时点/合约差，未修。
+  - **净流动性三项同向收缩**：WALCL 6.743→6.750tn（+7bn）、TGA 806→903bn（**+97bn 抽水**）、RRP 0.38→0.47bn；准备金 2.992→2.996tn（+0.11%）。
+    `scorecard.policy` 仍为 0（SOFR−IORB +2bp 给 +1、准备金环比 0.11% 给 0）。RMP 三项触发条件 metCount 2/3（WALCL 本周回升）。
+  - 反证 1 条（黄金 vs 实际利率，tips10 **2.84%** > 2.4，12-18，needsReview true）；events 12 条，下一事件 **12-23 PCE（12:30Z / 20:30 北京）**；
+    2027-01-27（距 38 天）与 2027-03-17（距 87 天）均 `scheduled`、无概率（Guard 拒写：超出 14 天窗口）；2026-12-09 仍 `manual/closed`、
+    `targetRanges: []` 且解释文本停在会前（MW-008 未修）。
+  - fiscalPulse 2026-11 赤字 **$182.6bn**（未变；10 月 404.1）；cipBasis `basisBp` −191 @12-18、**breaks 19**（增 1）、`seriesReliable:false`、`signalUsable:false`——仍不得引用 basisBp 作读数。
+  - **中国九项（含 DR007）**：工业 4.6%、PPI 5.3%、社零 0.5%、CPI 0.6%、PMI 49.4/49.7、固投 −13.8%、GDP 4.6%（前三季）；
+    **SCFIS 已恢复更新至 2026-12-14 的 2,497.00（+10.06%）**（此前停在 2026-11-02 的 2304.32，本期起与上证所一致，旧缺陷可销）；DR007 1.33%（+4bp，12-18）；（另含美国 EIA 原油库存 4.225 亿桶）。
+  - **央行表 needsReview 已正常触发（MW-007 已由 12-14 的 `02c510f` 修复为 `abs(gap) >= 25`）**：Fed gap −25bp（人工 3.75–4.00% @10-28 vs FRED DFEDTARU 4.25 @12-19）、
+    BoC gap −25bp（人工 2.50% @10-28 vs Valet V39079 2.75 @12-17、银行利率 3.00）→ 两家均标 review，**待小马按官方决议录入 `config/cb-decisions.json`，不代填**；
+    ECB 0bp、BoJ +2bp、RBNZ manual_only。日志文案仍写“gap > 25bp”，与代码 `>= 25` 不一致（仅文案问题）。
+  - **stageViews 已不存在**（12-18 按小马要求全站移除，`ci-check-pages` 反向断言）。
+  - 站外补充（period `2026-12-20`）四主题齐全并注入 5b（`external.items=4`、`externalSkipped=null`）。本周主线：
+    美伊「Axios 200 亿美元换浓缩铀草案」与伊朗「无实质谈判」+美方 12-18 追加石油制裁并存；胡塞 12-18 打击利雅得炼厂/电站/哈维亚气厂（沙方仅确认吉赞配电站短暂停电），
+    12-19 升级为威胁沙特**全部红海港口含吉达**并要船公司撤船；霍尔木兹 UKMTO 周报 174 艘次（仍低约 80%）、单日多船遇袭并扩至船对船转运，伊朗「触雷」说法遭法新社核查约 200 起报告无一提及；
+    红海复航推进（Xeneta 运力回危机前 74%、AE3 12-20 首航）但曼德海峡 114 天后再现区域商船遇袭、SCFIS +10.1%。
+  - `npm test` **174/174** + `check:pages` OK（history 41）；研究观点 SLA 超期 81 天（仅警告）。GitHub Actions API 因限流未能独立核查，线上已服务新版。
+  - 残留：仓库根目录工作区有 0 字节未跟踪文件 `=`（12-14 遗留，待确认删除）；`/tmp/macro_{update,test,publish}_1220.log` 三份日志。
 - 2026-12-18（功能新增：黄金资金面折线；同日全量跑批并发布）：源仓见本轮提交，公开仓见本轮 publish；
   线上以 manifest 为准，archive 日期 `2026-12-18`、snapshotCount 40（history 40 一致）。
   - **新增 `snapshot.goldPositioning`**（`scripts/cftc-gold.mjs` → `update-daily-data.mjs`）：CFTC 分类报告
